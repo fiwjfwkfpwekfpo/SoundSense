@@ -14,6 +14,15 @@
   }
 </script>
 {#if ui.track && ui.player}
+{#snippet timeline(track: NonNullable<typeof ui.track>)}
+  <div class="time"><span>{formatTime(ui.position)}</span>
+    <div class="track" role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(track.duration)} aria-valuenow={Math.round(ui.position)} onpointerdown={seekAt}
+      onkeydown={event => { if (event.key === 'ArrowRight') ui.api.player.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.api.player.seek(Math.max(0, ui.position - 5)); }}>
+      <span class="played" use:waveformProgress={{ position: ui.position / (track.duration || 1), steps: 400 }}><i></i></span></div>
+    <span>{formatTime(track.duration)}</span></div>
+{/snippet}
+<!-- Narrow window: the bar has no room for the timeline, so it sits above the bar. -->
+<div class="strip">{@render timeline(ui.track)}</div>
 <div class="bar" role="group" aria-label={ui.t('player.title')} data-testid="player-bar">
   <div class="now">
     <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}><Cover artwork={ui.track.artwork} animate={false} /></button>
@@ -28,11 +37,7 @@
       <button class="icon-button" aria-label={ui.t('player.next')} onclick={() => ui.api.player.next()}><Icon name="next" /></button>
       <button class="icon-button" class:on={ui.player.repeat !== 'off'} aria-pressed={ui.player.repeat !== 'off'} aria-label={ui.t(`player.repeat.${ui.player.repeat}`)} onclick={() => ui.api.player.cycleRepeat()}><Icon name={ui.player.repeat === 'one' ? 'repeat-one' : 'repeat'} size="s" /></button>
     </div>
-    <div class="time"><span>{formatTime(ui.position)}</span>
-      <div class="track" role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(ui.track.duration)} aria-valuenow={Math.round(ui.position)} onpointerdown={seekAt}
-        onkeydown={event => { if (event.key === 'ArrowRight') ui.api.player.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.api.player.seek(Math.max(0, ui.position - 5)); }}>
-        <span class="played" use:waveformProgress={{ position: ui.position / (ui.track.duration || 1), steps: 400 }}><i></i></span></div>
-      <span>{formatTime(ui.track.duration)}</span></div>
+    {@render timeline(ui.track)}
   </div>
   <div class="side">
     <button class="icon-button" aria-label={ui.t('lyrics.title')} title={ui.t('lyrics.title')} onclick={() => ui.nav.open('lyrics')}><Icon name="lyrics" size="s" /></button>
@@ -63,5 +68,6 @@
   .played i { display: block; height: 100%; width: 100%; background: var(--color-text); transform-origin: left; }
   .side { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); min-width: 0; }
   .side > * { flex-shrink: 0; }
-  @media (max-width: 1000px) { .bar { grid-template-columns: minmax(0, 1fr) auto auto; } .time { display: none; } }
+  .strip { display: none; padding: 0 var(--space-4); }
+  @media (max-width: 1000px) { .bar { grid-template-columns: minmax(0, 1fr) auto auto; } .center > .time { display: none; } .strip { display: block; } }
 </style>
