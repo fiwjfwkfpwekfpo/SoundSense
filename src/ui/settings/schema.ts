@@ -38,6 +38,9 @@ export const settingsSchema: readonly SettingDefinition[] = [
     { value: 'ya', label: 'source.ya' }, { value: 'spotify', label: 'source.spotify' }, { value: 'sc', label: 'source.sc' }] },
   { key: 'onboardingDone', section: 'home', type: 'toggle', default: false, sync: false, label: 'onboarding.skip', hidden: true },
   { key: 'backgroundPromptSeen', section: 'playback', type: 'toggle', default: false, sync: false, label: 'background.title', hidden: true },
+  // Desktop only: what the window's close button does (asked on the first close).
+  { key: 'closeAction', section: 'playback', type: 'select', default: 'ask', sync: false, hidden: !isDesktop(), label: 'setting.closeAction', hint: 'setting.closeActionHint', since: '1.4.18', options: [
+    { value: 'ask', label: 'setting.closeAction.ask' }, { value: 'tray', label: 'setting.closeAction.tray' }, { value: 'quit', label: 'setting.closeAction.quit' }] },
   { key: 'haptics', section: 'playback', type: 'toggle', default: true, sync: false, label: 'setting.haptics' },
   { key: 'waveform', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveform' },
   // Lyrics providers in priority order; "-id" = turned off. Edited in Settings → Sources.

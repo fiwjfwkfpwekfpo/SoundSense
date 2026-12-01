@@ -2,7 +2,13 @@
 // The shape is mirrored by DesktopBridge in src/platform/desktop.ts.
 const { contextBridge, ipcRenderer } = require('electron');
 const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
-let flushHandler = null;
+let flushHandler = null, closeHandler = null;
+// The close button or the window manager asked to close: the page decides what that means.
+ipcRenderer.on('window:close-request', () => {
+  if (!closeHandler) { ipcRenderer.send('window:quit'); return; }
+  ipcRenderer.send('window:close-handled');
+  try { closeHandler(); } catch { ipcRenderer.send('window:quit'); }
+});
 ipcRenderer.on('window:flush', async () => {
   try { await flushHandler?.(); } catch { /* Close anyway. */ }
   ipcRenderer.send('window:flushed');
@@ -37,6 +43,9 @@ contextBridge.exposeInMainWorld('soundsenseDesktop', {
     minimize: () => ipcRenderer.send('window:control', 'minimize'),
     toggleMaximize: () => ipcRenderer.send('window:control', 'maximize'),
     close: () => ipcRenderer.send('window:control', 'close'),
+    hide: labels => ipcRenderer.send('window:hide', labels && typeof labels === 'object' ? { show: String(labels.show ?? ''), quit: String(labels.quit ?? '') } : undefined),
+    quit: () => ipcRenderer.send('window:quit'),
+    onCloseRequest(handler) { closeHandler = typeof handler === 'function' ? handler : null; },
     maximized: () => ipcRenderer.sendSync('window:maximized') === true,
     onMaximized(listener) { const handler = (_event, value) => listener(value === true); ipcRenderer.on('window:maximized', handler); return () => ipcRenderer.removeListener('window:maximized', handler); },
   },

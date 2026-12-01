@@ -2,7 +2,7 @@ import { NavigationStack } from '../core/navigation';
 import type { Route, Tab, Overlay } from '../core/navigation';
 export type { Route, Tab, Overlay } from '../core/navigation';
 export type SheetState = { kind: 'track' | 'addPlaylist' | 'share'; trackId: string } |
-  { kind: 'playerMenu' | 'sound' | 'sleepTimer' | 'playbackPower' | 'update' } | { kind: 'appearance'; axis: 'style' | 'colors' | 'motion' } | { kind: 'playlistMenu' | 'deletePlaylist'; playlistId: string } |
+  { kind: 'playerMenu' | 'sound' | 'sleepTimer' | 'playbackPower' | 'update' | 'closeWindow' } | { kind: 'appearance'; axis: 'style' | 'colors' | 'motion' } | { kind: 'playlistMenu' | 'deletePlaylist'; playlistId: string } |
   { kind: 'select'; id: string; title: string; options: readonly { value: string; label: string }[]; value: string; onselect: (value: string) => void };
 
 export class Navigation {

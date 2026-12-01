@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, protocol, session, shell, Tray } from 'electron';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { readFile } from 'node:fs/promises';
@@ -144,12 +144,45 @@ function registerIpc() {
     else if (command === 'maximize') { if (window.isMaximized()) window.unmaximize(); else window.maximize(); }
     else if (command === 'close') window.close();
   });
+  // The page answers a close request (see window.on('close')): hide to the tray or quit for real.
+  ipcMain.on('window:close-handled', event => { if (trusted(event.senderFrame)) closeHandled = true; });
+  ipcMain.on('window:hide', (event, labels) => { if (trusted(event.senderFrame)) hideToTray(labels); });
+  ipcMain.on('window:quit', event => { if (trusted(event.senderFrame)) quit(); });
   ipcMain.on('window:maximized', event => { event.returnValue = trusted(event.senderFrame) && !!window?.isMaximized(); });
   // The window asks to be closed for real after it has written pending state.
   ipcMain.on('window:flushed', event => { if (trusted(event.senderFrame)) void state.flush().finally(() => { log('state flushed, closing'); closing = true; window?.close(); }); });
 }
 
-let closing = false;
+let closing = false, quitting = false, closeHandled = false, tray;
+/** Close for real: pending state is written first (window:flush), then the window and the app close. */
+function quit() { quitting = true; if (window) window.close(); else app.quit(); }
+function showWindow() {
+  tray?.destroy(); tray = undefined;
+  if (!window) return;
+  if (window.isMinimized()) window.restore();
+  window.show(); window.focus();
+}
+/**
+ * "Minimise to tray": the window is hidden and playback goes on. The tray icon (where the desktop has a tray)
+ * brings it back; starting the app again does the same (second-instance), so a desktop without a tray is fine too.
+ */
+function hideToTray(labels) {
+  if (!window) return;
+  const text = (value, fallback) => typeof value === 'string' && value.length && value.length <= 80 ? value : fallback;
+  if (!tray && ICON) {
+    try {
+      tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: process.platform === 'win32' ? 16 : 22 }));
+      tray.setToolTip('SoundSense');
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: text(labels?.show, 'Show SoundSense'), click: showWindow },
+        { type: 'separator' },
+        { label: text(labels?.quit, 'Quit'), click: quit },
+      ]));
+      tray.on('click', showWindow);
+    } catch (error) { log('tray unavailable', error); tray = undefined; }
+  }
+  window.hide();
+}
 function createWindow() {
   window = new BrowserWindow({
     width: 460, height: 900,
@@ -170,7 +203,15 @@ function createWindow() {
   window.webContents.on('will-navigate', (event, url) => { if (!ownPage(url)) event.preventDefault(); });
   window.on('close', event => {
     if (closing) return;
-    event.preventDefault(); log('close requested, flushing'); window.webContents.send('window:flush');
+    event.preventDefault();
+    if (!quitting) {
+      // The page decides (ask, hide to the tray or quit, per settings). A page that does not answer quickly
+      // (frozen, or an old build without the handler) does not keep the window open: it closes as before.
+      closeHandled = false; window.webContents.send('window:close-request');
+      setTimeout(() => { if (!closeHandled && !quitting) quit(); }, 1500);
+      return;
+    }
+    log('close requested, flushing'); window.webContents.send('window:flush');
     setTimeout(() => { closing = true; window?.close(); }, 2500); // A frozen window must not keep the app open.
   });
   window.on('closed', () => { window = undefined; });
@@ -196,10 +237,11 @@ function configureSession() {
   protocol.handle('ss-media', mediaHandler(paths, music));
 }
 
-app.on('second-instance', () => { if (!window) return; if (window.isMinimized()) window.restore(); window.show(); window.focus(); });
+app.on('second-instance', showWindow);
+app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => app.quit());
 // Logout / `kill`: close the window the normal way, so pending state is written first.
-for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => { if (window) window.close(); else app.quit(); });
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, quit);
 app.whenReady().then(async () => {
   await state.cleanup();
   configureSession(); registerIpc(); createWindow();

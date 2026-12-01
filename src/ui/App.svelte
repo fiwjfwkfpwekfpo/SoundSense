@@ -36,6 +36,7 @@
   import { isDesktop } from '../platform/desktop';
   import { layout } from './layout.svelte';
   import ActionSheets from './components/ActionSheets.svelte';
+  import { closeWindow } from './window-close';
   import { bindHorizontalScroll } from './hscroll';
   let { api }: { api: AppApi } = $props();
   const ui = new UiModel(untrack(() => api)); provideModel(ui);
@@ -156,6 +157,17 @@
     return () => window.removeEventListener('app:back', back);
   });
   onMount(() => bindHorizontalScroll());
+  // Desktop: the close button (or the window manager) asks first, unless a choice was remembered.
+  onMount(() => {
+    const controls = desktop?.window;
+    if (!controls?.onCloseRequest) return;
+    controls.onCloseRequest(() => {
+      const action = ui.settings.values.closeAction;
+      if (action === 'tray' || action === 'quit') closeWindow(action, key => ui.t(key));
+      else if (ui.nav.state.sheet?.kind !== 'closeWindow') ui.nav.sheet({ kind: 'closeWindow' });
+    });
+    return () => controls.onCloseRequest?.(null);
+  });
   onMount(() => { const failed = () => ui.notify('settings.storageUnavailable'); window.addEventListener('app:storage-error', failed); return () => window.removeEventListener('app:storage-error', failed); });
 </script>
 <div class="stage"><div class="device" class:nav-left={sideNav && !onboarding} class:wide={wide && !onboarding} class:framed={!!desktop?.window} data-testid="app-shell">

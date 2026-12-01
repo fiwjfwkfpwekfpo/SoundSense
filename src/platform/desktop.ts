@@ -44,7 +44,15 @@ export interface DesktopBridge {
     onProgress(listener: (value: { id: string; bytes: number }) => void): () => void;
   };
   /** Frameless window controls for the app's own title bar. Absent in the browser stand-in. */
-  window?: { minimize(): void; toggleMaximize(): void; close(): void; maximized(): boolean; onMaximized(listener: (maximized: boolean) => void): () => void };
+  window?: {
+    minimize(): void; toggleMaximize(): void; close(): void; maximized(): boolean; onMaximized(listener: (maximized: boolean) => void): () => void;
+    /** Hides the window to the tray (labels of the tray menu); playback goes on. */
+    hide?(labels: { show: string; quit: string }): void;
+    /** Writes pending state and quits the app. */
+    quit?(): void;
+    /** The close button or the window manager asked to close; without a handler the app quits. */
+    onCloseRequest?(handler: (() => void) | null): void;
+  };
   /** Called before the window closes; pending state must be handed over before it resolves. */
   onFlush(handler: () => void | Promise<void>): void;
 }

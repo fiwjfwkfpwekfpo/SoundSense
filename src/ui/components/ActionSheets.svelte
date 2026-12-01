@@ -9,7 +9,13 @@
   import AudioSettings from './AudioSettings.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { IconName } from '../icons/Icon.svelte';
+  import { closeWindow } from '../window-close';
   const ui = useModel();
+  let rememberClose = $state(false);
+  function chooseClose(action: 'tray' | 'quit') {
+    if (rememberClose) ui.settings.set('closeAction', action);
+    rememberClose = false; ui.nav.dismissSheet(); closeWindow(action, key => ui.t(key));
+  }
   let newName = $state('');
   function createAndAdd() { if (!newName.trim() || !track) return; const id = ui.api.library.createPlaylist(newName); ui.api.library.addToPlaylist(id, track.id); newName = ''; ui.notify('track.addedPlaylist'); ui.nav.dismissSheet(); }
   let sheet = $derived(ui.nav.state.sheet);
@@ -42,7 +48,7 @@
   }
 </script>
 {#if sheet}
-  <Sheet dialog={sheet.kind === 'select'} panel={sheet.kind === 'sound' && layout.wide} title={sheet.kind === 'select' ? sheet.title : sheet.kind === 'update' ? ui.t('update.phase.available', { version: ui.updateState?.manifest?.version ?? '' }) : ui.t(sheet.kind === 'playbackPower' ? 'background.title' : sheet.kind === 'appearance' ? `appearance.axis.${sheet.axis}` : sheet.kind === 'sleepTimer' ? 'sleep.title' : sheet.kind === 'deletePlaylist' ? 'playlist.delete' : sheet.kind === 'sound' ? 'player.sound' : sheet.kind === 'addPlaylist' ? 'common.selectPlaylist' : sheet.kind === 'share' ? 'track.shareTitle' : sheet.kind === 'playlistMenu' ? 'playlist.menu' : sheet.kind === 'playerMenu' ? 'player.menu' : 'common.menu')}>
+  <Sheet dialog={sheet.kind === 'select' || sheet.kind === 'closeWindow'} panel={sheet.kind === 'sound' && layout.wide} title={sheet.kind === 'select' ? sheet.title : sheet.kind === 'update' ? ui.t('update.phase.available', { version: ui.updateState?.manifest?.version ?? '' }) : sheet.kind === 'closeWindow' ? ui.t('window.closeTitle') : ui.t(sheet.kind === 'playbackPower' ? 'background.title' : sheet.kind === 'appearance' ? `appearance.axis.${sheet.axis}` : sheet.kind === 'sleepTimer' ? 'sleep.title' : sheet.kind === 'deletePlaylist' ? 'playlist.delete' : sheet.kind === 'sound' ? 'player.sound' : sheet.kind === 'addPlaylist' ? 'common.selectPlaylist' : sheet.kind === 'share' ? 'track.shareTitle' : sheet.kind === 'playlistMenu' ? 'playlist.menu' : sheet.kind === 'playerMenu' ? 'player.menu' : 'common.menu')}>
     {#if (sheet.kind === 'track' || sheet.kind === 'playerMenu') && track}<div class="track-summary"><span class="art"><Cover artwork={track.artwork} /></span><div><strong>{track.title}</strong><p>{track.artist.name}</p></div><span class="source">{ui.t(`source.${track.sources[0]?.kind ?? 'local'}`)}</span></div>{/if}
     {#if sheet.kind === 'select'}
       {@const selection = sheet}<div class="selection" role="listbox" tabindex="0" aria-label={selection.title} onkeydown={optionKey}>{#each selection.options as option}<button class="action" role="option" aria-selected={selection.value === option.value} onclick={() => { selection.onselect(option.value); ui.nav.dismissSheet(); }}><span>{option.label}</span>{#if selection.value === option.value}<Icon name="check" size="s" />{/if}</button>{/each}</div>
@@ -62,6 +68,7 @@
     {:else if sheet.kind === 'playbackPower'}<p class="hint">{ui.t('background.hint')}</p><Button wide onclick={() => { ui.nav.dismissSheet(); void ui.api.playbackPower?.request().catch(() => ui.notify('background.failed')); }}>{ui.t('background.configure')}</Button><Button variant="ghost" wide onclick={() => ui.nav.dismissSheet()}>{ui.t('background.later')}</Button>
     {:else if sheet.kind === 'update'}{@const manifest = ui.updateState?.manifest}{#if manifest}<ul class="notes">{#each manifest.notes[ui.locale === 'en' ? 'en' : 'ru'].slice(0, 6) as line}<li>{line}</li>{/each}</ul>{#if ui.updateState?.total}<p class="hint">{ui.t('update.downloadSize', { size: (ui.updateState.total / 1024 / 1024).toFixed(1) })}</p>{/if}{/if}
       {#if ui.api.updates?.supported}<Button wide onclick={() => { ui.nav.dismissSheet(); ui.installUpdate(); }}>{ui.t('update.now')}</Button>{:else}<Button wide onclick={() => { ui.nav.dismissSheet(); ui.nav.go({ name: 'updates' }); }}>{ui.t('update.open')}</Button>{/if}<Button variant="ghost" wide onclick={() => ui.nav.dismissSheet()}>{ui.t('update.later')}</Button>
+    {:else if sheet.kind === 'closeWindow'}<p class="hint">{ui.t('window.closeHint')}</p><label class="remember"><input type="checkbox" bind:checked={rememberClose} /><span>{ui.t('window.closeRemember')}</span></label><Button wide onclick={() => chooseClose('tray')}>{ui.t('window.closeTray')}</Button><Button variant="ghost" wide onclick={() => chooseClose('quit')}>{ui.t('window.closeQuit')}</Button>
     {:else if sheet.kind === 'sound'}<AudioSettings />
     {:else if sheet.kind === 'appearance'}{#key sheet.axis}<AppearancePanel axis={sheet.axis} />{/key}
     {:else if sheet.kind === 'share' && track}<p class="hint">{ui.t('track.shareHint')}</p><textarea class="share-text" data-share-text readonly aria-label={ui.t('track.shareTitle')}>{ui.t('track.shareText', { title: track.title, artist: track.artist.name })}</textarea><Button wide onclick={copyTrack}>{ui.t('track.copy')}</Button>
@@ -89,5 +96,7 @@
   .notes { padding-left: var(--space-5); margin-bottom: var(--space-4); color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }
   .notes li { margin: var(--space-2) 0; }
   .hint { font-size: calc(var(--font-size-sm) * var(--font-scale)); color: var(--color-text-muted); line-height: var(--line-height-body); margin-bottom: var(--space-5); }
+  .remember { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); font-size: calc(var(--font-size-sm) * var(--font-scale)); cursor: pointer; }
+  .remember input { flex-shrink: 0; width: var(--space-5); height: var(--space-5); }
   .share-text { width: 100%; min-height: var(--cover-row); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-s); padding: var(--space-3); margin-bottom: var(--space-4); font-size: calc(var(--font-size-m) * var(--font-scale)); resize: none; }
 </style>
