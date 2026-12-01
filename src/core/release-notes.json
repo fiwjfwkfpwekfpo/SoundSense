@@ -1,19 +1,23 @@
 {
-  "version": "1.4.17",
+  "version": "1.4.18",
   "android": {
     "ru": [
-      "Исправлено переключение треков в фоне."
+      "Изменена проверка обновлений: приходят только обновления для Android."
     ],
     "en": [
-      "Fixed track switching in the background."
+      "Update checks now offer only Android updates."
     ]
   },
   "desktop": {
     "ru": [
-      "Изменения только для Android, на ПК всё как прежде."
+      "Добавлен выбор при закрытии окна: свернуть в трей или закрыть.",
+      "Добавлена шкала времени над плеером в узком окне.",
+      "Изменена проверка обновлений: приходят только обновления для ПК."
     ],
     "en": [
-      "Android-only changes; desktop stays the same."
+      "Added a choice when closing the window: minimize to tray or quit.",
+      "Added a timeline above the player in a narrow window.",
+      "Update checks now offer only desktop updates."
     ]
   }
 }
