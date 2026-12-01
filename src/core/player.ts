@@ -50,8 +50,27 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (running && !timer) { lastTick = performance.now(); timer = setInterval(tick, tickEvery()); }
     if (!running && timer) { clearInterval(timer); timer = undefined; }
     if (!saveTimer && (!state.playing || Date.now() - lastSaved > 2000)) saveTimer = setTimeout(() => { saveTimer = undefined; persist(); }, 500);
-    syncArm();
+    syncArm(); syncQueue();
     for (const listener of listeners) listener(state);
+  }
+  /*
+   * The engine's own copy of the queue: Android can freeze this WebView in the background for
+   * hours, and then the service continues alone (see AudioEngine.queue). Sent when it changes,
+   * and every 15 s anyway (links resolved ahead of time become available meanwhile).
+   */
+  let queueKey = '', queueSentAt = 0;
+  function syncQueue() {
+    if (!audio.queue || disposed) return;
+    // Also while paused: playback can be resumed from the lock screen with this WebView still frozen.
+    const auto = !!state.trackId && state.repeat !== 'one' && !state.sleepTimer;
+    const ids: string[] = [];
+    if (auto && state.trackId) { ids.push(state.trackId); for (let index = nextFrom(state.currentIndex); index !== null && ids.length < 25; index = nextFrom(index)) { ids.push(state.queue[index]!.trackId); if (index === state.currentIndex) break; } }
+    const crossfade = Number(settings.getSnapshot().crossfade ?? 3);
+    const items = ids.flatMap(id => { const track = library.getTrack(id); return track ? [{ track, processing: processing ? processingFor(id) : { speed: 1, speedPitch: 1, pitch: 0, volume: normalizationGain(id) } }] : []; });
+    const key = JSON.stringify([auto, crossfade, items.map(item => [item.track.id, item.processing])]), now = Date.now();
+    if (key === queueKey && now - queueSentAt < 15_000) return;
+    queueKey = key; queueSentAt = now;
+    audio.queue({ items, crossfade: Number.isFinite(crossfade) ? crossfade : 0, auto });
   }
   function crossfadePlan(track: import('./types').Track, next: import('./types').Track, rate: number) {
     return planCrossfade({ from: track, to: next, fromWave: waves.get(track.id) ?? [], toWave: waves.get(next.id) ?? [], seconds: Number(settings.getSnapshot().crossfade ?? 3) * rate, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
@@ -83,9 +102,9 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       // Queue changed meanwhile: follow what is actually playing.
       const found = state.queue.findIndex((item, at) => at > state.currentIndex && item.trackId === event.trackId);
       diagnostics?.record('player', 'handoff.mismatch', { expected: index === null ? null : state.queue[index]?.trackId, playing: event.trackId, found }, 'warn');
-      if (found < 0) return; index = found;
+      if (found < 0) { requestResync(); return; } index = found;
     }
-    if (event.slot !== active) { diagnostics?.record('player', 'handoff.slot', { slot: event.slot, active }, 'warn'); return; }
+    if (event.slot !== active) { diagnostics?.record('player', 'handoff.slot', { slot: event.slot, active }, 'warn'); requestResync(); return; }
     const from = state.trackId!, to = state.queue[index]!.trackId, seconds = event.seconds ?? 0, position = event.position ?? 0;
     diagnostics?.record('player', 'handoff.received', { trackId: to, kind: event.manual ? 'manual' : seconds > 0 ? 'crossfade' : 'end', latencyMs: latency, hidden });
     active = other(active); prepared = to; nextPrepared = ''; nextPreparing = undefined; buffering++; syncLoop();
@@ -105,7 +124,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   const tickEvery = () => hidden() ? 1000 : 80;
   // Android throttles WebView timers in the background (down to one wake-up a minute): short waits are skipped there.
   const later = (run: () => void, ms: number) => { if (hidden() && ms <= 1000) queueMicrotask(run); else setTimeout(run, ms); };
-  const onVisibility = () => { if (!timer) return; clearInterval(timer); timer = setInterval(tick, tickEvery()); if (!hidden()) tick(); };
+  const onVisibility = () => { if (!hidden()) requestResync(); if (!timer) return; clearInterval(timer); timer = setInterval(tick, tickEvery()); if (!hidden()) tick(); };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   /*
    * Queue entries found unplayable while the previous track was still playing (removed, region
@@ -113,16 +132,17 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
    * transition straight to the one after.
    */
   const unplayable = new Set<string>();
-  const nextIndex = (): number | null => {
+  const nextFrom = (from: number): number | null => {
     const length = state.queue.length;
     for (let step = 1; step <= length; step++) {
-      let index = state.currentIndex + step;
+      let index = from + step;
       if (index >= length) { if (state.repeat !== 'all' || length < 2) return null; index -= length; }
-      if (index === state.currentIndex) return null;
+      if (index === from) return null;
       if (!unplayable.has(state.queue[index]!.id)) return index;
     }
     return null;
   };
+  const nextIndex = () => nextFrom(state.currentIndex);
   function updateWaveforms() {
     const index = nextIndex();
     const targets = settings.getSnapshot().waveform === false ? [] : [...new Set([state.trackId, index === null ? undefined : state.queue[index]?.trackId].filter((id): id is string => !!id))];
@@ -284,6 +304,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (!state.playing || state.resolving || !state.trackId) { if (state.sleepTimer) publish({ ...state }); return; }
     const track = library.getTrack(state.trackId)!;
     const clock = audio.clock?.(active), position = Math.min(track.duration, Math.max(0, clock?.position ?? state.position + elapsed));
+    if (clock?.stale) { requestResync(); return; }
     if (clock?.buffering) { if (state.sleepTimer) publish({ ...state }); return; }
     if (state.crossfade) {
       const progress = Math.min(1, Math.max(0, 1 - (overlapEnd - now) / (state.crossfade.duration * 1000)));
@@ -308,8 +329,36 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (clock?.ended || position >= track.duration) ended(track);
     else publish({ ...state, position, ...(state.sleepTimer?.endOfTrack ? { sleepTimer: { ...state.sleepTimer, remaining: track.duration - position } } : {}) });
   }
+  /*
+   * After a freeze: the engine went on by itself while this WebView slept, and the events it
+   * sent meanwhile describe a past that is already handled. Read where it is now and follow it.
+   */
+  let resyncing = false, resyncAgain = false;
+  function requestResync() { if (resyncing) { resyncAgain = true; return; } resyncing = true; void resync(); }
+  async function resync() {
+    try { do { resyncAgain = false; const snapshot = await audio.sync?.(); if (snapshot && !disposed) follow(snapshot); } while (resyncAgain && !disposed); }
+    catch (error) { diagnostics?.record('player', 'resync.failed', errorDetails(error), 'warn'); }
+    finally { resyncing = false; }
+  }
+  function follow(snapshot: import('./audio-engine').EngineSnapshot) {
+    const slot = snapshot.current, now = snapshot.slots[slot];
+    if (!now?.trackId || slot === active && now.trackId === state.trackId) return;
+    // Forward from the current entry first (the engine only moves forward), then anywhere.
+    const length = state.queue.length; let index = -1;
+    for (let step = 1; step <= length && index < 0; step++) { const at = (state.currentIndex + step) % length; if (state.queue[at]?.trackId === now.trackId) index = at; }
+    if (index < 0) { diagnostics?.record('player', 'resync.unknown', { trackId: now.trackId }, 'warn'); return; }
+    diagnostics?.record('player', 'resync', { from: state.trackId, to: now.trackId, index, playing: now.playing });
+    generation++; buffering++; armedKey = ''; armOverdue = 0; overlapEnd = 0;
+    active = slot; prepared = now.trackId; nextPreparing = undefined; skipped = 0;
+    const following = nextFrom(index), waiting = snapshot.slots[other(slot)];
+    nextPrepared = following !== null && waiting.ready && !waiting.playing && waiting.trackId === state.queue[following]!.trackId ? waiting.trackId : '';
+    syncLoop(); fix(now.trackId, true);
+    publish({ ...state, currentIndex: index, trackId: now.trackId, position: now.position, playing: now.playing || state.playing && !now.ended, resolving: false, crossfade: undefined, transition: undefined });
+    if (!nextPrepared) void prepareNext();
+  }
   const unsubscribe = audio.subscribe?.(event => {
     if (disposed) return;
+    if (event.stale) { diagnostics?.record('player', 'event.stale', { type: event.type, trackId: event.trackId }); requestResync(); return; }
     diagnostics?.record('system-player', event.type, { trackId: state.trackId, slot: event.slot, code: event.code, reason: event.reason, message: event.message, index: state.currentIndex, queue: state.queue.length });
     if (event.type === 'error' && event.slot && event.slot !== active) {
       // The preloaded next track failed (expired link, network): forget it, so nothing switches to a dead slot.

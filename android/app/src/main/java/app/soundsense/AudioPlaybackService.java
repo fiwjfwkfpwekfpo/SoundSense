@@ -46,6 +46,16 @@ import androidx.media3.common.util.UnstableApi;
 @androidx.annotation.OptIn(markerClass = UnstableApi.class)
 public class AudioPlaybackService extends Service {
     public interface EventListener { void accept(String event, JSObject data); }
+    /** Who waits for a slot to become ready: the WebView (a plugin call) or the service itself (autonomous queue). */
+    interface Ready { void resolve(); void reject(String message); void reject(String message, String code); void reject(String message, Exception error); }
+    static Ready of(PluginCall call) {
+        return new Ready() {
+            @Override public void resolve() { call.resolve(); }
+            @Override public void reject(String message) { call.reject(message); }
+            @Override public void reject(String message, String code) { call.reject(message, code); }
+            @Override public void reject(String message, Exception error) { call.reject(message, error); }
+        };
+    }
     public class LocalBinder extends Binder { AudioPlaybackService service() { return AudioPlaybackService.this; } }
     private final LocalBinder binder = new LocalBinder();
     private static final String CHANNEL = "soundsense_playback";
@@ -79,7 +89,7 @@ public class AudioPlaybackService extends Service {
     private class Slot {
         boolean loop;
         final String id; MediaPlayer player; ExoPlayer stream; boolean ready, playing, ended, buffering; float gain = 1, fade = 1;
-        String title = "", artist = "", trackId = "", artworkUri = ""; PluginCall pending;
+        String title = "", artist = "", trackId = "", artworkUri = ""; Ready pending;
         Bitmap artwork; int artworkGeneration; boolean liked, hasPrevious, hasNext;
         String failureReason, failureMessage, sourceUri = ""; boolean offline;
         Integer failureStatus; int requests;
@@ -131,7 +141,7 @@ public class AudioPlaybackService extends Service {
             @Override public void onPlay() { audio.post(() -> { action("play", current); start(current, position(current)); }); }
             @Override public void onPause() { audio.post(() -> { pauseAll(); action("pause", current); }); }
             @Override public void onSkipToNext() { audio.post(() -> skipNext()); }
-            @Override public void onSkipToPrevious() { action("previous", current); }
+            @Override public void onSkipToPrevious() { decide("previous", current); }
             @Override public void onSeekTo(long position) { audio.post(() -> {
                 interruptEnvelope(current); seek(current, position / 1000.0); updateNotification();
                 JSObject value = new JSObject(); value.put("type", "seek"); value.put("slot", current.id); value.put("position", position / 1000.0); emit("action", value);
@@ -153,16 +163,16 @@ public class AudioPlaybackService extends Service {
         if (action != null) audio.post(() -> {
             if ("toggle".equals(action)) { if (current.playing) { pauseAll(); action("pause", current); } else { action("play", current); start(current, position(current)); } }
             else if ("next".equals(action)) skipNext();
-            else if ("previous".equals(action)) action(action, current);
+            else if ("previous".equals(action)) decide("previous", current);
             else if ("like".equals(action)) { current.liked = !current.liked; action("like", current); updateNotification(); }
             else if ("stop".equals(action)) { pauseAll(); action("pause", current); stopForeground(true); foreground = false; stopSelf(); }
         });
         return START_NOT_STICKY;
     }
     public void prepare(String id, String uri, String trackId, String title, String artist, org.json.JSONObject headers, PluginCall call) {
-        audio.post(() -> { Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, headers, call); });
+        audio.post(() -> { heard(); Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, headers, of(call)); });
     }
-    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, org.json.JSONObject headers, PluginCall call) {
+    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, org.json.JSONObject headers, Ready call) {
         if (target.requests != request) { call.reject("Audio preparation superseded"); return; }
         // The slot is still fading out after a native hand-off: let the fade finish first.
         long fading = target == fadingFrom ? envelopeStart + envelopeDuration - SystemClock.elapsedRealtime() : 0;
@@ -302,8 +312,11 @@ public class AudioPlaybackService extends Service {
     public void command(JSObject options) {
         audio.post(() -> {
             Slot target = slot(options.optString("slot", "a")); String command = options.optString("action");
+            heard();
             try {
-                if ("start".equals(command)) { if (target == armedTo) disarm("start"); if (inEnvelope(target)) interruptEnvelope(target); start(target, options.optDouble("position", 0)); }
+                if ("ack".equals(command)) ackedDecision = Math.max(ackedDecision, options.optInt("id", 0));
+                else if ("queue".equals(command)) setQueue(options);
+                else if ("start".equals(command)) { if (target == armedTo) disarm("start"); if (inEnvelope(target)) interruptEnvelope(target); start(target, options.optDouble("position", 0)); }
                 else if ("arm".equals(command)) arm(target, options);
                 else if ("disarm".equals(command)) disarm("js");
                 else if ("reporting".equals(command)) { reportEvery = Math.max(100, Math.min(5000, options.optLong("ms", 250))); lastReport = 0; }
@@ -474,7 +487,8 @@ public class AudioPlaybackService extends Service {
                     if (fraction >= 1) interruptEnvelope(null);
                 }
                 // Paused/idle slots report on their own transitions; the WebView extrapolates the clock between reports.
-                if (SystemClock.elapsedRealtime() - lastReport >= reportEvery) { if (a.playing || a.buffering) report(a); if (b.playing || b.buffering) report(b); lastReport = SystemClock.elapsedRealtime(); }
+                // A frozen WebView would only queue thousands of reports and replay them on wake-up.
+                if (!silent && SystemClock.elapsedRealtime() - lastReport >= reportEvery) { if (a.playing || a.buffering) report(a); if (b.playing || b.buffering) report(b); lastReport = SystemClock.elapsedRealtime(); }
                 if (SystemClock.elapsedRealtime() - lastNotification > 1000 && foreground) { updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
             } catch (Exception ignored) { /* A released slot cannot kill the audio looper. */ }
             long delay = fadingFrom != null ? 16 : (a.playing || b.playing ? 200 : 1000);
@@ -506,10 +520,11 @@ public class AudioPlaybackService extends Service {
     private void endedHandOff(Slot target) {
         if (target == armedFrom && handOffReady()) { handOff(0, false); return; }
         // Nothing to switch to: the WebView decides now, by event (its timers are throttled in the background).
-        if (target == current && !target.loop && fadingTo != target) action("ended", target);
+        // If it does not answer (frozen), the service goes on through its own copy of the queue.
+        if (target == current && !target.loop && fadingTo != target) decide("ended", target);
     }
     /** Notification, lock screen and headset "next": switch natively when the next track is ready. */
-    private void skipNext() { if (handOffReady()) handOff(.3, true); else action("next", current); }
+    private void skipNext() { if (handOffReady()) handOff(.3, true); else decide("next", current); }
     private void handOff(double seconds, boolean manual) {
         Slot from = armedFrom, to = armedTo; double position = manual ? 0 : armPosition; String track = armedTrack;
         armedFrom = null; armedTo = null; armedTrack = ""; armAt = -1; armUntil = Double.MAX_VALUE;
@@ -523,10 +538,141 @@ public class AudioPlaybackService extends Service {
         }
         boolean screen = ((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();
         PlaybackDiagnostics.record("handoff.done", track, manual ? "manual" : seconds > 0 ? "crossfade" : "end", screen ? "screen-on" : "screen-off", null);
+        moveCursor(track); advanced(from, to, track, position, seconds, manual);
+    }
+    /** The service switched tracks by itself. The WebView must prepare the next one, or the service does. */
+    private void advanced(Slot from, Slot to, String track, double position, double seconds, boolean manual) {
         JSObject value = new JSObject(); value.put("type", "advanced"); value.put("slot", from.id); value.put("to", to.id); value.put("trackId", track);
         value.put("position", position); value.put("seconds", seconds); value.put("manual", manual); value.put("at", System.currentTimeMillis());
-        emit("action", value);
+        int id = ++decisionSeq; value.put("id", id);
+        emit("action", value); awaitDecision(id, "advanced");
     }
+    /*
+     * Autonomous queue. Android freezes the WebView of a backgrounded app for minutes or hours
+     * (observed with the screen on as well, more often in battery saver). Every native switch is
+     * a "decision" event: a live WebView acknowledges it at once and keeps control. Without an
+     * acknowledgement the service continues through the queue copy the WebView keeps sending:
+     * complete cached file first, then a still valid resolved link, then its own SoundCloud
+     * lookup or a local file. When the WebView wakes up it re-reads the state (snapshot()).
+     */
+    private static final long DECISION_MS = 2500;
+    private org.json.JSONArray queueItems = new org.json.JSONArray();
+    private int queueCursor = -1, decisionSeq = 0, ackedDecision = 0, autoRequest = 0;
+    private double queueCrossfade = 0; private boolean queueAuto = false, silent = false; private String scClient = "";
+    private final ExecutorService resolver = Executors.newSingleThreadExecutor();
+    private PowerManager.WakeLock autoLock;
+    private void heard() { if (silent) { silent = false; lastReport = 0; PlaybackDiagnostics.record("auto.webview", current.trackId, "awake", null, null); } }
+    private void setQueue(JSObject options) {
+        org.json.JSONArray items = options.optJSONArray("items"); queueItems = items == null ? new org.json.JSONArray() : items;
+        queueCrossfade = Math.max(0, Math.min(12, options.optDouble("crossfade", 0))); queueAuto = options.optBoolean("auto", false);
+        String client = options.optString("client", ""); if (client.matches("[A-Za-z0-9]{32}")) scClient = client;
+        queueCursor = -1; for (int index = 0; index < queueItems.length(); index++) if (current.trackId.equals(itemId(index))) { queueCursor = index; break; }
+        autoRequest++;
+    }
+    private String itemId(int index) { org.json.JSONObject item = queueItems.optJSONObject(index); return item == null ? "" : item.optString("trackId", ""); }
+    private void moveCursor(String trackId) {
+        for (int index = Math.max(0, queueCursor + 1); index < queueItems.length(); index++) if (trackId.equals(itemId(index))) { queueCursor = index; return; }
+        for (int index = 0; index < queueItems.length(); index++) if (trackId.equals(itemId(index))) { queueCursor = index; return; }
+        queueCursor = -1;
+    }
+    /** Like action(), but the WebView has to acknowledge it, otherwise the service acts by itself. */
+    private void decide(String type, Slot slot) {
+        JSObject value = new JSObject(); value.put("type", type); value.put("slot", slot.id); value.put("at", System.currentTimeMillis());
+        int id = ++decisionSeq; value.put("id", id);
+        PlaybackDiagnostics.record("control." + type, slot.trackId, null, null, null);
+        emit("action", value); awaitDecision(id, type);
+    }
+    private void awaitDecision(int id, String type) {
+        audio.postDelayed(() -> { if (ackedDecision >= id || id != decisionSeq) return; takeOver(type); }, DECISION_MS);
+    }
+    private void takeOver(String type) {
+        silent = true;
+        PlaybackDiagnostics.record("auto.takeover", current.trackId, type, queueAuto ? "queue=" + queueItems.length() + ",at=" + queueCursor : "off", null);
+        if ("previous".equals(type)) { interruptEnvelope(current); seek(current, 0); updateNotification(); return; }
+        if (!queueAuto || queueCursor < 0) return;
+        if ("advanced".equals(type)) { if (current.playing && armedFrom == null) follow(queueCursor + 1, false, false, 0); }
+        else if ("ended".equals(type)) { if (!current.playing) follow(queueCursor + 1, true, false, 0); }
+        else if ("next".equals(type)) { if (handOffReady()) handOff(.3, true); else follow(queueCursor + 1, true, true, 0); }
+    }
+    /** Prepare queue item `index` into the free slot; start it now or arm it as the next track. */
+    private void follow(int index, boolean startNow, boolean manual, int failures) {
+        if (index >= queueItems.length() || failures >= 3) { PlaybackDiagnostics.record(failures >= 3 ? "auto.failed" : "auto.end", current.trackId, null, null, null); releaseLock(); return; }
+        org.json.JSONObject item = queueItems.optJSONObject(index); if (item == null) { follow(index + 1, startNow, manual, failures + 1); return; }
+        Slot target = current == a ? b : a; int request = ++autoRequest; String trackId = item.optString("trackId", "");
+        if (autoLock == null) { autoLock = ((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SoundSense:queue"); autoLock.setReferenceCounted(false); }
+        // With the current track finished nothing holds the CPU awake while the next link is looked up.
+        autoLock.acquire(60_000);
+        PlaybackDiagnostics.record("auto.prepare", trackId, startNow ? "start" : "arm", null, null);
+        String client = scClient;
+        resolver.execute(() -> {
+            String[] stream; Exception failure = null;
+            try { stream = source(item, client); } catch (Exception error) { stream = null; failure = error; }
+            String[] found = stream; Exception problem = failure;
+            audio.post(() -> {
+                // The WebView came back (or changed the queue) meanwhile: it owns the next step again.
+                if (request != autoRequest || !silent) { releaseLock(); return; }
+                if (found == null) { PlaybackDiagnostics.record("auto.unavailable", trackId, problem == null ? "no-source" : problem.getClass().getSimpleName(), null, null); follow(index + 1, startNow, manual, failures + 1); return; }
+                target.processingTrack = trackId;
+                target.nextRate = (float)Math.max(.25, Math.min(4, item.optDouble("rate", 1))); target.nextPitch = (float)Math.max(.25, Math.min(4, item.optDouble("pitch", 1))); target.nextBoost = (float)Math.max(0, Math.min(2, item.optDouble("volume", 1)));
+                org.json.JSONObject headers; try { headers = found[1] == null ? new org.json.JSONObject() : new org.json.JSONObject(found[1]); } catch (Exception error) { headers = new org.json.JSONObject(); }
+                int slotRequest = ++target.requests;
+                prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), headers, new Ready() {
+                    @Override public void resolve() { if (request != autoRequest || !silent) { releaseLock(); return; } ready(target, index, item, startNow, manual); }
+                    @Override public void reject(String message) { failed(); }
+                    @Override public void reject(String message, String code) { failed(); }
+                    @Override public void reject(String message, Exception error) { failed(); }
+                    private void failed() { if (request != autoRequest || !silent) { releaseLock(); return; } PlaybackDiagnostics.record("auto.unavailable", trackId, "prepare", null, null); follow(index + 1, startNow, manual, failures + 1); }
+                });
+            });
+        });
+    }
+    private void ready(Slot target, int index, org.json.JSONObject item, boolean startNow, boolean manual) {
+        org.json.JSONObject metadata = new org.json.JSONObject();
+        try { metadata.put("trackId", item.optString("trackId")).put("title", item.optString("title")).put("artist", item.optString("artist")).put("artwork", item.optString("artwork")).put("liked", item.optBoolean("liked")).put("previous", true).put("next", index + 1 < queueItems.length()); } catch (Exception ignored) {}
+        Slot from = current;
+        if (startNow) {
+            double seconds = manual && from.playing ? .3 : 0;
+            if (seconds > 0) envelope(from, null, seconds);
+            if (!start(target, 0)) { interruptEnvelope(from); releaseLock(); return; }
+            if (seconds <= 0 && from != target) pause(from);
+            queueCursor = index; applyMetadata(metadata); releaseLock();
+            PlaybackDiagnostics.record("handoff.done", target.trackId, manual ? "manual" : "end", "auto", null);
+            advanced(from, target, target.trackId, 0, seconds, manual);
+            return;
+        }
+        // Armed like a WebView plan: crossfade over the last seconds of the playing track, or gapless at its end.
+        double length = duration(from) / 1000.0, fade = queueCrossfade * Math.max(.25, from.rate);
+        JSObject plan = new JSObject(); plan.put("to", target.id); plan.put("trackId", target.trackId);
+        plan.put("at", fade > 0 && length > fade ? length - fade : -1); plan.put("until", length > 0 ? length : Double.MAX_VALUE); plan.put("duration", fade); plan.put("position", 0);
+        plan.put("metadata", metadata);
+        arm(from, plan); releaseLock();
+    }
+    private void releaseLock() { if (autoLock != null && autoLock.isHeld()) autoLock.release(); }
+    /** {uri, headers JSON} for a queue item, or null when the service cannot play it by itself. Runs off the audio thread. */
+    private String[] source(org.json.JSONObject item, String client) throws Exception {
+        String trackId = item.optString("trackId", "");
+        if (MusicCache.get(this).offlineUri(trackId) != null) return new String[] { "soundsense-cache://" + trackId, null };
+        org.json.JSONObject stream = item.optJSONObject("stream");
+        if (stream != null && stream.optString("uri").startsWith("https://") && stream.optLong("until", 0) > System.currentTimeMillis() + 30_000) { org.json.JSONObject headers = stream.optJSONObject("headers"); return new String[] { stream.optString("uri"), headers == null ? null : headers.toString() }; }
+        org.json.JSONArray sources = item.optJSONArray("sources");
+        Exception last = null;
+        for (int index = 0; sources != null && index < sources.length(); index++) {
+            org.json.JSONObject source = sources.optJSONObject(index); if (source == null) continue;
+            String kind = source.optString("kind"), id = source.optString("id");
+            if ("local".equals(kind) && (id.startsWith("content://") || id.startsWith("file://"))) return new String[] { id, null };
+            if ("sc".equals(kind) && !client.isEmpty()) { try { return new String[] { SoundCloudStreams.resolve(id, client), null }; } catch (Exception error) { last = error; } }
+        }
+        if (last != null) throw last;
+        return null;
+    }
+    /** What the service is playing now, for a WebView that was frozen and missed events. */
+    public void snapshot(PluginCall call) { audio.post(() -> {
+        heard();
+        JSObject value = new JSObject(); value.put("current", current.id); value.put("armed", armedTrack);
+        JSObject slots = new JSObject();
+        for (Slot target : new Slot[] {a, b}) { JSObject item = new JSObject(); item.put("trackId", target.trackId); item.put("ready", target.ready); item.put("playing", target.playing); item.put("ended", target.ended); item.put("buffering", target.buffering || !target.ready); item.put("position", position(target)); slots.put(target.id, item); }
+        value.put("slots", slots); call.resolve(value);
+    }); }
     private void updateMetadata() {
         MediaMetadata.Builder metadata = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, current.title).putString(MediaMetadata.METADATA_KEY_ARTIST, current.artist);
         Bitmap artwork = current.artwork == null ? logo : current.artwork;
@@ -560,7 +706,7 @@ public class AudioPlaybackService extends Service {
     @SuppressLint({"NotificationPermission", "MissingPermission"})
     private void updateNotification() { updatePlaybackState(); if (foreground) getSystemService(NotificationManager.class).notify(NOTIFICATION, notification()); }
     @Override public void onDestroy() {
-        listener = null; unregisterReceiver(noisy); session.release(); artworkIo.shutdownNow();
+        listener = null; unregisterReceiver(noisy); session.release(); artworkIo.shutdownNow(); resolver.shutdownNow(); releaseLock();
         audio.post(() -> { audio.removeCallbacksAndMessages(null); release(a); release(b); if (Build.VERSION.SDK_INT >= 26) manager.abandonAudioFocusRequest(focus); else manager.abandonAudioFocus(focusListener); thread.quitSafely(); }); super.onDestroy();
     }
 }

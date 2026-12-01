@@ -45,6 +45,8 @@ public class AudioEnginePlugin extends Plugin {
     @PluginMethod public void command(PluginCall call) {
         connected(audio -> { audio.command(call.getData()); call.resolve(new JSObject()); });
     }
+    /** The service state for a WebView that was frozen and missed events (see AudioPlaybackService.snapshot). */
+    @PluginMethod public void sync(PluginCall call) { connected(audio -> audio.snapshot(call)); }
     @PluginMethod public void getDiagnostics(PluginCall call) { if (!ReleaseChannel.debug) { call.unavailable("Diagnostics are available in the beta channel"); return; } connected(audio -> audio.diagnostics(call)); }
     @Override protected void handleOnDestroy() {
         if (service != null) service.setListener(null);

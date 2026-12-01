@@ -13,7 +13,14 @@ export interface AudioEvent {
   type: 'error' | 'pause' | 'play' | 'next' | 'previous' | 'like' | 'seek' | 'advanced' | 'ended'; slot?: AudioSlot; liked?: boolean; position?: number; reason?: PlaybackFailureReason; message?: string; code?: string; status?: number;
   /** "advanced": the engine switched from `slot` to `to` on its own (armed hand-off). */
   to?: AudioSlot; trackId?: string; seconds?: number; manual?: boolean; at?: number;
+  /** A decision the engine waits for: unacknowledged, it goes on through its own queue copy (see AudioEngine.queue). */
+  id?: number;
+  /** Delivered long after it happened (the WebView was frozen): the engine has already acted, re-read its state instead. */
+  stale?: boolean;
 }
+/** The queue the engine may follow by itself while the UI thread is frozen: the current track first, then what plays next. */
+export interface EngineQueue { items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing }[]; crossfade: number; auto: boolean }
+export interface EngineSnapshot { current: AudioSlot; armed: string; slots: Record<AudioSlot, { trackId: string; ready: boolean; playing: boolean; ended: boolean; buffering: boolean; position: number }> }
 /** Where the engine may switch to the armed next slot by itself: crossfade window (media seconds of the current slot) or the end. */
 export interface HandOffPlan { track: Track; at: number; until: number; duration: number; position: number }
 /** Each slot maps to one source + GainNode in a future real engine. No UI dependency. */
@@ -32,13 +39,18 @@ export interface AudioEngine {
   /** Schedule a short envelope on the audio clock, even while JS timers are throttled. */
   fadeOut(slot: AudioSlot, seconds: number): void;
   /** The media clock is authoritative: buffering must never advance a pretend playhead. */
-  clock?(slot: AudioSlot): { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number };
+  /** `stale`: the last report arrived long after it was sent (frozen WebView); do not act on it. */
+  clock?(slot: AudioSlot): { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number; stale?: boolean };
   crossfade?(from: AudioSlot, to: AudioSlot, seconds: number, position: number): void;
   /**
    * Arm a native switch to the prepared `to` slot (null disarms). The engine then crossfades or
    * starts it by itself and reports "advanced", so a frozen/throttled WebView cannot miss it.
    */
   arm?(from: AudioSlot, to: AudioSlot, plan: HandOffPlan | null): void;
+  /** Keep the engine's copy of the queue current, so it can continue alone when JavaScript is frozen. */
+  queue?(queue: EngineQueue): void;
+  /** What the engine is playing now (after stale events). */
+  sync?(): Promise<EngineSnapshot>;
   subscribe?(listener: (event: AudioEvent) => void): () => void;
   dispose(): void;
 }

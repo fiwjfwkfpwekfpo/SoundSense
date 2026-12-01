@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { AudioEngine, AudioSlot, AudioEvent, AudioStream } from '../core/audio-engine';
+import type { AudioEngine, AudioSlot, AudioEvent, AudioStream, EngineQueue, EngineSnapshot } from '../core/audio-engine';
 import type { Track } from '../core/types';
 import { equalPower } from '../core/crossfade';
 import { mediaUrl } from './local-media';
@@ -16,13 +16,22 @@ import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 interface AudioClock { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number }
 export interface NativeAudioPlugin {
   prepare(options: { slot: AudioSlot; uri: string; headers?: Readonly<Record<string, string>>; trackId: string; title: string; artist: string; duration: number }): Promise<void>;
-  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number }): Promise<void>;
+  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
+  sync(): Promise<EngineSnapshot>;
   getDiagnostics(): Promise<{ entries: readonly unknown[] }>;
   addListener(event: 'state', listener: (value: { slot: AudioSlot; at?: number; duration?: number; backend?: string; offline?: boolean } & AudioClock) => void): Promise<{ remove(): Promise<void> }>;
   addListener(event: 'action', listener: (value: AudioEvent) => void): Promise<{ remove(): Promise<void> }>;
 }
 export const NativeAudio = registerPlugin<NativeAudioPlugin>('AudioEngine');
-interface EngineOptions { diagnostics?: DiagnosticsApi; errorText?: (reason: PlaybackFailureReason) => string }
+interface EngineOptions {
+  diagnostics?: DiagnosticsApi; errorText?: (reason: PlaybackFailureReason) => string;
+  /** For the service's own SoundCloud lookup while the WebView is frozen. */
+  soundCloudClient?: () => Promise<string>;
+  /** A link resolved ahead of time and still valid, handed to the service with the queue. */
+  peekStream?: (trackId: string) => (AudioStream & { until: number }) | undefined;
+}
+/** A decision event older than this was not answered in time: the service has gone on by itself (AudioPlaybackService.DECISION_MS is 2.5 s). */
+const DECISION_STALE_MS = 2000;
 type Resolve = (track: Track, signal?: AbortSignal) => Promise<string | AudioStream>;
 const streamValue = (value: string | AudioStream): AudioStream => typeof value === 'string' ? { uri: value } : value;
 export function createAudioEngine(resolve: Resolve, options: EngineOptions = {}): AudioEngine {
@@ -39,14 +48,38 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
   function empty() { return { position: 0, playing: false, ended: false, buffering: true, sampledAt: performance.now() }; }
   const subscriptions = [NativeAudio.addListener('state', value => {
     const { at, duration: _duration, backend: _backend, offline: _offline, slot, ...sample } = value;
+    // Reports queued while the WebView was frozen describe the past: the player re-reads the engine state instead.
+    late[slot] = !!at && Date.now() - at > DECISION_STALE_MS;
     // Reports are filtered: some streams report a jittery position while the audio plays evenly.
     clock[slot] = filterClock(clock[slot], sample, performance.now() - (at ? Math.max(0, Math.min(1000, Date.now() - at)) : 0), sample.rate ?? rates[slot]);
     debugHooks.clock?.(value.slot, value);
   }), NativeAudio.addListener('action', value => {
     // The service already switched slots: start the new clock where it started the audio.
+    if (value.type === 'advanced' && value.to && !(value.at && Date.now() - value.at > DECISION_STALE_MS)) late[value.to] = false;
     if (value.type === 'advanced' && value.to) clock[value.to] = { position: value.position ?? 0, playing: true, ended: false, buffering: false, sampledAt: performance.now() - (value.at ? Math.max(0, Math.min(1000, Date.now() - value.at)) : 0) };
-    for (const listener of listeners) listener(value);
+    // Decisions are acknowledged at once while they are fresh; a late one was already handled by the service.
+    let event: AudioEvent = value;
+    if (typeof value.id === 'number') {
+      const latency = value.at ? Date.now() - value.at : 0;
+      if (latency > DECISION_STALE_MS) { event = { ...value, stale: true }; options.diagnostics?.record('system-player', 'decision.stale', { type: value.type, latencyMs: latency }, 'warn'); }
+      else void NativeAudio.command({ action: 'ack', id: value.id }).catch(() => {});
+    }
+    for (const listener of listeners) listener(event);
   })];
+  let client = '', clientRequested = false, sentQueue = '', lastQueue: EngineQueue | undefined;
+  const late: Record<AudioSlot, boolean> = { a: false, b: false };
+  function sendQueue(queue: EngineQueue) {
+    const items = queue.items.map(({ track, processing }) => {
+      const stream = options.peekStream?.(track.id);
+      return { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked, duration: track.duration,
+        rate: processingRate(processing), pitch: processingPitch(processing), volume: processing.volume,
+        sources: track.sources.filter(source => source.kind === 'sc' || source.kind === 'local').map(source => ({ kind: source.kind, id: source.externalId })),
+        ...(stream && /^https:/.test(stream.uri) ? { stream: { uri: stream.uri, headers: stream.headers ?? {}, until: stream.until } } : {}) };
+    });
+    const payload = { action: 'queue', items, crossfade: queue.crossfade, auto: queue.auto, client }, key = JSON.stringify(payload);
+    if (key === sentQueue) return; sentQueue = key;
+    void NativeAudio.command(payload).catch(() => { sentQueue = ''; });
+  }
   function select(slot: AudioSlot, track: Track) { void NativeAudio.command({ action: 'select', slot, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked } }).catch(() => options.diagnostics?.record('system-player', 'select.failed', { trackId: track.id }, 'warn')); }
   function command(action: string, slot?: AudioSlot, options: { position?: number; gain?: number; seconds?: number; to?: AudioSlot; loop?: boolean } = {}) { void NativeAudio.command({ action, slot, ...options }).catch(() => { if (!disposed) for (const listener of listeners) listener({ type: 'error', slot }); }); }
   return {
@@ -82,7 +115,13 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
       void NativeAudio.command({ action: 'arm', slot: from, to, trackId: track.id, at: plan.at, until: plan.until, duration: plan.duration, position: plan.position, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked } })
         .catch(() => options.diagnostics?.record('system-player', 'arm.failed', { trackId: track.id }, 'warn'));
     },
-    clock(slot) { const sample = clock[slot]; return { ...sample, rate: rates[slot], position: sample.position + (sample.playing && !sample.buffering && !sample.ended ? Math.min(1.5, (performance.now() - sample.sampledAt) / 1000) * rates[slot] : 0) }; },
+    queue(queue) {
+      lastQueue = queue;
+      if (!clientRequested && options.soundCloudClient) { clientRequested = true; void options.soundCloudClient().then(value => { client = value; if (lastQueue) sendQueue(lastQueue); }).catch(() => { clientRequested = false; }); }
+      sendQueue(queue);
+    },
+    sync: () => NativeAudio.sync(),
+    clock(slot) { const sample = clock[slot]; return { ...sample, stale: late[slot], rate: rates[slot], position: sample.position + (sample.playing && !sample.buffering && !sample.ended ? Math.min(1.5, (performance.now() - sample.sampledAt) / 1000) * rates[slot] : 0) }; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     dispose() { disposed = true; if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility); resolving.a?.abort(); resolving.b?.abort(); command('dispose'); for (const subscription of subscriptions) void subscription.then(handle => handle.remove()); listeners.clear(); },
   };

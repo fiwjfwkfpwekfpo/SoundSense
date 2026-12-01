@@ -152,6 +152,48 @@ describe('real media transport', () => {
       expect(player.getSnapshot().trackId).toBe(items[1]!.id); expect(arms).toContain(null);
     } finally { player.dispose(); library.dispose(); vi.useRealTimers(); }
   });
+  it('keeps the engine copy of the queue for playback while the WebView is frozen', async () => {
+    vi.useFakeTimers(); const library = createLibrary(), items = [track(), track('content://test/two'), track('content://test/three')], e = engine(); library.addTracks(items);
+    const queues: import('../../src/core/audio-engine').EngineQueue[] = []; e.audio.queue = queue => { queues.push(queue); };
+    const settings = createSettings(defaultSettings); settings.set('crossfade', 4);
+    const player = createPlayer(library, settings, e.audio);
+    try {
+      player.play(items.map(item => item.id)); e.prepared[0]!.resolve(); await vi.advanceTimersByTimeAsync(0);
+      expect(queues.at(-1)).toMatchObject({ auto: true, crossfade: 4 }); expect(queues.at(-1)!.items.map(item => item.track.id)).toEqual(items.map(item => item.id));
+      player.cycleRepeat(); player.cycleRepeat(); expect(player.getSnapshot().repeat).toBe('one'); expect(queues.at(-1)).toMatchObject({ auto: false, items: [] });
+      player.cycleRepeat(); player.toggle(); expect(queues.at(-1)).toMatchObject({ auto: true, items: [{ track: { id: items[0]!.id } }, {}, {}] });
+      player.setSleepTimer(30); expect(queues.at(-1)).toMatchObject({ auto: false, items: [] });
+    } finally { player.dispose(); library.dispose(); vi.useRealTimers(); }
+  });
+  it('re-reads the engine after a freeze instead of replaying stale events', async () => {
+    vi.useFakeTimers(); const library = createLibrary(), items = [track(), track('content://test/two'), track('content://test/three'), track('content://test/four')], e = engine(); library.addTracks(items);
+    const settings = createSettings(defaultSettings); settings.set('crossfade', 0);
+    const player = createPlayer(library, settings, e.audio);
+    try {
+      player.play(items.map(item => item.id)); e.prepared[0]!.resolve(); await vi.advanceTimersByTimeAsync(0); e.prepared[1]!.resolve(); await vi.advanceTimersByTimeAsync(0);
+      const first = e.prepared[0]!.slot, second = e.prepared[1]!.slot, count = e.prepared.length;
+      // Frozen: the engine played the second track, then the third (prepared by itself) in the first slot.
+      e.audio.sync = async () => ({ current: first, armed: '', slots: { [first]: { trackId: items[2]!.id, ready: true, playing: true, ended: false, buffering: false, position: 12 }, [second]: { trackId: items[1]!.id, ready: true, playing: false, ended: true, buffering: false, position: 10 } } as never });
+      e.emit({ type: 'ended', slot: first, id: 1, stale: true });
+      e.emit({ type: 'advanced', slot: first, to: second, trackId: items[1]!.id, id: 2, stale: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(player.getSnapshot()).toMatchObject({ trackId: items[2]!.id, currentIndex: 2, playing: true, resolving: false });
+      // Nothing touched the playing slot; the fourth track goes to the free one.
+      expect(e.prepared.slice(count).map(item => item.slot)).toEqual([second]); expect(e.prepared.at(-1)!.track.id).toBe(items[3]!.id);
+    } finally { player.dispose(); library.dispose(); vi.useRealTimers(); }
+  });
+  it('does not switch tracks from a stale clock report', async () => {
+    vi.useFakeTimers(); const library = createLibrary(), items = [track(), track('content://test/two')], e = engine(); library.addTracks(items);
+    const player = createPlayer(library, createSettings(defaultSettings), e.audio);
+    try {
+      player.play(items.map(item => item.id)); e.prepared[0]!.resolve(); await vi.advanceTimersByTimeAsync(0);
+      const slot = e.prepared[0]!.slot; let syncs = 0;
+      e.audio.sync = async () => { syncs++; return { current: slot, armed: '', slots: { a: { trackId: items[0]!.id, ready: true, playing: true, ended: false, buffering: false, position: 3 }, b: { trackId: '', ready: false, playing: false, ended: false, buffering: true, position: 0 } } }; };
+      e.clocks[slot] = { position: 10, playing: false, ended: true, buffering: false, stale: true } as never;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(player.getSnapshot().trackId).toBe(items[0]!.id); expect(syncs).toBeGreaterThan(0);
+    } finally { player.dispose(); library.dispose(); vi.useRealTimers(); }
+  });
   it('selects reused native metadata on next and previous while paused', async () => {
     vi.useFakeTimers(); const library = createLibrary(), first = track(), second = track('content://test/two'), e = engine(); library.addTracks([first, second]); e.audio.select = vi.fn(); const player = createPlayer(library, createSettings(defaultSettings), e.audio);
     try {

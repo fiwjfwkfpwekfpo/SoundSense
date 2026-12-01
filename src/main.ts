@@ -121,7 +121,9 @@ if (DEBUG_TOOLS && import.meta.env.DEV && new URLSearchParams(location.search).g
   // Desktop: the waveform of a streamed track is decoded from the same address the player uses
   // (Android reads it from the playback cache, which registers it the same way).
   const playbackResolve: typeof resolve = desktop ? async (track, signal) => { const value = await resolve(track, signal); const stream = typeof value === 'string' ? { uri: value } : value; if (/^https:/.test(stream.uri)) void desktop!.waves.register(track.id, stream.uri, stream.headers, stream.provider).catch(() => {}); return value; } : resolve;
-  const audio = createAudioEngine(playbackResolve, { diagnostics, errorText: reason => translate(String(settings.getSnapshot().language), `player.error.${reason}`) });
+  const audio = createAudioEngine(playbackResolve, { diagnostics, errorText: reason => translate(String(settings.getSnapshot().language), `player.error.${reason}`),
+    // Android: the playback service continues the queue by itself while this WebView is frozen in the background.
+    soundCloudClient: () => sc.clientId(), peekStream: id => { const ready = resolvedStreams.get(id); return ready && ready.until > Date.now() ? { ...ready.value, until: ready.until } : undefined; } });
   const audioSettings = createAudioSettings(storage);
   const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings);
   // Look ahead: once the current track is playing, resolve links for the track after next and the previous one.

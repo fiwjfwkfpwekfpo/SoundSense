@@ -122,7 +122,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     while (page) { signal?.throwIfAborted(); const data: { collection: readonly SoundCloudSet[]; next_href?: string } = await api(page, {}, signal); for (const set of data.collection) { if (!set.permalink_url) continue; const parsed = parseMusicLink(set.permalink_url); if (parsed) result.push({ id: `sc-set-${set.id}`, title: set.title || 'SoundCloud', count: set.track_count ?? set.tracks?.length, link: parsed }); } page = data.next_href; }
     return result;
   }
-  return { search, getTrack, stream, resolve, collection, inspect, remember,
+  return { search, getTrack, stream, resolve, collection, inspect, remember, clientId,
     async fromLink(link: MusicLink, signal?: AbortSignal) { const track = remember(await resolve(link.url, signal)); if (!track) throw new ImportFailure('not_found'); return track; },
     async waveform(id: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
