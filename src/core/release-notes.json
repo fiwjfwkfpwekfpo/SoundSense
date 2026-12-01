@@ -1,23 +1,15 @@
 {
-  "version": "1.4.18",
+  "version": "1.4.19",
   "android": {
-    "ru": [
-      "Изменена проверка обновлений: приходят только обновления для Android."
-    ],
-    "en": [
-      "Update checks now offer only Android updates."
-    ]
+    "ru": [],
+    "en": []
   },
   "desktop": {
     "ru": [
-      "Добавлен выбор при закрытии окна: свернуть в трей или закрыть.",
-      "Добавлена шкала времени над плеером в узком окне.",
-      "Изменена проверка обновлений: приходят только обновления для ПК."
+      "Исправлена перемотка в панели плеера."
     ],
     "en": [
-      "Added a choice when closing the window: minimize to tray or quit.",
-      "Added a timeline above the player in a narrow window.",
-      "Update checks now offer only desktop updates."
+      "Fixed seeking in the player bar."
     ]
   }
 }
