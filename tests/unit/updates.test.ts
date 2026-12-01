@@ -36,6 +36,17 @@ describe('signed update trust and fallback', () => {
     expect(data.get('ss_update_highest_seen')).toBe('99');
     expect(data.get('ss_update_highest_seen_beta')).toBe('2');
   });
+  it('offers a release only to the platforms it changed', async () => {
+    const appImage = { filename: 'SoundSense.AppImage', sha256: 'cd'.repeat(32), size: 99, urls: ['https://mirror.test/SoundSense.AppImage'] };
+    // Android-only 0.3.0: the desktop app stays at 0.2.0 with its own build and changelog.
+    const release: UpdateManifest = { ...manifest(3), desktopNotes: { ru: ['ПК'], en: ['Desktop'] }, platforms: { android: { version: '0.3.0', versionCode: 3 }, desktop: { version: '0.2.0', versionCode: 2 } }, artifacts: { ...manifest(3).artifacts, 'linux-appimage': appImage } };
+    const check = async (platform: 'android' | 'linux-appimage', code: number) => { const updates = createUpdates({ http: { text: async () => signed(release) }, installed: { version: `0.${code}.0`, versionCode: code }, platform, publicKey, urls: () => ['https://release.test/stable.json'] }); await updates.check(); return updates.getSnapshot(); };
+    expect(await check('android', 2)).toMatchObject({ phase: 'available', manifest: { version: '0.3.0', notes: { en: ['Fixes'] } } });
+    expect(await check('linux-appimage', 2)).toMatchObject({ phase: 'current', manifest: { version: '0.2.0', versionCode: 2, notes: { en: ['Desktop'] } } });
+    expect(await check('linux-appimage', 1)).toMatchObject({ phase: 'available', manifest: { version: '0.2.0' }, total: 99 });
+    // A platform version newer than the release itself is not valid.
+    await expect(verifyUpdate(signed({ ...release, platforms: { desktop: { version: '0.4.0', versionCode: 4 } } }), publicKey)).rejects.toMatchObject({ code: 'invalid' });
+  });
   it('accepts the signed payload but rejects changes to the release or signer', async () => {
     expect(await verifyUpdate(signed(), publicKey)).toEqual(manifest());
     const tampered = JSON.parse(signed()); tampered.payload = Buffer.from(JSON.stringify(manifest(99))).toString('base64');

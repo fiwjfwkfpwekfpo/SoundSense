@@ -128,21 +128,21 @@ ${block('', '')}
 ${foot}`;
 
 export function releaseMessage({ version, channel, notes, desktopNotes, platforms, links: files, size }) {
-  const icon = { android: '📱 Android', 'linux-appimage': '🖥 Linux (AppImage)', windows: '🪟 Windows' };
+  const icon = { android: '📱 Android', 'linux-appimage': '🖥 Linux (AppImage)', windows: '🪟 Windows', 'windows-x64': '🪟 Windows' };
   const kind = channel === 'beta' ? '🧪 beta' : '✅ stable';
   const quoteLines = list => `<blockquote expandable>${list.map(line => `• ${line.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}`).join('\n')}</blockquote>`;
   return `🎧 <b>SoundSense ${version}</b>  ·  ${kind}
 ${platforms.map(name => icon[name] ?? name).join('  ·  ')}${size ? `  ·  ${size} MB` : ''}
 ${channel === 'beta' ? '\n⚠️ <i>Бета: возможны ошибки / Beta: bugs are possible</i>\n' : ''}
-${desktopNotes ? `📱 <b>Android</b>
+${notes && desktopNotes ? `📱 <b>Android</b>
 🇷🇺 ${quoteLines(notes.ru)}
 🇬🇧 ${quoteLines(notes.en)}
 🖥 <b>ПК / Desktop</b>
 🇷🇺 ${quoteLines(desktopNotes.ru)}
 🇬🇧 ${quoteLines(desktopNotes.en)}` : `🇷🇺 <b>Что нового</b>
-${quoteLines(notes.ru)}
+${quoteLines((notes ?? desktopNotes).ru)}
 🇬🇧 <b>What's new</b>
-${quoteLines(notes.en)}`}
+${quoteLines((notes ?? desktopNotes).en)}`}
 
 🔄 <i>Приложение обновится само: Настройки → О приложении.
 The app updates itself: Settings → About.</i>

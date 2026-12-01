@@ -27,10 +27,13 @@ async function checkReleases() {
     const state = loadState(); state.releases ??= {};
     if (!(manifest.versionCode > (state.releases[channel] ?? 0))) continue;
     if (manifest.channel && manifest.channel !== channel) continue;
-    const platforms = Object.keys(manifest.artifacts ?? {}), first = Object.values(manifest.artifacts ?? {})[0];
+    // Only the platforms this release changed: the other one keeps its previous build in the manifest (`platforms`).
+    const changed = name => !manifest.platforms || manifest.platforms[name]?.versionCode === manifest.versionCode;
+    const artifacts = Object.entries(manifest.artifacts ?? {}).filter(([name]) => changed(name === 'android' ? 'android' : 'desktop'));
+    const platforms = artifacts.map(([name]) => name), first = artifacts[0]?.[1];
     await toBoth(releaseMessage({
-      version: manifest.version, channel, notes: manifest.notes ?? { ru: [], en: [] }, desktopNotes: manifest.desktopNotes, platforms,
-      links: [...new Set(Object.values(manifest.artifacts ?? {}).map(artifact => artifact.urls?.[0]).filter(Boolean))],
+      version: manifest.version, channel, notes: changed('android') ? manifest.notes ?? { ru: [], en: [] } : undefined, desktopNotes: changed('desktop') ? manifest.desktopNotes : undefined, platforms,
+      links: [...new Set(artifacts.map(([, artifact]) => artifact.urls?.[0]).filter(Boolean))],
       size: first ? (first.size / 1024 / 1024).toFixed(1) : '',
     }), 'releases');
     state.releases[channel] = manifest.versionCode; saveState(state);

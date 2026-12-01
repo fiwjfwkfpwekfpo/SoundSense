@@ -15,6 +15,11 @@ export interface UpdateManifest {
   notes: { ru: readonly string[]; en: readonly string[] };
   /** Desktop changelog; `notes` are Android's. Older manifests have only `notes`. */
   desktopNotes?: { ru: readonly string[]; en: readonly string[] };
+  /**
+   * The version each platform is at. A release can change only Android or only the desktop app; the other
+   * platform keeps its previous version, so it is not offered an update. Older manifests have no `platforms`.
+   */
+  platforms?: Partial<Record<'android' | 'desktop', { version: string; versionCode: number }>>;
   artifacts: Partial<Record<UpdatePlatform, UpdateArtifact>>;
 }
 export interface SignedUpdate { schema: 1; payload: string; signature: string }
@@ -47,11 +52,28 @@ export async function verifyUpdate(text: string, publicKey = pinnedKey.publicKey
   if (manifest.channel !== undefined && manifest.channel !== 'stable' && manifest.channel !== 'beta') throw new UpdateFailure('invalid');
   const validNotes = (value: UpdateManifest['notes'] | undefined) => !!value && ['ru', 'en'].every(locale => { const notes = value[locale as 'ru' | 'en']; return Array.isArray(notes) && notes.length <= 100 && notes.every(line => typeof line === 'string' && line.length <= 2000); });
   if (!validNotes(manifest.notes) || manifest.desktopNotes !== undefined && !validNotes(manifest.desktopNotes)) throw new UpdateFailure('invalid');
+  if (manifest.platforms !== undefined) {
+    if (!manifest.platforms || typeof manifest.platforms !== 'object') throw new UpdateFailure('invalid');
+    for (const [platform, target] of Object.entries(manifest.platforms)) {
+      if (!['android', 'desktop'].includes(platform) || !target || typeof target.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[a-z\d.-]+)?$/i.test(target.version) || !Number.isSafeInteger(target.versionCode) || target.versionCode < 1 || target.versionCode > manifest.versionCode) throw new UpdateFailure('invalid');
+    }
+  }
   for (const [platform, artifact] of Object.entries(manifest.artifacts)) {
     if (!['android', 'linux-appimage', 'windows', 'windows-x64'].includes(platform) || !artifact || !/^[a-z\d][a-z\d._-]{0,180}$/i.test(artifact.filename) || !Number.isSafeInteger(artifact.size) || artifact.size <= 0 || artifact.size > 512 * 1024 * 1024 || !/^[a-f\d]{64}$/i.test(artifact.sha256) || !Array.isArray(artifact.urls) || !artifact.urls.length || artifact.urls.length > 12 || !artifact.urls.every(https)) throw new UpdateFailure('invalid');
   }
   if (!Object.keys(manifest.artifacts).length) throw new UpdateFailure('invalid');
   return manifest;
+}
+/**
+ * The manifest as one platform sees it: its own version and changelog. Undefined when the release has
+ * nothing for this platform yet (a channel that has never shipped it).
+ */
+export function forPlatform(manifest: UpdateManifest, platform: UpdatePlatform): UpdateManifest | undefined {
+  const key = platform === 'android' ? 'android' : 'desktop';
+  const notes = key === 'desktop' ? manifest.desktopNotes ?? manifest.notes : manifest.notes;
+  if (!manifest.platforms) return { ...manifest, notes };
+  const target = manifest.platforms[key];
+  return target ? { ...manifest, version: target.version, versionCode: target.versionCode, notes } : undefined;
 }
 export function createUpdates(options: { http: HttpClient; installed: { version: string; versionCode: number }; platform: UpdatePlatform; channel?: ReleaseChannel; urls: () => readonly string[]; installer?: UpdateInstaller; storage?: Pick<Storage, 'getItem' | 'setItem'>; publicKey?: string }): UpdatesApi {
   let state: UpdateState = { phase: 'idle', downloaded: 0, total: 0 }, token = '', controller: AbortController | undefined;
@@ -87,7 +109,10 @@ export function createUpdates(options: { http: HttpClient; installed: { version:
           highest = Math.max(highest, manifest.versionCode); try { options.storage?.setItem(highestKey, String(highest)); } catch {}
           // 'behind': the chosen channel is older than what is installed (beta → stable). Android cannot
           // downgrade in place; the update arrives once that channel releases a newer build.
-          publish({ phase: manifest.versionCode > options.installed.versionCode ? 'available' : manifest.versionCode < options.installed.versionCode ? 'behind' : 'current', manifest, source: url, downloaded: 0, total: manifest.artifacts[options.platform]?.size ?? 0 }); return;
+          // Compared with this platform's version: an Android-only release is not an update for the desktop app.
+          const own = forPlatform(manifest, options.platform);
+          if (!own) { publish({ phase: 'current', source: url, downloaded: 0, total: 0 }); return; }
+          publish({ phase: own.versionCode > options.installed.versionCode ? 'available' : own.versionCode < options.installed.versionCode ? 'behind' : 'current', manifest: own, source: url, downloaded: 0, total: own.artifacts[options.platform]?.size ?? 0 }); return;
         } catch (failure) { if (current.signal.aborted) return; if (failure instanceof UpdateFailure) error = failure.code; }
       }
       if (silent) { if (state !== before) publish(before); return; }

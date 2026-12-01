@@ -12,7 +12,8 @@
   const desktopApp = isDesktop();
   // Builds that cannot replace themselves (Windows portable) get the release page instead.
   const RELEASES_PAGE = 'https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest';
-  let notes = $derived.by(() => { const locale = ui.locale === 'en' ? 'en' : 'ru', manifest = release?.manifest; return (desktopApp ? manifest?.desktopNotes ?? manifest?.notes : manifest?.notes)?.[locale] ?? releaseNotes[desktopApp ? 'desktop' : 'android'][locale]; });
+  // The manifest in the update state is already this platform's (version and notes, see forPlatform).
+  let notes = $derived.by((): readonly string[] => { const locale = ui.locale === 'en' ? 'en' : 'ru'; return release?.manifest?.notes[locale] ?? releaseNotes[desktopApp ? 'desktop' : 'android'][locale]; });
 </script>
 <section class="screen updates-screen" aria-label={ui.t('update.title')}>
   <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('update.title')}</h1><span></span></header>
@@ -31,7 +32,7 @@
       <p class="small">{ui.t('update.signedHint')}</p>
     </div>
   {/if}
-  <section class="notes"><h2>{ui.t('update.changelog', { version: release?.manifest?.version ?? APP_VERSION })}</h2><ul>{#each notes as line}<li>{line}</li>{/each}</ul></section>
+  {#if notes.length}<section class="notes"><h2>{ui.t('update.changelog', { version: release?.manifest?.version ?? APP_VERSION })}</h2><ul>{#each notes as line}<li>{line}</li>{/each}</ul></section>{/if}
 </section>
 <style>
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
