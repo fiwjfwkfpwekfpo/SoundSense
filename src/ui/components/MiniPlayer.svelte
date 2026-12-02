@@ -1,9 +1,10 @@
 <script lang="ts">
   import VolumeControl from './VolumeControl.svelte';
+  import ProgressBar from './ProgressBar.svelte';
   import { isDesktop } from '../../platform/desktop';
   import { swapCard, cancelCardSwap } from '../appearance/motion/card-swipe';
   import { useModel } from '../context.svelte';
-  import { miniDrop, rememberMiniPlayer, waveformProgress } from '../appearance/motion/runtime';
+  import { miniDrop, rememberMiniPlayer } from '../appearance/motion/runtime';
   import Cover from './Cover.svelte';
   import Icon from '../icons/Icon.svelte';
   import { loadArtwork } from '../../platform/artwork';
@@ -56,12 +57,14 @@
     <button class="icon-button" aria-pressed={ui.track.liked} aria-label={ui.t(ui.track.liked ? 'track.unlike' : 'track.like')} onclick={() => ui.track && ui.like(ui.track)}><Icon name="heart" filled={ui.track.liked} size="s" /></button>
     {#if desktopVolume}<VolumeControl />{/if}
     <button class="icon-button next" aria-label={ui.t('player.next')} onclick={() => ui.api.player.next()}><Icon name="next" size="s" /></button>
-    <div class="progress"><span class="progress-played" use:waveformProgress={{ position: ui.position / (ui.track.duration || 1), steps: 100 }}><i></i></span></div>
+    <div class="progress">
+      {#key ui.track.id}<ProgressBar compact position={ui.position} duration={ui.track.duration} onseek={fraction => ui.track && ui.api.player.seek(fraction * ui.track.duration)} />{/key}
+    </div>
   </div></div>
 {/if}
 <style>
-  .mini-viewport { position: relative; height: var(--mini-height); overflow: hidden; border-radius: var(--radius-m); touch-action: none; }
-  .mini { position: relative; height: var(--mini-height); display: flex; align-items: center; border-radius: var(--radius-m); padding: var(--space-2); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); overflow: hidden; box-shadow: var(--shadow-nav); touch-action: none; will-change: transform; }
+  .mini-viewport { --mini-seek-height: 24px; position: relative; height: calc(var(--mini-height) + var(--mini-seek-height) - var(--space-2)); overflow: hidden; border-radius: var(--radius-m); touch-action: none; }
+  .mini { position: relative; height: 100%; display: flex; align-items: center; border-radius: var(--radius-m); padding: var(--space-2) var(--space-2) var(--mini-seek-height); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); overflow: hidden; box-shadow: var(--shadow-nav); touch-action: none; will-change: transform; }
   .info { display: flex; align-items: center; gap: var(--space-3); text-align: start; min-width: 0; flex: 1; min-height: var(--touch-size); }
   .art { width: var(--cover-mini); height: var(--cover-mini); border-radius: var(--radius-s); flex-shrink: 0; }
   .text { position: relative; display: block; min-width: 0; flex: 1; }
@@ -70,7 +73,5 @@
   strong { font-size: calc(var(--font-size-sm) * var(--font-scale)); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title-content > span { font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .next { color: var(--color-text-muted); }
-  .progress { position: absolute; height: var(--progress-height); bottom: 0; left: 0; right: 0; background: var(--color-surface-3); overflow: hidden; }
-  .progress-played { display: block; width: 100%; height: 100%; overflow: hidden; transform-origin: left; }
-  .progress i { display: block; width: 100%; height: 100%; background: var(--color-text); transform-origin: left; }
+  .progress { position: absolute; bottom: 0; left: var(--space-3); right: var(--space-3); }
 </style>

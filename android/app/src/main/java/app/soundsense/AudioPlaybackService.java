@@ -94,7 +94,7 @@ public class AudioPlaybackService extends Service {
         String failureReason, failureMessage, sourceUri = ""; boolean offline;
         Integer failureStatus; int requests;
         org.json.JSONObject sourceHeaders = new org.json.JSONObject();
-        long bufferingAt;
+        long bufferingAt, catalogDurationMs;
         String backendTrack = "", processingTrack = "";
         float nextRate = 1, nextPitch = 1, nextBoost = 1;
         int boostSession; float appliedBoost = 1;
@@ -170,16 +170,18 @@ public class AudioPlaybackService extends Service {
         return START_NOT_STICKY;
     }
     public void prepare(String id, String uri, String trackId, String title, String artist, org.json.JSONObject headers, PluginCall call) {
-        audio.post(() -> { heard(); Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, headers, of(call)); });
+        double catalogSeconds = call.getDouble("duration", 0d);
+        audio.post(() -> { heard(); Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, headers, of(call)); });
     }
-    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, org.json.JSONObject headers, Ready call) {
+    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, double catalogSeconds, org.json.JSONObject headers, Ready call) {
         if (target.requests != request) { call.reject("Audio preparation superseded"); return; }
         // The slot is still fading out after a native hand-off: let the fade finish first.
         long fading = target == fadingFrom ? envelopeStart + envelopeDuration - SystemClock.elapsedRealtime() : 0;
-        if (fading > 0) { audio.postDelayed(() -> prepareNow(target, request, uri, trackId, title, artist, headers, call), fading + 30); return; }
+        if (fading > 0) { audio.postDelayed(() -> prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, headers, call), fading + 30); return; }
         {
             release(target);
             target.backendTrack = trackId;
+            target.catalogDurationMs = Math.max(0L, Math.round(catalogSeconds * 1000));
             boolean requested = target.processingTrack.equals(trackId);
             target.rate = requested ? target.nextRate : 1;
             target.pitch = requested ? target.nextPitch : 1;
@@ -465,7 +467,7 @@ public class AudioPlaybackService extends Service {
         if (target.stream != null) { target.stream.release(); target.stream = null; }
         if (target.loudness != null) { target.loudness.release(); target.loudness = null; }
         target.ready = false; target.playing = false; target.ended = false; target.buffering = false; target.gain = 1; target.fade = 1;
-        target.backendTrack = ""; target.boostSession = 0; target.appliedBoost = 1;
+        target.backendTrack = ""; target.catalogDurationMs = 0; target.boostSession = 0; target.appliedBoost = 1;
         target.failureReason = null; target.failureMessage = null; target.failureStatus = null; target.bufferingAt = 0;
         target.offline = false; target.sourceUri = ""; target.trackId = "";
         target.artworkGeneration++; target.artwork = null; target.artworkUri = "";
@@ -616,7 +618,7 @@ public class AudioPlaybackService extends Service {
                 target.nextRate = (float)Math.max(.25, Math.min(4, item.optDouble("rate", 1))); target.nextPitch = (float)Math.max(.25, Math.min(4, item.optDouble("pitch", 1))); target.nextBoost = (float)Math.max(0, Math.min(2, item.optDouble("volume", 1)));
                 org.json.JSONObject headers; try { headers = found[1] == null ? new org.json.JSONObject() : new org.json.JSONObject(found[1]); } catch (Exception error) { headers = new org.json.JSONObject(); }
                 int slotRequest = ++target.requests;
-                prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), headers, new Ready() {
+                prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), item.optDouble("duration", 0), headers, new Ready() {
                     @Override public void resolve() { if (request != autoRequest || !silent) { releaseLock(); return; } ready(target, index, item, startNow, manual); }
                     @Override public void reject(String message) { failed(); }
                     @Override public void reject(String message, String code) { failed(); }
@@ -677,7 +679,13 @@ public class AudioPlaybackService extends Service {
         MediaMetadata.Builder metadata = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, current.title).putString(MediaMetadata.METADATA_KEY_ARTIST, current.artist);
         Bitmap artwork = current.artwork == null ? logo : current.artwork;
         if (artwork != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork).putBitmap(MediaMetadata.METADATA_KEY_ART, artwork);
-        if (current.ready) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, duration(current)); session.setMetadata(metadata.build());
+        // Some streams do not expose a timeline. Android only offers seeking when media metadata has a duration.
+        if (current.trackId.equals(current.backendTrack)) {
+            long length = current.ready ? duration(current) : 0;
+            if (length <= 0) length = current.catalogDurationMs;
+            if (length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length);
+        }
+        session.setMetadata(metadata.build());
     }
     private void updatePlaybackState() {
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
