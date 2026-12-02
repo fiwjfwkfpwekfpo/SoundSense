@@ -1,15 +1,17 @@
 {
-  "version": "1.4.19",
+  "version": "1.4.20",
   "android": {
-    "ru": [],
-    "en": []
-  },
-  "desktop": {
     "ru": [
-      "Исправлена перемотка в панели плеера."
+      "В мини-плеере видно текущую позицию трека. Коснитесь полосы или перетащите её, чтобы перемотать трек с закрытым плеером.",
+      "Системная медиапанель использует длительность из библиотеки, если аудиопоток её не сообщает."
     ],
     "en": [
-      "Fixed seeking in the player bar."
+      "The mini player now shows playback progress. Tap or drag its seek bar to jump within the track while the full player is closed.",
+      "System media controls use the duration from the library when the audio stream does not report it."
     ]
+  },
+  "desktop": {
+    "ru": [],
+    "en": []
   }
 }
