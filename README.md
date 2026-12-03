@@ -7,9 +7,9 @@
 **Личный музыкальный плеер для Android, Windows и Linux.**<br>
 SoundCloud, YouTube Music, Яндекс Музыка и локальные файлы в одной библиотеке.
 
-![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)
-![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)
+[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](../../releases/latest)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](../../releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](../../releases/latest)
 ![Svelte](https://img.shields.io/badge/Svelte_5-FF3E00?style=flat&logo=svelte&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Telemetry](https://img.shields.io/badge/телеметрия-нет-8b5cf6?style=flat)
@@ -77,7 +77,7 @@ SoundCloud, YouTube Music, Яндекс Музыка и локальные фа�
 
 ## Установка
 
-Все сборки — на странице [**Releases**](../../releases/latest). APK дополнительно лежат в ветке [`releases`](../../tree/releases), оттуда же приложение берёт обновления.
+**[⬇ Скачать последнюю версию](../../releases/latest)** — в описании выпуска таблица со ссылками на свежую сборку для каждой платформы (Android, Windows, Linux), даже если в этой версии менялась только одна из них. Обычным пользователям — **stable**, бета спрятана ниже под спойлером. Приложение берёт обновления из ветки [`releases`](../../tree/releases).
 
 | Платформа | Файл | |
 |---|---|---|

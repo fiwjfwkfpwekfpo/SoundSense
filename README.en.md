@@ -7,9 +7,9 @@
 **A personal music player for Android, Windows and Linux.**<br>
 SoundCloud, YouTube Music, Yandex Music and local files in one library.
 
-![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)
-![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)
+[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](../../releases/latest)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](../../releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](../../releases/latest)
 ![Svelte](https://img.shields.io/badge/Svelte_5-FF3E00?style=flat&logo=svelte&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-8b5cf6?style=flat)
@@ -77,7 +77,7 @@ SoundCloud, YouTube Music, Yandex Music and local files in one library.
 
 ## Install
 
-All builds are on the [**Releases**](../../releases/latest) page. APKs are also kept in the [`releases`](../../tree/releases) branch, where the app gets its updates.
+**[⬇ Download the latest version](../../releases/latest)** — the release description has a table linking the newest build for every platform (Android, Windows, Linux), even if only one of them changed in that version. Pick **stable** for everyday use; beta is folded below it. The app gets its updates from the [`releases`](../../tree/releases) branch.
 
 | Platform | File | |
 |---|---|---|

@@ -50,6 +50,10 @@ Dry run выполняет локальные проверки, сборку и 
 
 Переименование applicationId означает отдельную установку относительно старого пакета. При первом выпуске новых идентификаторов данные не переносятся автоматически. Каналы stable и beta также хранят данные независимо. Наличие сборок и автоматических тестов не заменяет проверку физического устройства.
 
+## Страница релиза на GitHub
+
+После загрузки файлов скрипт переписывает название (`SoundSense <версия>`) и таблицы «Скачать» релиза `v<версия>` (`scripts/release/github-release.mjs`). В таблицах — свежая сборка каждой платформы и канала: свой файл релиза или файл из последнего релиза, где он есть. Так `/releases/latest` всегда ведёт ко всем платформам, даже если версия выпущена только для Android или только для ПК. Stable идёт первой, бета — под спойлером. Меняются только название и описание: теги, файлы и ветка `releases` не трогаются, ссылки в подписанных manifest остаются рабочими. Раздел «Что нового» сохраняется. Обновить вручную: `node scripts/release/github-release.mjs [--dry-run] [v<версия> …]` (без тегов — все релизы с 1.4.16).
+
 ## Desktop (Linux AppImage)
 
 `npm run release:<channel>` also builds `SoundSense-<version>-<channel>-x86_64.AppImage`, uploads it as an asset of the GitHub Release `v<version>` (over 100 MB, so it cannot live in the `releases` branch; the upload is throttled to 5 MB/s because GitHub cuts fast big uploads) and adds a `linux-appimage` artifact (size, SHA-256, release URL) to the signed manifest. `--skip-desktop` releases only the Android package. The commit must be pushed before a release (the tag points to it).

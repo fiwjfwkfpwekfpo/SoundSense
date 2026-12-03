@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { channelVersionCode, releaseChannel } from '../lib/channels.mjs';
 import { verifyApk } from './verify-apk.mjs';
+import { makeGithub, refreshReleases } from './github-release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -96,7 +97,7 @@ if (withDesktop) {
   if (!existsSync(appImage)) fail('AppImage not found');
   console.log(`${basename(appImage)}: ${statSync(appImage).size} bytes`);
 }
-// Windows x64: installer and portable build, downloaded from the GitHub release (no in-app updates yet).
+// Windows x64: installer (updates itself) and portable build, both attached to the GitHub release.
 const withWindows = withDesktop && !args.has('--skip-windows');
 const windowsDir = join(root, `artifacts/desktop/${channel.name}/windows-x64`);
 const windowsFiles = ['setup', 'portable'].map(kind => join(windowsDir, `SoundSense-${version}-${channel.name}-windows-x64-${kind}.exe`));
@@ -147,7 +148,7 @@ function uploadAssets(files) {
       '## Что нового', '', ...(withDesktop ? list('ПК', notes.desktop.ru) : []), ...(withAndroid ? list('Android', notes.android.ru) : []),
       "## What's new", '', ...(withDesktop ? list('Desktop', notes.desktop.en) : []), ...(withAndroid ? list('Android', notes.android.en) : []),
     ].join('\n');
-    release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: `SoundSense ${version}${channel.name === 'beta' ? ' · бета' : ''}`, body, draft: false, prerelease: false } });
+    release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: `SoundSense ${version}`, body, draft: false, prerelease: false } });
   }
   if (![200, 201].includes(release.status) || !release.body?.id) fail(`GitHub release ${tag}: HTTP ${release.status} ${release.body?.message ?? ''} (is the commit pushed?)`);
   for (const file of files) uploadAsset(release.body, file, tag);
@@ -169,7 +170,13 @@ function uploadAsset(release, file, tag) {
   if (uploaded.status !== 201) fail(`Upload failed: HTTP ${uploaded.status} ${uploaded.body?.message ?? ''}`);
 }
 
-if (!dry) { step('Upload release assets'); uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]); }
+if (!dry) {
+  step('Upload release assets'); uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
+  // The release page lists the newest build of every platform and channel, so /releases/latest always has all downloads.
+  // Cosmetic step: a failure here must not stop the update from reaching the releases branch.
+  step('Release page');
+  try { refreshReleases(makeGithub(), { tags: [`v${version}`] }); } catch (error) { console.log(`Release page not updated: ${error.message}. Run: node scripts/release/github-release.mjs v${version}`); }
+}
 
 if (!dry) {
   step(`Publish to the ${BRANCH} branch`);
