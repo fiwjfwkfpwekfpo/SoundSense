@@ -1,17 +1,19 @@
 {
-  "version": "1.4.20",
+  "version": "1.4.21",
   "android": {
     "ru": [
-      "В мини-плеере видно текущую позицию трека. Коснитесь полосы или перетащите её, чтобы перемотать трек с закрытым плеером.",
-      "Системная медиапанель использует длительность из библиотеки, если аудиопоток её не сообщает."
+      "Исправлено воспроизведение треков из SoundCloud."
     ],
     "en": [
-      "The mini player now shows playback progress. Tap or drag its seek bar to jump within the track while the full player is closed.",
-      "System media controls use the duration from the library when the audio stream does not report it."
+      "Fixed SoundCloud playback."
     ]
   },
   "desktop": {
-    "ru": [],
-    "en": []
+    "ru": [
+      "Исправлено воспроизведение треков из SoundCloud."
+    ],
+    "en": [
+      "Fixed SoundCloud playback."
+    ]
   }
 }
