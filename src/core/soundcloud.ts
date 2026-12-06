@@ -30,23 +30,31 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
   const records = new Map<string, SoundCloudTrack>();
   const waveformCache = new Map<string, { samples: readonly number[] }>(), waveformRequests = new Map<string, Promise<{ samples: readonly number[] } | null>>();
   let client: Promise<string> | undefined;
+  // SoundCloud serves a desktop page (key inside a-v2.sndcdn.com bundles) or a mobile Next.js page (key inside the page JSON, bundles on m.sndcdn.com).
+  const keyPattern = /(?:client_id\s*:\s*|"clientId"\s*:\s*)"([a-zA-Z0-9]{32})"/;
   async function discover(): Promise<string> {
-    const html = await http.text('https://soundcloud.com/');
-    const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]!).filter(url => /^https:\/\/a-v2\.sndcdn\.com\//.test(url));
-    for (const script of scripts.reverse().slice(0, 12)) {
-      const source = await http.text(script), key = /client_id\s*:\s*"([a-zA-Z0-9]{32})"/.exec(source)?.[1];
-      if (key) { try { storage?.setItem('ss_sc_public_client', key); } catch { /* Public client discovery also works without storage. */ } return key; }
-    }
-    throw new Error('SoundCloud public client is unavailable');
+    const started = Date.now();
+    try {
+      const html = await http.text('https://soundcloud.com/', undefined, { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' } });
+      let key = keyPattern.exec(html)?.[1];
+      const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]!).filter(url => /^https:\/\/(?:a-v2|m)\.sndcdn\.com\//.test(url));
+      for (const script of key ? [] : scripts.reverse().slice(0, 24)) { key = keyPattern.exec(await http.text(script).catch(() => ''))?.[1]; if (key) break; }
+      if (!key) throw new Error('SoundCloud public client is unavailable');
+      try { storage?.setItem('ss_sc_public_client', key); } catch { /* Public client discovery also works without storage. */ }
+      diagnostics?.record('soundcloud', 'client.discovered', { scripts: scripts.length, ms: Date.now() - started });
+      return key;
+    } catch (error) { diagnostics?.record('soundcloud', 'client.failed', { ms: Date.now() - started, ...errorDetails(error) }, 'warn'); throw error; }
   }
-  function clientId(): Promise<string> { if (!client) { let cached = publicClient.clientId; try { cached = storage?.getItem('ss_sc_public_client') || cached; } catch {} client = /^[a-zA-Z0-9]{32}$/.test(cached) ? Promise.resolve(cached) : discover(); client.catch(() => client = undefined); } return client; }
+  // A failed lookup must never stay cached: the next request tries again.
+  function keepClient(promise: Promise<string>): Promise<string> { client = promise; promise.catch(() => { if (client === promise) client = undefined; }); return promise; }
+  function clientId(): Promise<string> { if (!client) { let cached = publicClient.clientId; try { cached = storage?.getItem('ss_sc_public_client') || cached; } catch {} keepClient(/^[a-zA-Z0-9]{32}$/.test(cached) ? Promise.resolve(cached) : discover()); } return client!; }
   async function api<T>(path: string, parameters: Record<string, string> = {}, signal?: AbortSignal, retry = true): Promise<T> {
     const url = new URL(path.startsWith('https:') ? path : `https://api-v2.soundcloud.com/${path}`);
     if (url.hostname !== 'api-v2.soundcloud.com') throw new ImportFailure('invalid_link');
     for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
     url.searchParams.set('client_id', await clientId()); signal?.throwIfAborted();
     try { return await getJson<T>(http, url.href, signal); }
-    catch (error) { if (retry && [401, 403].includes(Number((error as { status?: number }).status))) { client = discover(); return api<T>(path, parameters, signal, false); } throw error; }
+    catch (error) { if (retry && [401, 403].includes(Number((error as { status?: number }).status))) { keepClient(discover()); return api<T>(path, parameters, signal, false); } throw error; }
   }
   function remember(data: SoundCloudTrack): Track | null { const track = soundCloudTrack(data); if (track) { records.set(track.id, data); if (records.size > 200) records.delete(records.keys().next().value!); } return track; }
   async function getTrack(id: string, signal?: AbortSignal): Promise<Track> { const data = await api<SoundCloudTrack>(`tracks/${encodeURIComponent(id.replace(/^sc-/, ''))}`, {}, signal); const track = remember(data); if (!track) throw new ImportFailure('not_found'); return track; }

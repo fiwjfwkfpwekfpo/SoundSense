@@ -51,3 +51,29 @@ describe('full SoundCloud playback', () => {
     expect(one).toEqual({ samples: [.25, 1, .5] }); expect(two).toBe(one); expect(await sc.waveform('sc-1')).toBe(one); expect(text).toHaveBeenCalledTimes(1);
   });
 });
+describe('SoundCloud public client', () => {
+  const key = 'A'.repeat(32), fresh = 'B'.repeat(32);
+  const storage = () => { const values = new Map<string, string>(); return { getItem: (name: string) => values.get(name) ?? null, setItem: (name: string, value: string) => void values.set(name, value), values }; };
+  it('reads the key from the mobile page JSON', async () => {
+    const http: HttpClient = { text: vi.fn(async (url: string) => url === 'https://soundcloud.com/' ? `<script src="https://m.sndcdn.com/_next/a.js"></script><script id="__NEXT_DATA__">{"clientId":"${fresh}"}</script>` : JSON.stringify(recording(1))) };
+    const store = storage(); store.values.set('ss_sc_public_client', key);
+    let first = true; const wrapped: HttpClient = { text: vi.fn(async (url: string, signal?: AbortSignal, options?) => { if (url.includes(`client_id=${key}`) && first) { first = false; throw Object.assign(new Error('HTTP 401'), { status: 401 }); } return http.text(url, signal, options); }) };
+    const sc = createSoundCloud(wrapped, store);
+    await sc.getTrack('sc-1');
+    expect(store.values.get('ss_sc_public_client')).toBe(fresh);
+  });
+  it('reads the key from desktop bundles', async () => {
+    const http: HttpClient = { text: vi.fn(async (url: string) => url === 'https://soundcloud.com/' ? '<script src="https://a-v2.sndcdn.com/assets/1.js"></script><script src="https://a-v2.sndcdn.com/assets/2.js"></script>' : url.endsWith('2.js') ? 'x' : url.endsWith('1.js') ? `({client_id:"${fresh}"})` : '') };
+    const store = storage(); store.values.set('ss_sc_public_client', 'bad');
+    const sc = createSoundCloud(http, { getItem: () => 'not-a-key', setItem: store.setItem });
+    expect(await sc.clientId()).toBe(fresh);
+  });
+  it('does not keep a failed lookup', async () => {
+    let online = false;
+    const http: HttpClient = { text: vi.fn(async (url: string) => { if (!online) throw new Error('offline'); return url === 'https://soundcloud.com/' ? `{"clientId":"${fresh}"}` : ''; }) };
+    const sc = createSoundCloud(http, { getItem: () => 'not-a-key', setItem: () => {} });
+    await expect(sc.clientId()).rejects.toThrow('offline');
+    online = true;
+    expect(await sc.clientId()).toBe(fresh);
+  });
+});
