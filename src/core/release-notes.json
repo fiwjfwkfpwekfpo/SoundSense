@@ -1,43 +1,19 @@
 {
-  "version": "1.4.22",
+  "version": "1.5.0",
   "android": {
     "ru": [
       "Добавлен перевод текста песни.",
       "Добавлен сдвиг тайминга текста.",
       "Добавлено сохранение трека в файл.",
       "Добавлены ссылки на трек в других сервисах.",
-      "Исправлены кнопки на экране блокировки.",
-      "Объединены стабильная и бета-версия.",
-      "Добавлена вкладка «Дебаг» в настройках.",
-      "Добавлено получение предрелизов.",
-      "Добавлена синхронизация через облако.",
-      "Добавлена привязка устройств по QR-коду.",
-      "Добавлен выбор данных для синхронизации.",
-      "Добавлены эквалайзер и реверберация.",
-      "Добавлена настройка анимаций для отдельных элементов.",
-      "Добавлены подсказки к импорту.",
-      "Добавлена отметка треков в кэше.",
-      "Исправлена волна, которая обрывалась или не строилась.",
-      "Исправлен обрыв трека на середине после сбоя сети."
+      "Исправлены кнопки на экране блокировки."
     ],
     "en": [
       "Added lyrics translation.",
       "Added lyrics timing adjustments.",
       "Added audio file export.",
       "Added track links to other music services.",
-      "Fixed lock screen playback controls.",
-      "Stable and beta are now one app.",
-      "Added a Debug tab in Settings.",
-      "Added an option to receive prereleases.",
-      "Added cloud sync.",
-      "Added device linking by QR code.",
-      "Added a choice of what to sync.",
-      "Added an equalizer and reverb.",
-      "Added animation settings for individual elements.",
-      "Added import tips.",
-      "Added a mark for cached tracks.",
-      "Fixed the waveform being cut short or missing.",
-      "Fixed tracks stopping halfway after a network drop."
+      "Fixed lock screen playback controls."
     ]
   },
   "desktop": {
@@ -45,35 +21,13 @@
       "Добавлен перевод текста песни.",
       "Добавлен сдвиг тайминга текста.",
       "Добавлено сохранение трека в файл.",
-      "Добавлены ссылки на трек в других сервисах.",
-      "Объединены стабильная и бета-версия.",
-      "Добавлена вкладка «Дебаг» в настройках.",
-      "Добавлено получение предрелизов.",
-      "Добавлена синхронизация через облако.",
-      "Добавлена привязка устройств по QR-коду.",
-      "Добавлен выбор данных для синхронизации.",
-      "Добавлены эквалайзер и реверберация.",
-      "Добавлена настройка анимаций для отдельных элементов.",
-      "Добавлены подсказки к импорту.",
-      "Добавлена отметка треков в кэше.",
-      "Исправлена волна, которая обрывалась или не строилась."
+      "Добавлены ссылки на трек в других сервисах."
     ],
     "en": [
       "Added lyrics translation.",
       "Added lyrics timing adjustments.",
       "Added audio file export.",
-      "Added track links to other music services.",
-      "Stable and beta are now one app.",
-      "Added a Debug tab in Settings.",
-      "Added an option to receive prereleases.",
-      "Added cloud sync.",
-      "Added device linking by QR code.",
-      "Added a choice of what to sync.",
-      "Added an equalizer and reverb.",
-      "Added animation settings for individual elements.",
-      "Added import tips.",
-      "Added a mark for cached tracks.",
-      "Fixed the waveform being cut short or missing."
+      "Added track links to other music services."
     ]
   }
 }
