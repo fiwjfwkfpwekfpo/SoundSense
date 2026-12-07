@@ -176,6 +176,10 @@ async function start() {
         subscribePlayer: listener => player.subscribe(listener),
         play: (track, position) => { if (!library.getTrack(track.id)) library.addTracks([track]); player.play([track.id]); player.seek(position); },
       });
+      const [{ createCloudAccounts }, { cloudAccountPorts }] = await Promise.all([import('./core/sync/cloud-account'), import('./platform/cloud')]);
+      api.cloudAccounts = createCloudAccounts(http, cloudAccountPorts(http), (store, provider) => api.sync?.setCloud(store, provider));
+      void api.cloudAccounts.ready.catch(() => { /* Keep playback available when the keyring is locked. */ });
+
     }
     flush = () => { try { library.flush(); audioSettings.flush(); } catch { /* Storage can become unavailable while closing. */ } };
   }

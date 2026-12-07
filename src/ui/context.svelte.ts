@@ -9,7 +9,7 @@ import type { Trace } from '../debug/trace.svelte';
 import { translate } from './i18n';
 import { trackCount } from '../core/format';
 import { createAppearanceLoader } from './appearance/loader';
-import type { ColorPack } from './appearance/schema';
+import type { ColorPack, MotionGroup, MotionElement } from './appearance/schema';
 import { extractMusicLink } from '../core/links';
 import type { SettingDescriptor, UiSlots } from '../core/registries';
 import type { ImportJob } from '../core/imports';
@@ -41,7 +41,7 @@ export class UiModel {
   appearanceEditors = $state({
     style: { editing: false, draft: '', error: '', scrollTop: 0 },
     colors: { editing: false, draft: '', error: '', scrollTop: 0 },
-    motion: { editing: false, draft: '', error: '', scrollTop: 0 },
+    motion: { editing: false, draft: '', error: '', scrollTop: 0, targets: {} as Partial<Record<MotionGroup, MotionElement>> },
   });
   nav = new Navigation();
   profiler?: Profiler;
@@ -57,6 +57,7 @@ export class UiModel {
   recommendationState = $state.raw<import('../core/recommendations').RecommendationState>();
   audioState = $state.raw<import('../core/audio-settings').AudioSettingsState>();
   offlineState = $state.raw<import('../core/offline').OfflineState>();
+  cachedTracks = $derived(new Set(this.offlineState?.entries.filter(entry => entry.state === 'complete' && entry.manual === false).map(entry => entry.id)));
   pendingMatch = $state<{ index: number; kind: 'uncertain' | 'missing' } | null>(null);
   coverRelease = $state({ transitionId: -1, offset: 0, velocity: 0 });
   scrollElement = $state<HTMLElement>();

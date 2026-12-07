@@ -4,6 +4,7 @@
   import { scenarios } from '../../core/environment';
   import Button from '../components/Button.svelte';
   import Select from '../components/Select.svelte';
+  import { motion } from '../appearance/motion/runtime';
   import AppearanceControl from '../appearance/AppearanceControl.svelte';
   import { APP_VERSION } from '../../core/version';
   import { onMount } from 'svelte';
@@ -69,7 +70,7 @@
 <section class="screen" aria-label={ui.t('nav.settings')}>
   <header class="screen-header"><h1 class="screen-title">{ui.t('nav.settings')}</h1></header>
   <div class="layout"><div class="tabs" role="tablist" aria-label={ui.t('nav.settings')}>{#each tabs as item}<button role="tab" aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => tab = item.id}><Icon name={item.icon} size="s" /><span>{ui.t(`settings.tab.${item.id}`)}</span></button>{/each}</div>
-  <div class="content"><div class="tab-hint">{ui.t(`settings.tab.${tab}.hint`)}</div>
+  <div class="content" use:motion={{ group: 'general', key: tab }}><div class="tab-hint">{ui.t(`settings.tab.${tab}.hint`)}</div>
   {#if tab === 'playback' && ui.api.playbackPower}<section class="settings-section"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('background.title')}<small class="setting-hint">{ui.t(powerState?.unrestricted ? 'background.unrestricted' : 'background.restricted')}</small></span></div><Button variant="secondary" onclick={() => ui.nav.sheet({ kind: 'playbackPower' })}>{ui.t('background.configure')}</Button></div></div></section>{/if}
   {#if tab === 'sources' && lyricsProviders.length}<section class="settings-section" data-testid="lyrics-sources"><header><h2>{ui.t('lyricsSources.title')}{#if isNew('lyricsOrder')}<span class="new-badge">{ui.t('settings.new')}</span>{/if}</h2></header><p class="hint section-hint">{ui.t('lyricsSources.hint')}</p><div class="group">
     {#each lyricsProviders as item, index (item.provider.id)}<div class="setting lyrics-source" class:off={!item.enabled}>
@@ -112,6 +113,7 @@
 </section>
 <style>
   .layout { display: block; }
+  .content { transform-origin: top center; }
   .tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
   .tabs button { display: inline-flex; align-items: center; gap: var(--space-2); min-height: calc(var(--touch-size) - var(--space-3)); padding: 0 var(--space-3); border-radius: var(--radius-full); color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); font-weight: var(--font-weight-medium); white-space: nowrap; }
   .tabs button:hover { color: var(--color-text); background: var(--color-surface-1); }

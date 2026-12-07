@@ -2,26 +2,60 @@
   "version": "1.4.22",
   "android": {
     "ru": [
-      "Изменено: стабильная и бета-версии объединены в одну.",
-      "Добавлено: вкладка «Дебаг» в настройках.",
-      "Добавлено: получение предрелизов в настройках."
+      "Объединены стабильная и бета-версия.",
+      "Добавлена вкладка «Дебаг» в настройках.",
+      "Добавлено получение предрелизов.",
+      "Добавлена синхронизация через облако.",
+      "Добавлена привязка устройств по QR-коду.",
+      "Добавлен выбор данных для синхронизации.",
+      "Добавлены эквалайзер и реверберация.",
+      "Добавлена настройка анимаций для отдельных элементов.",
+      "Добавлены подсказки к импорту.",
+      "Добавлена отметка треков в кэше.",
+      "Исправлена волна, которая обрывалась или не строилась.",
+      "Исправлен обрыв трека на середине после сбоя сети."
     ],
     "en": [
-      "Changed: stable and beta builds are now one app.",
-      "Added: Debug tab in Settings.",
-      "Added: option to receive prereleases."
+      "Stable and beta are now one app.",
+      "Added a Debug tab in Settings.",
+      "Added an option to receive prereleases.",
+      "Added cloud sync.",
+      "Added device linking by QR code.",
+      "Added a choice of what to sync.",
+      "Added an equalizer and reverb.",
+      "Added animation settings for individual elements.",
+      "Added import tips.",
+      "Added a mark for cached tracks.",
+      "Fixed the waveform being cut short or missing.",
+      "Fixed tracks stopping halfway after a network drop."
     ]
   },
   "desktop": {
     "ru": [
-      "Изменено: стабильная и бета-версии объединены в одну.",
-      "Добавлено: вкладка «Дебаг» в настройках.",
-      "Добавлено: получение предрелизов в настройках."
+      "Объединены стабильная и бета-версия.",
+      "Добавлена вкладка «Дебаг» в настройках.",
+      "Добавлено получение предрелизов.",
+      "Добавлена синхронизация через облако.",
+      "Добавлена привязка устройств по QR-коду.",
+      "Добавлен выбор данных для синхронизации.",
+      "Добавлены эквалайзер и реверберация.",
+      "Добавлена настройка анимаций для отдельных элементов.",
+      "Добавлены подсказки к импорту.",
+      "Добавлена отметка треков в кэше.",
+      "Исправлена волна, которая обрывалась или не строилась."
     ],
     "en": [
-      "Changed: stable and beta builds are now one app.",
-      "Added: Debug tab in Settings.",
-      "Added: option to receive prereleases."
+      "Stable and beta are now one app.",
+      "Added a Debug tab in Settings.",
+      "Added an option to receive prereleases.",
+      "Added cloud sync.",
+      "Added device linking by QR code.",
+      "Added a choice of what to sync.",
+      "Added an equalizer and reverb.",
+      "Added animation settings for individual elements.",
+      "Added import tips.",
+      "Added a mark for cached tracks.",
+      "Fixed the waveform being cut short or missing."
     ]
   }
 }

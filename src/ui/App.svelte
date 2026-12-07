@@ -4,7 +4,7 @@
   import type { AppApi } from '../core/api';
   import type { DebugTools } from '../debug/runtime';
   import { UiModel, provideModel } from './context.svelte';
-  import { applyAppearance } from './appearance/loader';
+  import { applyAppearance, motionElement } from './appearance/loader';
   import { extractArtwork } from './appearance/artwork';
   import { loadArtwork } from '../platform/artwork';
   import { motionTransition } from './appearance/motion/runtime';
@@ -182,23 +182,23 @@
     <ScreenState>{#key `${route.name}-${'id' in route ? route.id : route.name === 'library' ? route.tab : route.name === 'import' ? `${route.source ?? ''}:${route.link ?? ''}:${route.destination ?? ''}` : ''}`}
       {@const descriptor = ui.contributions('screens').find(item => item.route === route.name)}
       {@const Screen = descriptor ? screens[descriptor.component] ?? pluginScreens[descriptor.component] : undefined}
-    <div class="route-content" data-route data-route-kind={ui.nav.transitionKind} style:--route-x={ui.nav.origin.x} style:--route-y={ui.nav.origin.y} data-motion-group="general" in:motionTransition={{ group: 'general', effect: 'fade', duration: 140 }}>
+    <div class="route-content" use:motionElement={{id:'route',parameters:ui.appearance.elements.route}} data-route data-route-kind={ui.nav.transitionKind} style:--route-x={ui.nav.origin.x} style:--route-y={ui.nav.origin.y} data-motion-group="general" in:motionTransition={{ group: 'general', effect: ui.appearance.groups.general.effect === 'fluid' ? 'depth' : undefined }}>
       {#if Screen}<Screen {...(route.name === 'liked' ? { id: 'liked' } : route.name === 'artist' ? { id: route.id, artist: true } : route.name === 'album' ? { id: route.id, album: true } : route)} />{/if}
     </div>{/key}</ScreenState>
   </main>
   <div class="overlay-host" inert={!!ui.nav.state.sheet} aria-hidden={ui.nav.state.sheet ? 'true' : undefined}>{#if ui.nav.overlay === 'player'}<Player />{:else if ui.nav.overlay === 'queue'}<Queue />{:else if ui.nav.overlay === 'lyrics'}<Lyrics />{/if}</div>
   <!-- Kept mounted under the full-screen player: collapsing it no longer rebuilds the mini player and navigation. -->
   {#if !onboarding}<div class="dock-host" class:covered={!!ui.nav.overlay} inert={!!ui.nav.overlay} aria-hidden={ui.nav.overlay ? 'true' : undefined}>{#if sideNav}<SideNav />{/if}<Dock nav={!sideNav} bar={wide} /></div>{/if}
-  {#if ui.importJob && !['done', 'cancelled'].includes(ui.importJob.phase) && route.name !== 'import'}<button class="import-banner" onclick={() => ui.nav.go({ name: 'import' })} data-testid="import-banner"><span>{ui.t('import.title')} · {ui.t(`import.phase.${ui.importJob.phase}`)}</span><span>{ui.importJob.completed} / {ui.importJob.total}</span></button>{/if}
+  {#if ui.importJob && !['done', 'cancelled'].includes(ui.importJob.phase) && route.name !== 'import'}<button class="import-banner" transition:motionTransition={{ group: 'general' }} onclick={() => ui.nav.go({ name: 'import' })} data-testid="import-banner"><span>{ui.t('import.title')} · {ui.t(`import.phase.${ui.importJob.phase}`)}</span><span>{ui.importJob.completed} / {ui.importJob.total}</span></button>{/if}
   {#if !onboarding && !ui.nav.overlay && route.name !== 'updates' && ui.updateState?.phase === 'available' && ui.updateState.manifest && dismissedUpdate !== ui.updateState.manifest.versionCode && (!ui.importJob || ['done','cancelled'].includes(ui.importJob.phase))}
-    <div class="update-banner" role="status"><button onclick={() => ui.nav.go({ name: 'updates' })}>{ui.t('update.availablePrompt', { version: ui.updateState.manifest.version })}</button><button aria-label={ui.t('update.dismiss')} onclick={() => dismissedUpdate = ui.updateState?.manifest?.versionCode ?? 0}>×</button></div>
+    <div class="update-banner" transition:motionTransition={{ group: 'general' }} role="status"><button onclick={() => ui.nav.go({ name: 'updates' })}>{ui.t('update.availablePrompt', { version: ui.updateState.manifest.version })}</button><button aria-label={ui.t('update.dismiss')} onclick={() => dismissedUpdate = ui.updateState?.manifest?.versionCode ?? 0}>×</button></div>
   {/if}
   {#if ui.profiler?.recording}<div class="rec-pill" data-profiler role="status"><span class="rec-dot"></span><span>{ui.t('profile.recording', { actions: ui.profiler.actions })}</span><button onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }, () => ui.nav.go({ name: 'diagnostics' })); }}>{ui.t('profile.stop')}</button></div>{/if}
   {#if TraceHud && ui.trace?.hud && (ui.trace.clock || ui.trace.beat)}<TraceHud />{/if}
   <ActionSheets />
   <TitleBar />
   {#if !ui.settings.values.onboardingDone}<Onboarding />{/if}
-  {#if ui.toast}<div class="toast" role="status">{ui.toast}{#if ui.toastAction}<button onclick={() => ui.toastAction?.()}>{ui.t('import.openResult')}</button>{/if}</div>{/if}
+  {#if ui.toast}<div class="toast" use:motionElement={{id:'toast',parameters:ui.appearance.elements.toast}} transition:motionTransition={{ group: 'general' }} role="status">{ui.toast}{#if ui.toastAction}<button onclick={() => ui.toastAction?.()}>{ui.t('import.openResult')}</button>{/if}</div>{/if}
 </div></div>
 <style>
   .stage { height: 100%; width: 100%; display: flex; justify-content: center; align-items: center; background: var(--color-stage); }
@@ -207,6 +207,8 @@
   .main-scroll { position: absolute; z-index: var(--z-content); inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .main-scroll::-webkit-scrollbar { display: none; }
   .dock-host.covered { visibility: hidden; }
+  .device:has(:global(.player[data-dragging-down])) .dock-host.covered { visibility: visible; }
+  .device:has(:global(.player[data-dragging-down])) .main-scroll { content-visibility: visible; }
   .device { --side-nav-width: 0px; }
   /* Frameless desktop window: everything starts under the app's own title bar. */
   .device.framed { --inset-top: var(--titlebar-height); }

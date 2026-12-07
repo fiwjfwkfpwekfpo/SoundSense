@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { createSpring } from '../appearance/motion/spring';
+  import { dismissDrag, gestureSpring, pointerSpeed } from '../appearance/motion/drag';
   import LyricsScreen from './Lyrics.svelte';
   import { layout } from '../layout.svelte';
   import { useModel } from '../context.svelte';
+  import { motionElement } from '../appearance/loader';
   import { motionTransition } from '../appearance/motion/runtime';
   import type { Waveform as WaveformData } from '../../core/types';
   import TrackArtwork from '../components/TrackArtwork.svelte';
@@ -17,6 +21,8 @@
   const ui = useModel();
   let beatEnabled = $derived(!!ui.appearance.groups.general.duration && (ui.settings.values.beatPulse || ui.settings.values.beatParticles));
   let beatVisuals = $derived(beatEnabled ? import('../components/BeatVisuals.svelte') : undefined);
+  let offlineEntry = $derived(ui.offlineState?.entries.find(entry => entry.id === ui.track?.id && entry.state === 'complete'));
+  let activeProvider = $derived(offlineEntry ? offlineEntry.provider : ui.track && ui.streams[ui.track.id]);
   let currentId = $derived(ui.track?.id);
   let waveform = $state<WaveformData | null>(null);
   let waveformId = $state('');
@@ -41,40 +47,76 @@
    * down collapses the player (the whole sheet follows the finger and slides away),
    * up opens the lyrics.
    */
-  let gesture: { x: number; y: number; lastX: number; time: number; velocity: number; axis?: 'x' | 'y'; start: number } | null = null;
-  let dragX = $state(0), dragY = $state(0), dragging = $state(false);
-  // Wide desktop window: cover and controls on the left, lyrics on the right (like Yandex Music).
+  let playerElement: HTMLElement;
+  let artworkView = $state<TrackArtwork>();
+  let dragX = $state(0), dragY = $state(0);
+  const x = createSpring(0, value => dragX = value);
+  const y = createSpring(0, value => dragY = value);
+  const panel = dismissDrag(() => playerElement, () => ui.appearance.elements.player ?? ui.appearance.groups.player, () => ui.nav.collapse());
+  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y' } | undefined;
   let wide = $derived(layout.wide);
+  function down(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
+    if (event.pointerType === 'mouse') event.preventDefault();
+    const held = artworkView?.grabSwipe();
+    if (held) x.set(held.offset, held.velocity);
+    x.stop(); y.stop(); panel.begin();
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offsetX: x.value, offsetY: y.value,
+      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp) };
+    playerElement.setPointerCapture(event.pointerId);
+  }
   function move(event: PointerEvent) {
-    if (!gesture) return;
+    if (!gesture || event.pointerId !== gesture.id) return;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    const vx = gesture.vx.move(event.clientX, event.timeStamp), vy = gesture.vy.move(event.clientY, event.timeStamp);
     gesture.axis ??= Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) ? 'y' : undefined;
-    if (gesture.axis === 'x') { const elapsed = Math.max(1, event.timeStamp - gesture.time); gesture.velocity = gesture.velocity * .4 + Math.max(-2500, Math.min(2500, (event.clientX - gesture.lastX) / elapsed * 1000)) * .6; gesture.lastX = event.clientX; gesture.time = event.timeStamp; dragging = true; dragX = Math.max(-220, Math.min(220, dx)); }
-    // Up and down move the cover too (like left/right); up opens the lyrics, down collapses the player.
-    else if (gesture.axis === 'y') { dragging = true; dragY = Math.max(-160, Math.min(220, dy * .8)); }
+    if (gesture.axis === 'x') x.set(gesture.offsetX + Math.max(-220, Math.min(220, dx)), vx);
+    else if (gesture.axis === 'y') {
+      panel.move(dy, vy);
+      y.set(Math.min(0, Math.max(-160, gesture.offsetY + dy * .8)), vy * .8);
+    }
   }
-  function down(event: PointerEvent) { if (!(event.target as Element).closest('button, canvas, input, [role="slider"]')) { if (event.pointerType === 'mouse') event.preventDefault(); // no image drag or text selection with the mouse
- gesture = { x: event.clientX, y: event.clientY, lastX: event.clientX, time: event.timeStamp, velocity: 0, start: event.timeStamp }; event.currentTarget instanceof HTMLElement && event.currentTarget.setPointerCapture(event.pointerId); } }
-  function reset() { gesture = null; dragX = 0; dragY = 0; dragging = false; }
   function up(event: PointerEvent) {
-    if (!gesture) return;
-    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y, speed = dy / Math.max(1, event.timeStamp - gesture.start) * 1000;
-    if (gesture.axis === 'x' && Math.abs(dx) >= 64) { const offset = dragX, velocity = gesture.velocity * Math.exp(-Math.max(0, event.timeStamp - gesture.time) / 50); if (dx < 0) ui.api.player.next(); else ui.api.player.previous(false); ui.coverRelease = { transitionId: ui.player?.transition?.id ?? -1, offset, velocity }; reset(); return; }
-    if (gesture.axis === 'y' && (dy > 120 || dy > 40 && speed > 700)) { reset(); ui.nav.collapse(); return; }
-    if (gesture.axis === 'y' && !wide && (dy < -70 || dy < -30 && speed < -600)) ui.nav.open('lyrics');
-    reset();
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { axis, vx, vy } = gesture;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    const horizontal = vx.release(event.timeStamp), vertical = vy.release(event.timeStamp);
+    const released = event.type === 'pointerup';
+    gesture = undefined;
+    const collapse = released && axis === 'y' && (dy > 120 || dy > 40 && vertical > 700);
+    panel.release(collapse, axis === 'y' ? vertical : 0);
+    const config = gestureSpring(ui.appearance.elements.cover ?? ui.appearance.groups.cover);
+    y.to(0, config, axis === 'y' && y.value < 0 ? vertical * .8 : 0);
+    if (released && axis === 'x' && Math.abs(dx) >= 64) {
+      const before = ui.track?.id;
+      if (dx < 0) ui.api.player.next(); else ui.api.player.previous(false);
+      if (ui.track?.id !== before) {
+        ui.coverRelease = { transitionId: ui.player?.transition?.id ?? -1, offset: x.value, velocity: horizontal };
+        x.set(0); return;
+      }
+    }
+    x.to(0, config, axis === 'x' ? horizontal : 0);
+    if (released && axis === 'y' && !wide && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
   }
+  onDestroy(() => { x.stop(); y.stop(); panel.stop(); });
 </script>
-<section class="player" data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} title={ui.t('player.swipeHint')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={reset} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
+<section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} title={ui.t('player.swipeHint')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
   {#if ui.track && ui.player}
     <PlayerBackground />
     {#if beatVisuals}{#await beatVisuals then { default: BeatVisuals }}<BeatVisuals />{/await}{/if}
     <div class="split" class:wide>
     <div class="player-content">
       <header class="toolbar"><button class="icon-button" aria-label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()}><Icon name="chevron-down" size="l" /></button><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button sound-button" class:active={soundChanged} aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" /></button>{/if}<button class="icon-button" aria-label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })}><Icon name="more" /></button></div></header>
-      <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">{#if ui.track.downloaded || ui.track.sources.some(source => source.kind === 'local')}<Icon name="download" size="s" /><span>{ui.t(ui.track.sources.some(source => source.kind === 'local') ? 'player.playingLocal' : 'player.playingOffline')}</span>{:else}{@const provider = ui.streams[ui.track.id] ?? ui.track.sources[0]?.kind}{#if provider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(`source.${provider}`) })}</span>{/if}{/if}</p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side') as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
-      <div class="art-space"><TrackArtwork {dragX} {dragY} {dragging} /></div>
-      <div class="playback">{#if !ui.settings.values.waveform || waveform?.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
+      <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
+        {#if ui.track.sources.some(source => source.kind === 'local') && (!activeProvider || activeProvider === 'local')}
+          <Icon name="download" size="s" /><span>{ui.t('player.playingLocal')}</span>
+        {:else}
+          {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
+          {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
+        {/if}
+      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side') as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
+      <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
+      <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
         {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position} duration={ui.track.duration} onseek={seek} />
         {:else}<Waveform samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position / (ui.track.duration || 1)} duration={ui.track.duration} onseek={seek} />{/if}
         <div class="controls">{#each ui.contributions('playerButtons').filter(item => item.location === 'transport') as item}<button class:play-button={item.command === 'toggle'} class:icon-button={item.command !== 'toggle'} class:secondary={['shuffle', 'repeat'].includes(item.command)} class:enabled={item.command === 'shuffle' && ui.player.shuffle || item.command === 'repeat' && ui.player.repeat !== 'off'} aria-label={ui.t(item.command === 'toggle' ? ui.player.playing ? 'player.pause' : 'player.play' : item.command === 'repeat' ? `player.repeat.${ui.player.repeat}` : item.titleKey)} aria-pressed={item.command === 'shuffle' ? ui.player.shuffle : item.command === 'repeat' ? ui.player.repeat !== 'off' : undefined} onclick={() => { if (item.command === 'toggle') ui.api.player.toggle(); else if (item.command === 'shuffle') ui.api.player.setShuffle(!ui.player?.shuffle); else if (item.command === 'repeat') ui.api.player.cycleRepeat(); else if (item.command === 'previous') ui.api.player.previous(); else if (item.command === 'next') ui.api.player.next(); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={(item.command === 'toggle' ? ui.player.playing ? 'pause' : 'play' : item.command === 'repeat' && ui.player.repeat === 'one' ? 'repeat-one' : item.icon) as IconName} size={['shuffle','repeat'].includes(item.command) ? 'm' : 'l'} /></button>{/each}</div>

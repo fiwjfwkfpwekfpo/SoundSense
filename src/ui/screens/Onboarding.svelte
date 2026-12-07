@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PairingQr from '../components/PairingQr.svelte';
   import { useModel } from '../context.svelte';
   import { colors } from '../appearance/presets';
   import AppearancePreview from '../appearance/AppearancePreview.svelte';
@@ -35,7 +36,7 @@
   {:else}
   <div class="intro"><span class="eyebrow">{ui.t('app.name')} · 3 / 3</span><h1>{ui.t('onboarding.syncProfile')}</h1><p>{ui.t('onboarding.syncSteps')}</p></div>
   <form class="join" onsubmit={event => { event.preventDefault(); void ui.api.sync?.join(code); }}>
-    <label for="onboarding-code">{ui.t('sync.codeInput')}</label>
+    <PairingQr oncode={value => {code=value;}} /><label for="onboarding-code">{ui.t('sync.codeInput')}</label>
     <input id="onboarding-code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="K7M2-9QXP" bind:value={code} />
     {#if sync?.joining && 'error' in sync.joining}<p role="alert">{ui.t(sync.joining.error)}</p>{/if}
     <Button wide type="submit" disabled={!!sync?.joining && 'busy' in sync.joining}>{ui.t(sync?.joining && 'busy' in sync.joining ? 'sync.joining' : 'sync.join')}</Button>
