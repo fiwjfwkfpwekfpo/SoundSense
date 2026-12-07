@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
  * Memory stays constant for any track length; no resampling; first channel only.
  * Cache file format and key are the Android ones (WaveformCache.java), in data/waveforms.
  */
-const POINTS = 1000, VERSION = 2, RHYTHM_FPS = 20, MAX_RHYTHM = 20 * 7200, TIMEOUT = 240_000;
+// VERSION 3: waves cut short by a dropped stream were cached as complete in version 2.
+const POINTS = 1000, VERSION = 3, RHYTHM_FPS = 20, MAX_RHYTHM = 20 * 7200, TIMEOUT = 240_000;
 // The AppImage carries its own static ffmpeg (scripts/build-ffmpeg.mjs); development uses the one in .toolchain.
 const here = dirname(fileURLToPath(import.meta.url));
 const executable = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
@@ -113,6 +114,8 @@ export function createWaveforms(paths, emit, music) {
         clearTimeout(timer);
         if (cancelled.value) { reject(Object.assign(new Error('Waveform superseded'), { code: 'CANCELLED' })); return; }
         if (code !== 0 || !rate || !sample) { reject(new Error(`ffmpeg failed (${code}): ${log.split('\n').filter(Boolean).slice(-2).join(' ')}`)); return; }
+        // A dropped download ends ffmpeg normally with part of the track: such a wave is not kept.
+        const decoded = sample / rate; if (decoded < duration - Math.max(3, duration * .03)) { reject(Object.assign(new Error(`Waveform incomplete: ${decoded.toFixed(1)} of ${duration.toFixed(1)} s`), { code: 'INCOMPLETE' })); return; }
         let energy = 0, total = 0; for (let index = 0; index < POINTS; index++) { energy += squares[index]; total += measured[index]; }
         const loudness = total > 0 && energy > 0 ? 10 * Math.log10(energy / total) : -60;
         resolve({ values: values(squares, peaks, measured), loudness, rhythm: rhythm?.finish() });

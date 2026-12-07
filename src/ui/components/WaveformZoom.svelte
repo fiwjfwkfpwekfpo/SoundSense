@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { motionElement } from '../appearance/loader';
   import { onMount, untrack } from 'svelte';
   import { resampleSamples } from '../../core/waveform';
   import { formatTime } from '../../core/format';
@@ -66,7 +67,7 @@
     if (!strip || !speed()) return;
     const run = MARGIN_BARS * pitch / speed(), start = stripX(strip.seconds), end = start - MARGIN_BARS * pitch;
     const frames = [{ transform: `translate3d(${start}px,0,0)` }, { transform: `translate3d(${end}px,0,0)` }];
-    if (ui.appearance.groups.waveform.progress === 'stepped') {
+    if (progressMode === 'stepped') {
       const at = Math.round(stripX(seconds) / pitch) * pitch;
       for (const canvas of [restCanvas, playedCanvas]) canvas.style.transform = `translateX(${at}px)`;
       return;
@@ -108,8 +109,9 @@
     const text = formatTime(preview); if (text !== timeText) timeText = text;
   }
   let frame = 0;
+  let progressMode = $derived((ui.appearance.elements.waveform ?? ui.appearance.groups.waveform).progress);
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; strip = null; build(preview ?? current()); }); };
-  $effect(() => { void values; void revision; void total; void duration; void height; schedule(); });
+  $effect(() => { void values; void revision; void total; void duration; void height; void progressMode; schedule(); });
   // A new track never inherits a scrub preview or its shadow.
   $effect(() => { void waveKey; untrack(() => { if (!gesture) { preview = null; ghostClip?.style.setProperty('display', 'none'); } }); });
   $effect(() => { if (playedClip) playedClip.style.width = `${width / 2}px`; });
@@ -163,9 +165,9 @@
     onseek(Math.max(0, Math.min(1, seconds / duration)));
   }
 </script>
-<div bind:this={root} class="wave-zoom" class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
+<div bind:this={root} class="wave-zoom" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
   data-testid="waveform" data-morph-progress="1.000" data-wave-samples={samples.length} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}>
-  <div class="bars" use:waveformChange={{ key: waveKey, motion: ui.appearance.groups.waveform }} aria-hidden="true"><canvas bind:this={restCanvas}></canvas><div class="clip" bind:this={playedClip}><canvas bind:this={playedCanvas}></canvas></div><div class="clip ghost" style="display:none" bind:this={ghostClip}><canvas bind:this={ghostCanvas}></canvas></div></div>
+  <div class="bars" use:waveformChange={{ key: waveKey, motion: ui.appearance.elements.waveform ?? ui.appearance.groups.waveform }} aria-hidden="true"><canvas bind:this={restCanvas}></canvas><div class="clip" bind:this={playedClip}><canvas bind:this={playedCanvas}></canvas></div><div class="clip ghost" style="display:none" bind:this={ghostClip}><canvas bind:this={ghostCanvas}></canvas></div></div>
   <div class="time" aria-hidden="true"><span>{timeText}</span><i></i><span>{formatTime(duration)}</span></div>
 </div>
 <style>

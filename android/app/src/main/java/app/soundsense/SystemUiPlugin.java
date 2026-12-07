@@ -289,6 +289,11 @@ public class SystemUiPlugin extends Plugin {
                 JSObject result = AudioWaveform.read(getContext(), key, source, duration, call.getBoolean("rhythm", false), cancelled, value -> notifyListeners("waveformProgress", value), cache());
                 result.put("uri", key); notifyListeners("waveformProgress", result); call.resolve(result);
             }
+            catch (AudioWaveform.Incomplete error) {
+                // Usually a cached copy cut short by a dropped connection: let the missing part be fetched again.
+                MusicCache.get(getContext()).repairTruncated(id);
+                call.reject("Waveform incomplete", "INCOMPLETE", error);
+            }
             catch (Exception error) { call.reject("Waveform unavailable", error); }
             finally { if (source != null) source.close(); waveJobs.remove(key, cancelled); }
         });

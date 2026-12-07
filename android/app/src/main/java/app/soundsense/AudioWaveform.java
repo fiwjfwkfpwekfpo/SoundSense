@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Streaming aggregates: fixed memory, no PCM resampling, bounded input batches. */
 final class AudioWaveform {
     interface Progress { void accept(JSObject value); }
+    /** The decoder stopped well before the end of the track: a cut stream or a truncated cached copy. Never cached. */
+    static final class Incomplete extends java.io.IOException { Incomplete(String message) { super(message); } }
     static JSObject read(Context context, String uri, double duration, boolean withRhythm, AtomicBoolean cancelled, Progress progress, WaveformCache cache) throws Exception {
         if (!uri.startsWith("content://") || duration <= 0) throw new IllegalArgumentException("Invalid audio document");
         return read(context, uri, null, duration, withRhythm, cancelled, progress, cache);
@@ -28,7 +30,7 @@ final class AudioWaveform {
         MediaExtractor extractor = new MediaExtractor(); MediaCodec codec = null;
         final int count = WaveformCache.POINTS; double[] squares = new double[count], peaks = new double[count]; long[] measured = new long[count];
         WaveformRhythm beat = withRhythm ? new WaveformRhythm(duration) : null;
-        long started = SystemClock.elapsedRealtime(), lastProgress = started; int completed = 0;
+        long started = SystemClock.elapsedRealtime(), lastProgress = started, decodedUs = 0; int completed = 0;
         try {
             if (source != null) extractor.setDataSource(source); else extractor.setDataSource(context, Uri.parse(uri), null);
             MediaFormat format = null; long base = -1;
@@ -56,6 +58,7 @@ final class AudioWaveform {
                     int bytes = encoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 : encoding == AudioFormat.ENCODING_PCM_8BIT ? 1 : 2, samples = info.size / bytes;
                     // HLS/TS timestamps may not start at zero.
                     if (base < 0 && info.size > 0) base = info.presentationTimeUs;
+                    if (info.size > 0 && rate > 0 && channels > 0) decodedUs = Math.max(decodedUs, info.presentationTimeUs - Math.max(0, base) + (long)(samples / (double)channels * 1_000_000.0 / rate));
                     double startBin = Math.max(0, info.presentationTimeUs - Math.max(0, base)) * count / (duration * 1_000_000.0), binsPerSample = count / (duration * channels * rate);
                     // Read only the first channel of each frame: half the work on stereo, same envelope.
                     int stride = Math.max(1, channels);
@@ -76,6 +79,11 @@ final class AudioWaveform {
                     JSObject partial = result(squares, peaks, measured, completed / (double)count, false); partial.put("uri", uri); progress.accept(partial); lastProgress = now;
                 }
             }
+            // A read error inside MediaExtractor, or a cached copy cut short, looks like a normal end of input:
+            // check against the track's duration how far decoding really got. (A container's own duration can be
+            // estimated from the truncated size, so it is not trusted here.)
+            double expected = duration, decoded = decodedUs / 1_000_000.0;
+            if (decoded <= 0 || decoded < expected - Math.max(3, expected * .03)) throw new Incomplete(String.format(java.util.Locale.ROOT, "Decoded %.1f of %.1f s", decoded, expected));
             double[] values = values(squares, peaks, measured);
             // Whole-track RMS in dBFS for loudness normalization.
             double energy = 0; long total = 0; for (int index = 0; index < count; index++) { energy += squares[index]; total += measured[index]; }

@@ -16,7 +16,8 @@ import java.util.Arrays;
 
 final class WaveformCache {
     static final int POINTS = 1000;
-    static final int VERSION = 2;
+    /** 3: waves cut short by a dropped stream were cached as complete in version 2. */
+    static final int VERSION = 3;
     /** Rhythm (bass energy) frames per second and the longest track it covers (2 h). */
     static final int RHYTHM_FPS = 20, MAX_RHYTHM = 20 * 7200;
     private final Context context;

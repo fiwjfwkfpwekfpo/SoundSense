@@ -6,6 +6,8 @@ import { SystemUi } from './system-ui';
 import { desktop, desktopWaves } from './desktop';
 /** Device analysis backend: the Android plugin or the desktop process (ffmpeg); none in the browser preview. */
 const backend = desktop ? desktopWaves(desktop) : Capacitor.isNativePlatform() ? SystemUi : undefined;
+/** A finished wave with nothing in it (silent decode, broken cache entry) is no wave: the plain progress bar is shown instead. */
+const usable = (value: Waveform): Waveform | null => value.status !== 'ready' || value.samples.some(sample => sample > .01) ? value : null;
 export function createWaveforms(library: LibraryApi, diagnostics?: import('../core/diagnostics').DiagnosticsApi) {
   const cache = new Map<string, Promise<Waveform | null>>();
   let queue = Promise.resolve();
@@ -30,12 +32,15 @@ export function createWaveforms(library: LibraryApi, diagnostics?: import('../co
         // Streamed track (Yandex, YouTube Music, …): computed natively from the playback cache.
         if (!backend || !track.duration) return Promise.resolve(null);
         if (!managed) wanted.add(id);
-        const stream = async (attempt = 0): Promise<Waveform | null> => {
+        const stream = async (attempt = 0, retried = false): Promise<Waveform | null> => {
           if (disposed || managed && !wanted.has(id)) return null;
-          try { const started = performance.now(); const result = await backend.readStreamWaveform({ id, duration: track.duration }); if (result.status === 'deferred') deferred.add(id); else deferred.delete(id); diagnostics?.record('waveform', 'stream', { trackId: id, status: result.status ?? 'ready', cached: !!result.cached, ms: Math.round(performance.now() - started), computeMs: (result as { computeMs?: number }).computeMs ?? null, attempt }); return result; }
+          try { const started = performance.now(); const result = await backend.readStreamWaveform({ id, duration: track.duration }); if (result.status === 'deferred') deferred.add(id); else deferred.delete(id); diagnostics?.record('waveform', 'stream', { trackId: id, status: result.status ?? 'ready', cached: !!result.cached, ms: Math.round(performance.now() - started), computeMs: (result as { computeMs?: number }).computeMs ?? null, attempt }); return usable(result); }
           catch (error) {
             // The player registers the stream address when it starts preparing the track.
-            if ((error as { code?: string }).code === 'NOT_READY' && attempt < 20) { await new Promise(resolve => setTimeout(resolve, 1500)); return stream(attempt + 1); }
+            if ((error as { code?: string }).code === 'NOT_READY' && attempt < 20) { await new Promise(resolve => setTimeout(resolve, 1500)); return stream(attempt + 1, retried); }
+            // The decode stopped early (cut connection, cached copy shorter than the track). The native side has
+            // already marked the missing part for download; build the wave once more, else keep the plain bar.
+            if ((error as { code?: string }).code === 'INCOMPLETE' && !retried) { await new Promise(resolve => setTimeout(resolve, 3000)); return stream(attempt, true); }
             return null;
           }
         };
@@ -47,7 +52,7 @@ export function createWaveforms(library: LibraryApi, diagnostics?: import('../co
       const load = async () => {
         if (disposed || managed && !wanted.has(id)) return null;
         try {
-          if (backend) { const result = await backend.readWaveform({ uri: source.externalId, duration: track.duration }); if (result.status === 'deferred') deferred.add(id); else deferred.delete(id); return result; }
+          if (backend) { const result = await backend.readWaveform({ uri: source.externalId, duration: track.duration }); if (result.status === 'deferred') deferred.add(id); else deferred.delete(id); return usable(result); }
           const blob = await loadLocalBlob(source.externalId); if (!blob || blob.size > 100 * 1024 * 1024) return null;
           const context = new AudioContext();
           try {
@@ -58,7 +63,7 @@ export function createWaveforms(library: LibraryApi, diagnostics?: import('../co
               for (let sample = start; sample < end; sample += 8) { const value = Math.abs(data[sample]!); peak = Math.max(peak, value); squares += value * value; measured++; }
               return Math.sqrt(squares / Math.max(1, measured)) * .65 + peak * .35;
             });
-            const maximum = Math.max(.001, ...samples); return { samples: samples.map(value => value / maximum) };
+            const maximum = Math.max(.001, ...samples); return usable({ samples: samples.map(value => value / maximum), status: 'ready' });
           } finally { await context.close(); }
         } catch { return null; }
       };
