@@ -25,9 +25,9 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {} 
   const location = entry => join(directory, `${entry.name}.${entry.kind === 'hls' ? 'hls' : 'bin'}`);
   const total = () => { let bytes = 0; for (const entry of entries.values()) bytes += entry.size; return bytes; };
   const snapshot = () => ({
-    entries: [...[...entries.values()].map(entry => ({ id: entry.id, state: 'complete', progress: 1, bytes: entry.size })),
-      ...[...jobs.values()].filter(job => !entries.has(job.id)).map(job => ({ id: job.id, state: 'downloading', progress: job.progress(), bytes: job.received })),
-      ...queue.filter(item => !entries.has(item.id) && !jobs.has(item.id)).map(item => ({ id: item.id, state: 'queued', progress: 0, bytes: 0 }))],
+    entries: [...[...entries.values()].map(entry => ({ id: entry.id, state: 'complete', ...(entry.provider ? { provider: entry.provider } : {}), manual: entry.manual !== false, progress: 1, bytes: entry.size })),
+      ...[...jobs.values()].filter(job => !entries.has(job.id)).map(job => ({ id: job.id, state: 'downloading', manual: job.explicit, progress: job.progress(), bytes: job.received })),
+      ...queue.filter(item => !entries.has(item.id) && !jobs.has(item.id)).map(item => ({ id: item.id, state: 'queued', manual: true, progress: 0, bytes: 0 }))],
     bytes: total(), limit,
   });
   const changed = () => { if (timer) return; timer = setTimeout(() => { timer = undefined; onChange(snapshot()); }, 250); timer.unref?.(); };
@@ -44,7 +44,7 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {} 
   async function trim() {
     let bytes = total(); if (bytes <= limit) return;
     const now = Date.now();
-    const order = [...entries.values()].filter(entry => now - entry.at > 10 * 60_000).sort((a, b) => Number(preferred.has(a.id)) - Number(preferred.has(b.id)) || a.at - b.at);
+    const order = [...entries.values()].filter(entry => entry.manual === false && now - entry.at > 10 * 60_000).sort((a, b) => Number(preferred.has(a.id)) - Number(preferred.has(b.id)) || a.at - b.at);
     for (const entry of order) { await drop(entry); bytes -= entry.size; if (bytes <= limit) break; }
   }
   async function commit(entry) { entries.set(entry.id, entry); names.set(entry.name, entry); await writeFile(join(directory, `${entry.name}.json`), JSON.stringify(entry)); await trim(); }
@@ -80,7 +80,7 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {} 
           finally { await handle.close(); }
           if (job.received !== size) throw new Error('Incomplete download');
           await rename(job.path, `${base}.bin`); job.path = `${base}.bin`;
-          await commit({ id, provider: job.provider, name: name(id), kind: 'file', type: job.type, size, at: Date.now() });
+          await commit({ id, manual: job.explicit, provider: job.provider, name: name(id), kind: 'file', type: job.type, size, at: Date.now() });
         })();
       } else {
         const reply = await get(url); if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
@@ -105,7 +105,7 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {} 
           }
           await writeFile(join(job.path, 'index.m3u8'), out.join('\n'));
           await rm(`${base}.hls`, { recursive: true, force: true }); await rename(job.path, `${base}.hls`); job.path = `${base}.hls`;
-          await commit({ id, provider: job.provider, name: name(id), kind: 'hls', type: 'application/vnd.apple.mpegurl', size: job.received, parts: files.length, at: Date.now() });
+          await commit({ id, manual: job.explicit, provider: job.provider, name: name(id), kind: 'hls', type: 'application/vnd.apple.mpegurl', size: job.received, parts: files.length, at: Date.now() });
         })();
       }
       job.done.then(() => settle('complete'), async () => { await rm(`${base}.part`, { recursive: true, force: true }).catch(() => {}); settle('failed'); });
@@ -185,7 +185,17 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {} 
       if (job) { job.provider ??= provider; return; }
       if (automatic && /^https:/.test(String(uri)) && !entries.has(id)) begin(id, String(uri), headers, false, provider);
     },
-    async download({ id, uri, headers, provider = undefined }) { await load(); id = String(id); if (!/^https:/.test(String(uri))) throw new Error('HTTPS is required'); if (entries.has(id)) return; const job = jobs.get(id); if (job) job.explicit = true; else if (!queue.some(item => item.id === id)) queue.push({ id, uri: String(uri), headers, provider }); changed(); pump(); },
+    async keep(id) {
+      const entry = await ready(String(id));
+      if (!entry) return false;
+      if (entry.manual === false) {
+        entry.manual = true;
+        await writeFile(join(directory, `${entry.name}.json`), JSON.stringify(entry));
+        changed();
+      }
+      return true;
+    },
+    async download({ id, uri, headers, provider = undefined }) { await load(); id = String(id); if (await this.keep(id)) return; if (!/^https:/.test(String(uri))) throw new Error('HTTPS is required'); if (entries.has(id)) return; const job = jobs.get(id); if (job) job.explicit = true; else if (!queue.some(item => item.id === id)) queue.push({ id, uri: String(uri), headers, provider }); changed(); pump(); },
     async remove({ id }) { await load(); id = String(id); const at = queue.findIndex(item => item.id === id); if (at >= 0) queue.splice(at, 1); jobs.get(id)?.controller.abort(); const entry = entries.get(id); if (entry) await drop(entry); changed(); },
     async clear() { await load(); queue.length = 0; for (const job of jobs.values()) job.controller.abort(); for (const entry of [...entries.values()]) await drop(entry); changed(); },
     /** ss-media://stream with a track id: from disk when complete, else through the shared download. */

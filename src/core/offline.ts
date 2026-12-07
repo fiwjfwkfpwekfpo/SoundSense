@@ -1,7 +1,7 @@
 import type { LibraryApi, SettingsApi } from './api';
 import type { Track } from './types';
 import type { DiagnosticsApi } from './diagnostics';
-export interface OfflineEntry { id: string; state: 'queued' | 'downloading' | 'complete' | 'partial'; progress: number; bytes: number; error?: string }
+export interface OfflineEntry { id: string; manual?: boolean; provider?: string; state: 'queued' | 'downloading' | 'complete' | 'partial'; progress: number; bytes: number; error?: string }
 export interface OfflineState { entries: readonly OfflineEntry[]; bytes: number; limit: number }
 export interface OfflineApi {
   getSnapshot(): OfflineState;
@@ -12,6 +12,8 @@ export interface OfflineApi {
   dispose(): void;
 }
 export interface OfflinePort {
+  /** Keep completed cached bytes, even if the provider is offline. */
+  keep?(id: string): Promise<boolean>;
   getSnapshot(): Promise<OfflineState>;
   configure(options: { automatic: boolean; wifiOnly: boolean; limitMb: number }): Promise<void>;
   download(options: { id: string; uri: string; headers?: Readonly<Record<string, string>> }): Promise<void>;
@@ -27,7 +29,7 @@ export function createOffline(library: LibraryApi, settings: SettingsApi, port: 
   const listeners = new Set<(state: OfflineState) => void>();
   const accept = (value: OfflineState) => {
     if (disposed) return;
-    state = value; const complete = new Set(value.entries.filter(entry => entry.state === 'complete').map(entry => entry.id));
+    state = value; const complete = new Set(value.entries.filter(entry => entry.state === 'complete' && entry.manual !== false).map(entry => entry.id));
     const updates = library.getSnapshot().tracks.filter(track => !track.sources.some(source => source.kind === 'local') && track.downloaded !== complete.has(track.id)).map(track => ({ id: track.id, downloaded: complete.has(track.id) }));
     if (updates.length) { if (library.setDownloadedBatch) library.setDownloadedBatch(updates); else for (const update of updates) library.setDownloaded(update.id, update.downloaded); }
     for (const listener of listeners) listener(state);
@@ -45,7 +47,7 @@ export function createOffline(library: LibraryApi, settings: SettingsApi, port: 
   void port.getSnapshot().then(accept).catch(error => diagnostics?.record('offline', 'index.failed', { message: String(error) }, 'error'));
   return {
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    async download(track) { const stream = await resolve(track); await port.download({ id: track.id, ...(typeof stream === 'string' ? { uri: stream } : stream) }); diagnostics?.record('offline', 'requested', { trackId: track.id }); },
+    async download(track) { if (await port.keep?.(track.id)) return; const stream = await resolve(track); await port.download({ id: track.id, ...(typeof stream === 'string' ? { uri: stream } : stream) }); diagnostics?.record('offline', 'requested', { trackId: track.id }); },
     async remove(id) { await port.remove({ id }); }, async clear() { await port.clear(); },
     dispose() { disposed = true; unsubscribe(); unsubscribeSettings(); unsubscribeLibrary(); listeners.clear(); },
   };

@@ -6,7 +6,13 @@ import android.net.Uri;
 import android.util.AtomicFile;
 import androidx.media3.common.MediaItem;
 import androidx.media3.database.StandaloneDatabaseProvider;
+import androidx.media3.common.C;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.TransferListener;
+import androidx.media3.datasource.cache.ContentMetadata;
+import androidx.media3.datasource.cache.ContentMetadataMutations;
 import androidx.media3.datasource.PlaceholderDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.NoOpCacheEvictor;
@@ -72,8 +78,9 @@ public final class MusicCache {
         try { JSONObject record = entries.optJSONObject(id); if (record == null) record = new JSONObject().put("state", "partial"); record.put("uri", uri).put("lastUsed", System.currentTimeMillis()); entries.put(id, record); }
         catch (Exception ignored) {}
     }
-    public synchronized void touch(String id, String uri, JSONObject headers) {
+    public synchronized void touch(String id, String uri, JSONObject headers, String provider) {
         touch(id, uri);
+        if (provider != null && !provider.isEmpty()) try { entries.getJSONObject(id).put("provider", provider); } catch (org.json.JSONException ignored) {}
         // Only public transport headers are persisted beside cached bytes.
         // OAuth credentials and cookies never enter this cache index.
         JSONObject allowed = new JSONObject();
@@ -92,27 +99,77 @@ public final class MusicCache {
         Map<String, String> headers = new HashMap<>();
         synchronized (this) { JSONObject record = entries.optJSONObject(id), saved = record == null ? null : record.optJSONObject("headers"); if (saved != null) for (String key : new String[] {"User-Agent", "Referer", "Origin"}) { String value = saved.optString(key, ""); if (!value.isEmpty()) headers.put(key, value); } }
         return new CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(spec -> id + "|" + canonical(spec.uri))
-            .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000))
+            .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : strict(new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
             // Playback must not wait for the low-priority downloader holding a
             // cache span. Downloaders use createDataSourceForDownloading(),
             // which applies blocking independently of this playback flag.
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+    }
+    /*
+     * A server that closes the connection before the announced length makes the HTTP source report a normal
+     * end of input. The cache then stores the cut position as the track's length for good, and playback and
+     * the waveform both stop there. Here a short body is an error instead: the player retries from that point.
+     */
+    private static DataSource.Factory strict(DataSource.Factory upstream) {
+        return () -> new DataSource() {
+            private final DataSource source = upstream.createDataSource();
+            private long remaining = C.LENGTH_UNSET;
+            @Override public void addTransferListener(TransferListener listener) { source.addTransferListener(listener); }
+            @Override public long open(DataSpec spec) throws java.io.IOException { long length = source.open(spec); remaining = length; return length; }
+            @Override public int read(byte[] buffer, int offset, int size) throws java.io.IOException {
+                int count = source.read(buffer, offset, size);
+                if (count == C.RESULT_END_OF_INPUT) { if (remaining > 0) throw new java.io.IOException("Stream closed " + remaining + " bytes early"); return count; }
+                if (remaining != C.LENGTH_UNSET) remaining = Math.max(0, remaining - count);
+                return count;
+            }
+            @Override public Uri getUri() { return source.getUri(); }
+            @Override public Map<String, java.util.List<String>> getResponseHeaders() { return source.getResponseHeaders(); }
+            @Override public void close() throws java.io.IOException { remaining = C.LENGTH_UNSET; source.close(); }
+        };
+    }
+    /**
+     * The waveform found this track's cached copy shorter than the track (an older cut connection). Forget the
+     * stored length so the missing part is fetched again, and stop treating the copy as complete.
+     */
+    public void repairTruncated(String id) {
+        String refetch = null; boolean manual = false;
+        synchronized (this) {
+            for (String key : new HashSet<>(cache.getKeys())) if (key.startsWith(id + "|")) try { cache.applyContentMetadataMutations(key, new ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH)); } catch (Exception ignored) {}
+            JSONObject record = entries.optJSONObject(id);
+            if (record != null && "complete".equals(record.optString("state"))) try { record.put("state", "partial").put("progress", 0); refetch = record.optString("uri", null); manual = record.optBoolean("manual"); } catch (Exception ignored) {}
+        }
+        PlaybackDiagnostics.record("offline.truncated", id, null, null, null);
+        save(); changed();
+        // A download that only looked complete is fetched again (the bytes already cached are kept).
+        if (refetch != null && !refetch.isEmpty()) enqueue(id, refetch, manual);
     }
     /** The last stream address the player used for this track (cached bytes are keyed by it). */
     public synchronized String streamUri(String id) { JSONObject value = entries.optJSONObject(id); String uri = value == null ? null : value.optString("uri", null); return uri == null || uri.isEmpty() ? null : uri; }
     public synchronized String offlineUri(String id) { JSONObject value = entries.optJSONObject(id); if (value == null || !"complete".equals(value.optString("state"))) return null; return value.optString("uri", null); }
     public synchronized JSObject snapshot() {
         JSObject result = new JSObject(); JSONArray list = new JSONArray();
-        for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) { String id = it.next(); JSONObject value = entries.optJSONObject(id); if (value == null) continue; JSONObject item = new JSONObject(); try { item.put("id", id).put("state", value.optString("state")).put("progress", value.optDouble("progress", 0)).put("bytes", value.optLong("bytes", 0)).put("error", value.optString("error", "")); list.put(item); } catch (Exception ignored) {} }
+        for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) { String id = it.next(); JSONObject value = entries.optJSONObject(id); if (value == null) continue; JSONObject item = new JSONObject(); try { item.put("id", id).put("manual", value.optBoolean("manual")).put("state", value.optString("state")).put("progress", value.optDouble("progress", 0)).put("bytes", value.optLong("bytes", 0)).put("error", value.optString("error", "")); if (value.has("provider")) item.put("provider", value.getString("provider")); list.put(item); } catch (Exception ignored) {} }
         result.put("entries", list); result.put("bytes", cache.getCacheSpace()); result.put("limit", limit); return result;
     }
     private long bytes(String id) { long count = 0; for (String key : cache.getKeys()) if (key.startsWith(id + "|")) for (androidx.media3.datasource.cache.CacheSpan span : cache.getCachedSpans(key)) count += span.length; return count; }
     private boolean unmetered() { ConnectivityManager manager = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE); return manager != null && manager.getActiveNetwork() != null && !manager.isActiveNetworkMetered(); }
     public void listened(String id, String uri) { synchronized (this) { if (!automatic) return; } enqueue(id, uri, false); }
+    /** Promote a verified cache entry without fetching it again, including while offline. */
+    public synchronized boolean keep(String id) {
+        if (offlineUri(id) == null) return false;
+        markManual(id);
+        return true;
+    }
+    private void markManual(String id) {
+        JSONObject entry = entries.optJSONObject(id);
+        if (entry == null || entry.optBoolean("manual")) return;
+        try { entry.put("manual", true); save(); changed(); } catch (org.json.JSONException ignored) {}
+    }
     public void enqueue(String id, String uri, boolean manual) {
         final long token;
         synchronized (this) {
-            if (!id.matches("[A-Za-z0-9_-]{1,160}") || !uri.startsWith("https://") || offlineUri(id) != null || queued.containsKey(id)) return;
+            if (!id.matches("[A-Za-z0-9_-]{1,160}") || !uri.startsWith("https://")) return;
+            if (offlineUri(id) != null || queued.containsKey(id)) { if (manual) markManual(id); return; }
             token = ++generation; queued.put(id, token); removals.remove(id);
             try { JSONObject record = entries.optJSONObject(id); if (record == null) record = new JSONObject(); record.put("uri", uri).put("state", "queued").put("lastUsed", System.currentTimeMillis()).put("progress", 0).put("error", ""); if (manual) record.put("manual", true); entries.put(id, record); } catch (Exception ignored) {}
         }
@@ -145,9 +202,9 @@ public final class MusicCache {
     }
     private synchronized void trim() {
         if (cache.getCacheSpace() <= limit) return;
-        ArrayList<String> ids = new ArrayList<>(); for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) ids.add(it.next());
-        // Eviction order: automatic cache of unliked tracks, then liked ones, then manual downloads; oldest first in each group.
-        java.util.function.ToIntFunction<String> rank = id -> (entries.optJSONObject(id).optBoolean("manual") ? 2 : 0) + (preferred.contains(id) ? 1 : 0);
+        ArrayList<String> ids = new ArrayList<>(); for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) { String id = it.next(); if (!entries.optJSONObject(id).optBoolean("manual")) ids.add(id); }
+        // Explicit downloads survive automatic eviction. Within the listening cache, evict unliked tracks first.
+        java.util.function.ToIntFunction<String> rank = id -> preferred.contains(id) ? 1 : 0;
         Collections.sort(ids, (left, right) -> { int order = Integer.compare(rank.applyAsInt(left), rank.applyAsInt(right)); return order != 0 ? order : Long.compare(entries.optJSONObject(left).optLong("lastUsed"), entries.optJSONObject(right).optLong("lastUsed")); });
         for (String id : ids) { if (cache.getCacheSpace() <= limit) break; if (!protectedIds.contains(id) && !queued.containsKey(id)) removeNow(id); }
         save();

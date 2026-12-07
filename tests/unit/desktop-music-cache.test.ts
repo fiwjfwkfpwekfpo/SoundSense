@@ -31,11 +31,14 @@ describe('desktop music cache', () => {
     expect((await read(whole)).equals(data)).toBe(true); expect((await read(part)).equals(data.subarray(1000, 2000))).toBe(true);
     await cache.idle(); expect(log).toEqual(['https://cdn/a.mp3']);
     expect(await cache.source('a')).toEqual({ available: true, uri: 'ss-media://cache/?id=a' });
-    expect((await cache.snapshot()).entries).toEqual([{ id: 'a', state: 'complete', progress: 1, bytes: 50_000 }]);
+    expect((await cache.snapshot()).entries).toEqual([{ id: 'a', state: 'complete', manual: false, progress: 1, bytes: 50_000 }]);
     // A new process finds the entry; a link that changed meanwhile is not requested again.
     const again = createMusicCache({ directory, fetch: async () => { throw new Error('offline'); } });
     const replay = await again.stream(request('bytes=49990-'), 'a', 'https://cdn/other.mp3', {}, proxy);
     expect(replay.status).toBe(206); expect((await read(replay)).equals(data.subarray(49990))).toBe(true);
+    expect(await again.keep('a')).toBe(true);
+    expect((await again.snapshot()).entries[0]?.manual).toBe(true);
+    expect((await createMusicCache({ directory, fetch: server({}) }).snapshot()).entries[0]?.manual).toBe(true);
     const chunks: Buffer[] = []; for await (const chunk of (await again.bytes('a'))!) chunks.push(Buffer.from(chunk)); expect(Buffer.concat(chunks).equals(data)).toBe(true);
   });
   it('answers a jump far ahead and an uncacheable stream through the proxy', async () => {
