@@ -23,7 +23,7 @@ export function soundCloudTrack(data: SoundCloudTrack): Track | null {
   const name = data.publisher_metadata?.artist?.trim() || data.user?.username || 'SoundCloud';
   const artwork = data.artwork_url || data.user?.avatar_url;
   return { id: `sc-${data.id}`, title: data.title, duration, artist: { id: `sc-user-${data.user?.id ?? data.id}`, name, artwork: { seed: data.user?.id ?? data.id, variant: 'orbit' } },
-    artwork: { seed: data.id, variant: 'terrain', ...(artwork ? { url: artwork.replace(/-large\./, '-t500x500.') } : {}) }, sources: [{ kind: 'sc', externalId: String(data.id) }], explicit: !!data.publisher_metadata?.explicit, liked: false, downloaded: false, addedAt: Date.now(),
+    artwork: { seed: data.id, variant: 'terrain', ...(artwork ? { url: artwork.replace(/-large\./, '-t500x500.') } : {}) }, sources: [{ kind: 'sc', externalId: String(data.id), ...(data.permalink_url ? { url: data.permalink_url } : {}) }], explicit: !!data.publisher_metadata?.explicit, liked: false, downloaded: false, addedAt: Date.now(),
     ...(data.policy === 'SNIP' ? { playbackHint: 'preview' as const } : data.policy === 'BLOCK' ? { playbackHint: 'unavailable' as const } : data.media?.transcodings?.length && data.media.transcodings.every(item => /encrypted/.test(item.format?.protocol ?? '')) ? { playbackHint: 'protected' as const } : {}) };
 }
 export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem'>, diagnostics?: DiagnosticsApi) {

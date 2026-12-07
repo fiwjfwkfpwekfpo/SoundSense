@@ -3,6 +3,7 @@
   import { formatTime } from '../../core/format';
   import { useModel } from '../context.svelte';
   import AppearancePanel from '../appearance/AppearancePanel.svelte';
+  import ShareTrack from './ShareTrack.svelte';
   import Sheet from './Sheet.svelte';
   import Cover from './Cover.svelte';
   import Button from './Button.svelte';
@@ -71,7 +72,7 @@
     {:else if sheet.kind === 'closeWindow'}<p class="hint">{ui.t('window.closeHint')}</p><label class="remember"><input type="checkbox" bind:checked={rememberClose} /><span>{ui.t('window.closeRemember')}</span></label><Button wide onclick={() => chooseClose('tray')}>{ui.t('window.closeTray')}</Button><Button variant="ghost" wide onclick={() => chooseClose('quit')}>{ui.t('window.closeQuit')}</Button>
     {:else if sheet.kind === 'sound'}<AudioSettings />
     {:else if sheet.kind === 'appearance'}{#key sheet.axis}<AppearancePanel axis={sheet.axis} />{/key}
-    {:else if sheet.kind === 'share' && track}<p class="hint">{ui.t('track.shareHint')}</p><textarea class="share-text" data-share-text readonly aria-label={ui.t('track.shareTitle')}>{ui.t('track.shareText', { title: track.title, artist: track.artist.name })}</textarea><Button wide onclick={copyTrack}>{ui.t('track.copy')}</Button>
+    {:else if sheet.kind === 'share' && track}{#key track.id}<ShareTrack {track} />{/key}<textarea class="share-text" data-share-text readonly aria-label={ui.t('track.shareTitle')}>{ui.t('track.shareText', { title: track.title, artist: track.artist.name })}</textarea><Button wide onclick={copyTrack}>{ui.t('share.copyText')}</Button>
     {:else if sheet.kind === 'deletePlaylist'}{@const playlistId = sheet.playlistId}<p class="hint">{ui.t('playlist.deleteConfirm')}</p><Button wide onclick={() => { ui.api.library.deletePlaylist(playlistId); ui.nav.dismissSheet(); ui.nav.back(); }}>{ui.t('playlist.delete')}</Button><Button variant="ghost" wide onclick={() => ui.nav.dismissSheet()}>{ui.t('common.cancel')}</Button>
     {:else if sheet.kind === 'playlistMenu'}{@const playlistId = sheet.playlistId}<button class="action" onclick={() => ui.nav.go({ name: 'import', destination: playlistId })}><Icon name="plus" /><span>{ui.t('playlist.importLink')}</span></button>{#if playlistId !== 'liked'}<button class="action" onclick={() => ui.nav.replaceSheet({ kind: 'deletePlaylist', playlistId })}><Icon name="close" /><span>{ui.t('playlist.delete')}</span></button>{/if}<button class="action" onclick={() => { ui.play(ui.api.library.getPlaylistTracks(playlistId).map(t => t.id)); ui.api.player.setShuffle(true); ui.nav.dismissSheet(); }}><Icon name="shuffle" /><span>{ui.t('playlist.shuffle')}</span></button><button class="action" onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })}><Icon name="library" /><span>{ui.t('nav.library')}</span><Icon name="chevron-right" size="s" /></button>{/if}
   </Sheet>

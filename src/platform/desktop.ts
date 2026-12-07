@@ -18,6 +18,7 @@ export interface DesktopBridge {
   secrets: { read(name: string): Promise<{ value?: string | null }>; write(name: string, value: string): Promise<object>; remove(name: string): Promise<void>; encrypted(): Promise<boolean> };
   accounts: { open(url: string): Promise<void>; drive(id: string): Promise<{ code: string; verifier: string; redirect: string }>; cancelDrive(): Promise<void> };
   files: {
+    exportTrack(options: import('../core/share').ExportOptions): Promise<void>;
     pickAudio(kind: 'files' | 'folder'): Promise<LocalFileSelection | { files: null }>;
     readAudioMetadata(file: LocalAudioFile): Promise<LocalAudioMetadata>;
     saveJson(filename: string, text: string): Promise<{ status: 'saved' | 'cancelled' }>;

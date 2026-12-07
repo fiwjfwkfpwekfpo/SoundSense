@@ -13,6 +13,8 @@ gradle.taskGraph.whenReady { graph ->
 }
 
 android {
+    packagingOptions.jniLibs.useLegacyPackaging = true
+    sourceSets.main.jniLibs.srcDir layout.buildDirectory.dir('generated/export-libs')
     namespace appIdentity.appId
     compileSdk rootProject.ext.compileSdkVersion
     sourceSets.main.res.srcDir layout.buildDirectory.dir('generated/res/brand')
@@ -94,3 +96,22 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+def exportCodecs = tasks.register('prepareExportCodecs') {
+    def destination = layout.buildDirectory.dir('generated/export-libs')
+    inputs.file(rootProject.file('../scripts/build-ffmpeg.mjs'))
+    outputs.dir(destination)
+    doLast {
+        ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'].each { abi ->
+            exec {
+                workingDir rootProject.file('..')
+                commandLine 'node', 'scripts/build-ffmpeg.mjs', abi
+            }
+            copy {
+                from rootProject.file("../.toolchain/ffmpeg-android/${abi}/libaudioexport.so")
+                into destination.get().dir(abi)
+            }
+        }
+    }
+}
+tasks.configureEach { if (name.startsWith('merge') && name.endsWith('JniLibFolders')) dependsOn(exportCodecs) }

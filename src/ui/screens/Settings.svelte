@@ -16,13 +16,13 @@
   import type { PluginSettingTab } from '../../core/plugins/types';
   import { isDesktop } from '../../platform/desktop';
   import { methodsInOrder } from '../../core/lyrics-tools';
+  const ui = useModel();
   let methods = $derived(methodsInOrder(ui.settings.values.translationOrder));
   function moveMethod(index: number, step: number) {
     const next = [...methods];
     [next[index], next[index + step]] = [next[index + step]!, next[index]!];
     ui.settings.set('translationOrder', next.join(','));
   }
-  const ui = useModel();
   type SettingsTab = PluginSettingTab | 'debug';
   const pluginSettings = ui.api.plugins ? import('../components/PluginSettings.svelte') : undefined;
   let developer = $state(false); let taps = 0;

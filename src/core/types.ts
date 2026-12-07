@@ -1,6 +1,6 @@
 export type SourceKind = 'sc' | 'yt' | 'ya' | 'local' | (string & {});
 export type PlaybackFailureReason = 'network' | 'auth' | 'region' | 'protected' | 'preview' | 'unavailable' | 'unsupported' | 'file' | 'timeout' | 'decoder';
-export interface TrackSource { kind: SourceKind; externalId: string }
+export interface TrackSource { url?: string; kind: SourceKind; externalId: string }
 export interface Artwork { seed: number; variant: 'ribbon' | 'orbit' | 'haze' | 'terrain'; url?: string }
 export interface Artist { id: string; name: string; artwork: Artwork }
 /** `loudness`: whole-track RMS in dBFS (computed on the device), used for volume normalization. */

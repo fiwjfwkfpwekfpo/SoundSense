@@ -409,6 +409,63 @@ public class SystemUiPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void exportTrack(PluginCall call) {
+        io.execute(() -> {
+            File root = new File(getContext().getCacheDir(), "audio-exports");
+            root.mkdirs();
+            File[] old = root.listFiles();
+            if (old != null) for (File entry : old) if (entry.lastModified() < System.currentTimeMillis() - 86400000L) removeExport(entry);
+            File directory = new File(root, java.util.UUID.randomUUID().toString());
+            try {
+                if (!directory.mkdir()) throw new IOException("Cannot stage audio");
+                File file = TrackExport.prepare(getContext(), directory, call.getData());
+                String ext = file.getName().substring(file.getName().lastIndexOf('.') + 1);
+                String mime = ext.equals("mp3") ? "audio/mpeg" : ext.equals("m4a") ? "audio/mp4" : ext.equals("opus") ? "audio/ogg" : "audio/" + ext;
+                boolean send = call.getBoolean("send", false);
+                Intent intent;
+                if (send) {
+                    Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+                    intent = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    intent.setClipData(ClipData.newRawUri("audio", uri));
+                } else {
+                    intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, file.getName());
+                    call.getData().put("exportDirectory", directory.getName());
+                }
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        if (send) { getActivity().startActivity(Intent.createChooser(intent, null)); call.resolve(); }
+                        else startActivityForResult(call, intent, "audioDocumentCreated");
+                    } catch (Exception error) { removeExport(directory); call.reject("Cannot open system dialog", error); }
+                });
+            } catch (Exception error) { removeExport(directory); call.reject("Cannot export audio", error); }
+        });
+    }
+    private void removeExport(File directory) {
+        File[] files = directory.listFiles();
+        if (files != null) for (File file : files) file.delete();
+        directory.delete();
+    }
+    @ActivityCallback private void audioDocumentCreated(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        String id = call.getString("exportDirectory", "");
+        if (!id.matches("[0-9a-f-]{36}")) { call.reject("Invalid export"); return; }
+        File directory = new File(new File(getContext().getCacheDir(), "audio-exports"), id);
+        io.execute(() -> {
+            try {
+                if (result.getResultCode() == Activity.RESULT_OK) {
+                    Uri uri = result.getData() == null ? null : result.getData().getData();
+                    File[] files = directory.listFiles();
+                    if (uri == null || !"content".equals(uri.getScheme()) || files == null || files.length != 1) throw new IOException("Invalid document");
+                    try (FileInputStream input = new FileInputStream(files[0]); OutputStream output = getContext().getContentResolver().openOutputStream(uri,"wt")) {
+                        if (output == null) throw new IOException("No writable stream");
+                        TrackExport.copy(input,output);
+                    }
+                }
+                call.resolve();
+            } catch (Exception error) { call.reject("Cannot save audio", error); }
+            finally { removeExport(directory); }
+        });
+    }
     private String safeJsonFilename(String filename) {
         String base = Normalizer.normalize(filename, Normalizer.Form.NFKC)
             .replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_")

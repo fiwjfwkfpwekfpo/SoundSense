@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('soundsenseDesktop', {
   http: { request: (id, options) => call('http:request', id, options), cancel: id => call('http:cancel', id) },
   secrets: { read: name => call('secrets:read', name), write: (name, value) => call('secrets:write', name, value), remove: name => call('secrets:remove', name), encrypted: () => call('secrets:encrypted') },
   accounts: { drive: id => call('accounts:drive', id), cancelDrive: () => call('accounts:cancel-drive'), open: url => call('accounts:open', url) },
-  files: { pickAudio: kind => call('files:pickAudio', kind), readAudioMetadata: file => call('files:readAudioMetadata', file), saveJson: (filename, text) => call('files:saveJson', filename, text) },
+  files: { exportTrack: options => call('files:exportTrack', options), pickAudio: kind => call('files:pickAudio', kind), readAudioMetadata: file => call('files:readAudioMetadata', file), saveJson: (filename, text) => call('files:saveJson', filename, text) },
   clipboard: { read: () => call('clipboard:read') },
   waves: {
     read: options => call('waves:read', options), readStream: options => call('waves:readStream', options),

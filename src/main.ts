@@ -9,6 +9,7 @@ import { createImports } from './core/import-engine';
 import { createSoundCloud } from './core/soundcloud';
 import { createCharts } from './core/charts';
 import { createRecommendations } from './core/recommendations';
+import { createShareLinks, exportTags } from './core/share';
 import { createLyricsTools } from './core/lyrics-tools';
 import { registerLyrics } from './core/lyrics';
 import { ImportFailure } from './core/imports';
@@ -137,7 +138,13 @@ async function start() {
       const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing) void extensions.lyrics.find(playing).catch(() => undefined); }, 600);
       lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) preresolve(track); } }, 5000);
     });
-    api = { clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    api = { shareLinks: createShareLinks(http, services), async exportTrack(track, send) {
+      if (track.playbackHint === 'protected' || track.playbackHint === 'preview') throw Error('Full track unavailable');
+      const value = await resolve(track);
+      const opts = { ...(typeof value === 'string' ? { uri: value } : value), id: track.id, tags: exportTags(track), artwork: track.artwork.url, format: String(settings.getSnapshot().exportFormat ?? 'original'), send };
+      if (desktop) return desktop.files.exportTrack(opts);
+      return SystemUi.exportTrack(opts);
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {

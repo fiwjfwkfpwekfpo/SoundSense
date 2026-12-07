@@ -47,5 +47,5 @@ const licenses = spawnSync(cli, ['--sdk_root=' + sdk, '--licenses'], {
   env, input: 'y\n'.repeat(100), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
 });
 if (licenses.status !== 0) throw new Error(licenses.stderr || licenses.stdout);
-run(cli, ['--sdk_root=' + sdk, 'platform-tools', 'platforms;android-36', 'build-tools;35.0.0'], { env });
+run(cli, ['--sdk_root=' + sdk, 'platform-tools', 'platforms;android-36', 'build-tools;35.0.0', 'ndk;27.2.12479018'], { env });
 console.log('Android SDK 36 and JDK 21 are ready in .toolchain/. No system settings were changed.');

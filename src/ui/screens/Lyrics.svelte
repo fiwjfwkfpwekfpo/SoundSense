@@ -140,7 +140,8 @@
       if (playing && animation.playState !== 'running') animation.play(); else if (!playing && animation.playState === 'running') animation.pause();
     }
   }
-  $effect(() => { void lyrics; void offset; untrack(() => { active = -1; held = undefined; follow(); }); return () => clearTimeout(lineTimer); });
+  $effect(() => { void lyrics; untrack(follow); return () => clearTimeout(lineTimer); });
+  $effect(() => { void offset; untrack(() => { held = undefined; active = -1; follow(); }); });
   // Seeks, pause/resume and rate changes re-align immediately.
   $effect(() => { void ui.clock.playing; void ui.clock.position; untrack(follow); });
   $effect(() => {

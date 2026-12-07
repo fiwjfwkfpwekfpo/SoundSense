@@ -15,6 +15,7 @@ export interface NativeFrameSample {
   gpuP95?: number; gpuMax?: number;
 }
 interface SystemUiPlugin {
+  exportTrack(options: import('../core/share').ExportOptions): Promise<void>;
   pickFolder(): Promise<{ files: readonly { name: string; uri: string }[] | null }>;
   pickAudio(options: { kind: 'files' | 'folder' }): Promise<LocalFileSelection | { files: null }>;
   readAudioMetadata(options: { file: LocalAudioFile }): Promise<LocalAudioMetadata>;

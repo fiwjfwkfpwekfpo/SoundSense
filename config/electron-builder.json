@@ -26,7 +26,8 @@
         "filter": [
           "ffmpeg",
           "LICENSE.md",
-          "COPYING.LGPLv2.1"
+          "COPYING.LGPLv2.1",
+          "COPYING.LAME"
         ]
       }
     ]
@@ -70,7 +71,8 @@
         "filter": [
           "ffmpeg.exe",
           "LICENSE.md",
-          "COPYING.LGPLv2.1"
+          "COPYING.LGPLv2.1",
+          "COPYING.LAME"
         ]
       }
     ]

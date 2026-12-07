@@ -1,8 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { net } from 'electron';
 import { fileURLToPath } from 'node:url';
 /*
@@ -14,14 +13,9 @@ import { fileURLToPath } from 'node:url';
  */
 // VERSION 3: waves cut short by a dropped stream were cached as complete in version 2.
 const POINTS = 1000, VERSION = 3, RHYTHM_FPS = 20, MAX_RHYTHM = 20 * 7200, TIMEOUT = 240_000;
-// The AppImage carries its own static ffmpeg (scripts/build-ffmpeg.mjs); development uses the one in .toolchain.
-const here = dirname(fileURLToPath(import.meta.url));
-const executable = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
-const FFMPEG = process.env.SS_FFMPEG ?? [process.resourcesPath && join(process.resourcesPath, 'ffmpeg', executable),
-  join(here, '..', '.toolchain', process.platform === 'win32' ? 'ffmpeg-win32-x64' : 'ffmpeg', executable)].find(path => path && existsSync(path)) ?? executable;
-
+import { FFMPEG } from './ffmpeg.mjs';
 /** Bytes of a stream: a progressive file, or the init + media segments of an HLS playlist (unencrypted only). */
-async function* streamBytes(input, headers, signal) {
+export async function* streamBytes(input, headers, signal) {
   const get = async url => { const response = await net.fetch(url, { headers: headers ?? {}, credentials: 'omit', signal }); if (!response.ok) throw new Error(`HTTP ${response.status}`); return response; };
   if (!/\.m3u8(?:\?|$)/i.test(new URL(input).pathname + new URL(input).search)) { const response = await get(input); for await (const chunk of response.body) yield Buffer.from(chunk); return; }
   let url = input, text = await (await get(url)).text();

@@ -1,4 +1,6 @@
+import { exportTrack } from './export-track.mjs';
 import { dialog, nativeImage } from 'electron';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, relative } from 'node:path';
@@ -11,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const AUDIO = /\.(flac|mp3|ogg|oga|opus|m4a|mp4|aac|wav|aif|aiff|alac|wma)$/i;
 const LIMIT = 10000;
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.wav': 'audio/wav' };
-export function createFiles(paths, window) {
+export function createFiles(paths, window, cachedBytes) {
   const artwork = join(paths.data, 'artwork');
   async function describe(path, root) {
     const info = await stat(path);
@@ -67,6 +69,18 @@ export function createFiles(paths, window) {
         } catch { /* A broken picture must not discard playable audio. */ }
         return { ...file, title: common.title, artist: common.artist, album: common.album, albumArtist: common.albumartist, year: common.year, trackNo: common.track?.no ?? undefined, discNo: common.disk?.no ?? undefined, duration: format.duration, ...(artworkUri ? { artworkUri } : {}) };
       } catch { return { ...file, error: 'unreadable' }; }
+    },
+    exportTrack(options) {
+      return exportTrack(options, async (filename, extension) => {
+        const answer = await dialog.showSaveDialog(window(), { defaultPath: filename, filters: [{ name: 'Audio', extensions: [extension] }] });
+        return answer.canceled ? undefined : answer.filePath;
+      }, path => {
+        const bundled = fileURLToPath(new URL('./icon.png', import.meta.url));
+        const fallback = existsSync(bundled) ? bundled : fileURLToPath(new URL('../assets/branding/SoundSense.png', import.meta.url));
+        const image = nativeImage.createFromPath(path ?? fallback);
+        if (image.isEmpty()) throw Error('Unreadable artwork');
+        return image.resize({width:512}).toJPEG(90);
+      }, cachedBytes);
     },
     async saveJson(filename, text) {
       const result = await dialog.showSaveDialog(window(), { defaultPath: filename, filters: [{ name: 'JSON', extensions: ['json'] }] });

@@ -11,7 +11,7 @@ import { createSecrets } from './secrets.mjs';
 import { createHttp } from './http.mjs';
 import { createFiles } from './files.mjs';
 import { mediaHandler } from './media.mjs';
-import { createWaveforms } from './waveform.mjs';
+import { createWaveforms, streamBytes } from './waveform.mjs';
 import { createMusicCache } from './music-cache.mjs';
 import { integrate, unintegrate } from './integration.mjs';
 import { linkCaches } from './caches.mjs';
@@ -68,7 +68,8 @@ protocol.registerSchemesAsPrivileged([
 
 const state = createStateStore(paths), secrets = createSecrets(paths), http = createHttp();
 let window;
-const files = createFiles(paths, () => window);
+const files = createFiles(paths, () => window, options => /^https:/.test(options.uri)
+  ? streamBytes(options.uri, options.headers, AbortSignal.timeout(180000)) : music.bytes(options.id));
 // Windows: only the installed build updates itself; the portable one (electron-builder sets PORTABLE_EXECUTABLE_FILE) does not.
 const updater = createUpdater({ cache: paths.cache, appImage: process.platform === 'linux' ? process.env.APPIMAGE : undefined, windowsInstall: process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE, fetch: (url, options) => net.fetch(url, options), onProgress: value => window?.webContents.send('updates:progress', value), quit: () => app.quit() });
 // Listened and downloaded tracks: <cache>/tracks (desktop/music-cache.mjs).
@@ -120,6 +121,7 @@ function registerIpc() {
   handle('accounts:open', url => shell.openExternal(authorizationPage(url)));
   handle('files:pickAudio', kind => files.pickAudio(kind === 'folder' ? 'folder' : 'files'));
   handle('files:readAudioMetadata', file => files.readAudioMetadata(file));
+  handle('files:exportTrack', options => files.exportTrack(options));
   handle('files:saveJson', (filename, text) => files.saveJson(String(filename), String(text)));
   handle('clipboard:read', () => clipboard.readText());
   ipcMain.on('app:hostname', event => { event.returnValue = trusted(event.senderFrame) ? hostname().slice(0, 40) : ''; });
