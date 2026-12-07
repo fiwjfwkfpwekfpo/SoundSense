@@ -160,9 +160,11 @@ describe('real media transport', () => {
     try {
       player.play(items.map(item => item.id)); e.prepared[0]!.resolve(); await vi.advanceTimersByTimeAsync(0);
       expect(queues.at(-1)).toMatchObject({ auto: true, crossfade: 4 }); expect(queues.at(-1)!.items.map(item => item.track.id)).toEqual(items.map(item => item.id));
-      player.cycleRepeat(); player.cycleRepeat(); expect(player.getSnapshot().repeat).toBe('one'); expect(queues.at(-1)).toMatchObject({ auto: false, items: [] });
+      player.cycleRepeat(); player.cycleRepeat(); expect(player.getSnapshot().repeat).toBe('one'); expect(queues.at(-1)).toMatchObject({ auto: false, cursor: 0 });
+      expect(queues.at(-1)!.items.map(item => item.track.id)).toEqual(items.map(item => item.id));
       player.cycleRepeat(); player.toggle(); expect(queues.at(-1)).toMatchObject({ auto: true, items: [{ track: { id: items[0]!.id } }, {}, {}] });
-      player.setSleepTimer(30); expect(queues.at(-1)).toMatchObject({ auto: false, items: [] });
+      player.setSleepTimer(30); expect(queues.at(-1)).toMatchObject({ auto: false, cursor: 0 });
+      expect(queues.at(-1)!.items.map(item => item.track.id)).toEqual(items.map(item => item.id));
     } finally { player.dispose(); library.dispose(); vi.useRealTimers(); }
   });
   it('re-reads the engine after a freeze instead of replaying stale events', async () => {

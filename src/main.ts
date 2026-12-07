@@ -128,6 +128,30 @@ async function start() {
     const audio = createAudioEngine(playbackResolve, { diagnostics, errorText: reason => translate(String(settings.getSnapshot().language), `player.error.${reason}`),
       // Android: the playback service continues the queue by itself while this WebView is frozen in the background.
       soundCloudClient: () => sc.clientId(), peekStream: id => { const ready = resolvedStreams.get(id); return ready && ready.until > Date.now() ? { ...ready.value, until: ready.until } : undefined; } });
+    if (Capacitor.isNativePlatform()) {
+      let pending = Promise.resolve();
+      const drain = () => {
+        pending = pending.then(async () => {
+          const values = await NativeAudio.pendingLikes();
+          const applied: Record<string,string> = {};
+          for (const [id, token] of Object.entries(values)) {
+            const track = library.getTrack(id);
+            if (!track) continue;
+            const liked = token.startsWith('1:');
+            if (track.liked !== liked) library.setLiked(id, liked);
+            applied[id] = token;
+          }
+          if (Object.keys(applied).length && storage) {
+            library.flush(); await storage.flush?.(['ss_library_v2']);
+            await NativeAudio.acknowledgeLikes(applied);
+          }
+        }).catch(() => {});
+      };
+      const handle = NativeAudio.addListener('likesChanged', drain);
+      void handle.then(drain); document.addEventListener('visibilitychange', drain);
+      const previousDispose = disposePlatform;
+      disposePlatform = () => { previousDispose(); document.removeEventListener('visibilitychange', drain); void handle.then(subscription => subscription.remove()); };
+    }
     const audioSettings = createAudioSettings(storage);
     const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings);
     // Look ahead: once the current track is playing, resolve links for the track after next and the previous one.
@@ -143,7 +167,8 @@ async function start() {
       const value = await resolve(track);
       const opts = { ...(typeof value === 'string' ? { uri: value } : value), id: track.id, tags: exportTags(track), artwork: track.artwork.url, format: String(settings.getSnapshot().exportFormat ?? 'original'), send };
       if (desktop) return desktop.files.exportTrack(opts);
-      return SystemUi.exportTrack(opts);
+      if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
+      throw Error('Unsupported platform');
     }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;

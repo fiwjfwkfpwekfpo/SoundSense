@@ -10,7 +10,7 @@ export function playbackFailureReason(error: unknown): PlaybackFailureReason {
 export type AudioSlot = 'a' | 'b';
 export interface AudioStream { uri: string; provider?: string; headers?: Readonly<Record<string, string>> }
 export interface AudioEvent {
-  type: 'error' | 'pause' | 'play' | 'next' | 'previous' | 'like' | 'seek' | 'advanced' | 'ended'; slot?: AudioSlot; liked?: boolean; position?: number; reason?: PlaybackFailureReason; message?: string; code?: string; status?: number;
+  type: 'error' | 'pause' | 'play' | 'next' | 'previous' | 'shuffle' | 'repeat' | 'like' | 'seek' | 'advanced' | 'ended'; slot?: AudioSlot; liked?: boolean; position?: number; reason?: PlaybackFailureReason; message?: string; code?: string; status?: number;
   /** "advanced": the engine switched from `slot` to `to` on its own (armed hand-off). */
   to?: AudioSlot; trackId?: string; seconds?: number; manual?: boolean; at?: number;
   /** A decision the engine waits for: unacknowledged, it goes on through its own queue copy (see AudioEngine.queue). */
@@ -19,8 +19,8 @@ export interface AudioEvent {
   stale?: boolean;
 }
 /** The queue the engine may follow by itself while the UI thread is frozen: the current track first, then what plays next. */
-export interface EngineQueue { items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing }[]; crossfade: number; auto: boolean }
-export interface EngineSnapshot { current: AudioSlot; armed: string; slots: Record<AudioSlot, { trackId: string; ready: boolean; playing: boolean; ended: boolean; buffering: boolean; position: number }> }
+export interface EngineQueue { cursor?: number; items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing }[]; crossfade: number; auto: boolean }
+export interface EngineSnapshot { current: AudioSlot; armed: string; slots: Record<AudioSlot, { trackId: string; ready: boolean; playing: boolean; ended: boolean; buffering: boolean; position: number; rate?: number }> }
 /** Where the engine may switch to the armed next slot by itself: crossfade window (media seconds of the current slot) or the end. */
 export interface HandOffPlan { track: Track; at: number; until: number; duration: number; position: number }
 /** Each slot maps to one source + GainNode in a future real engine. No UI dependency. */

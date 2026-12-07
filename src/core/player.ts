@@ -64,13 +64,16 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     // Also while paused: playback can be resumed from the lock screen with this WebView still frozen.
     const auto = !!state.trackId && state.repeat !== 'one' && !state.sleepTimer;
     const ids: string[] = [];
-    if (auto && state.trackId) { ids.push(state.trackId); for (let index = nextFrom(state.currentIndex); index !== null && ids.length < 25; index = nextFrom(index)) { ids.push(state.queue[index]!.trackId); if (index === state.currentIndex) break; } }
+    if (state.trackId) { ids.push(state.trackId); for (let index = nextFrom(state.currentIndex); index !== null && ids.length < 25; index = nextFrom(index)) { ids.push(state.queue[index]!.trackId); if (index === state.currentIndex) break; } }
+    const previous = state.currentIndex > 0 ? state.queue[state.currentIndex - 1]?.trackId : undefined;
+    if (previous) ids.unshift(previous);
+    const cursor = previous ? 1 : 0;
     const crossfade = Number(settings.getSnapshot().crossfade ?? 3);
     const items = ids.flatMap(id => { const track = library.getTrack(id); return track ? [{ track, processing: processing ? processingFor(id) : { speed: 1, speedPitch: 1, pitch: 0, volume: normalizationGain(id) } }] : []; });
-    const key = JSON.stringify([auto, crossfade, items.map(item => [item.track.id, item.processing])]), now = Date.now();
+    const key = JSON.stringify([auto, cursor, crossfade, items.map(item => [item.track.id, item.processing])]), now = Date.now();
     if (key === queueKey && now - queueSentAt < 15_000) return;
     queueKey = key; queueSentAt = now;
-    audio.queue({ items, crossfade: Number.isFinite(crossfade) ? crossfade : 0, auto });
+    audio.queue({ items, cursor, crossfade: Number.isFinite(crossfade) ? crossfade : 0, auto });
   }
   function crossfadePlan(track: import('./types').Track, next: import('./types').Track, rate: number) {
     return planCrossfade({ from: track, to: next, fromWave: waves.get(track.id) ?? [], toWave: waves.get(next.id) ?? [], seconds: Number(settings.getSnapshot().crossfade ?? 3) * rate, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
@@ -342,9 +345,13 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   }
   function follow(snapshot: import('./audio-engine').EngineSnapshot) {
     const slot = snapshot.current, now = snapshot.slots[slot];
-    if (!now?.trackId || slot === active && now.trackId === state.trackId) return;
+    if (!now?.trackId || !now.ready || state.resolving) return;
+    if (slot === active && now.trackId === state.trackId && prepared === now.trackId) {
+      publish({ ...state, position: now.position, playing: now.playing });
+      return;
+    }
     // Forward from the current entry first (the engine only moves forward), then anywhere.
-    const length = state.queue.length; let index = -1;
+    const length = state.queue.length; let index = now.trackId === state.trackId ? state.currentIndex : -1;
     for (let step = 1; step <= length && index < 0; step++) { const at = (state.currentIndex + step) % length; if (state.queue[at]?.trackId === now.trackId) index = at; }
     if (index < 0) { diagnostics?.record('player', 'resync.unknown', { trackId: now.trackId }, 'warn'); return; }
     diagnostics?.record('player', 'resync', { from: state.trackId, to: now.trackId, index, playing: now.playing });
@@ -353,7 +360,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     const following = nextFrom(index), waiting = snapshot.slots[other(slot)];
     nextPrepared = following !== null && waiting.ready && !waiting.playing && waiting.trackId === state.queue[following]!.trackId ? waiting.trackId : '';
     syncLoop(); fix(now.trackId, true);
-    publish({ ...state, currentIndex: index, trackId: now.trackId, position: now.position, playing: now.playing || state.playing && !now.ended, resolving: false, crossfade: undefined, transition: undefined });
+    publish({ ...state, currentIndex: index, trackId: now.trackId, position: now.position, playing: now.playing, resolving: false, crossfade: undefined, transition: undefined });
     if (!nextPrepared) void prepareNext();
   }
   const unsubscribe = audio.subscribe?.(event => {
@@ -381,7 +388,14 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       const track = library.getTrack(state.trackId); if (track) ended(track);
     }
     else if (event.type === 'advanced') nativeAdvance(event);
-    else if (event.type === 'next') api.next(); else if (event.type === 'previous') api.previous(true);
+    else if (event.type === 'next') api.next(); else if (event.type === 'previous') api.previous(!event.trackId);
+    else if (event.type === 'shuffle') api.setShuffle(!state.shuffle);
+    else if (event.type === 'repeat') api.cycleRepeat();
+    else if (event.type === 'seek' && event.trackId) {
+      if (event.trackId === state.trackId && typeof event.position === 'number' && (!event.at || Date.now() - event.at < 2000)) {
+        cancelOverlap(); publish({ ...state, position: event.position, transition: undefined }); void prepareNext();
+      } else requestResync();
+    }
     else if (event.type === 'seek' && typeof event.position === 'number' && (!event.slot || event.slot === active)) api.seek(event.position);
     else if (event.type === 'like' && state.trackId && typeof event.liked === 'boolean') library.setLiked(state.trackId, event.liked);
     else if (event.type === 'pause' && state.playing || event.type === 'play' && !state.playing) api.toggle();
@@ -432,5 +446,9 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (id) audio.processing?.(other(active), processingFor(id), id);
   });
   updateWaveforms();
+  if (state.trackId && audio.sync) {
+    const startup = generation;
+    void audio.sync().then(snapshot => { if (!disposed && startup === generation) follow(snapshot); }).catch(() => {});
+  }
   return api;
 }

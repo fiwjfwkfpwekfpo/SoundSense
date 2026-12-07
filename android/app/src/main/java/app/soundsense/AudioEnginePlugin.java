@@ -37,6 +37,8 @@ public class AudioEnginePlugin extends Plugin {
         synchronized (pending) { target = service; if (target == null) { pending.add(task); return; } }
         task.accept(target);
     }
+    @PluginMethod public void pendingLikes(PluginCall call) { connected(audio -> audio.pendingLikes(call)); }
+    @PluginMethod public void acknowledgeLikes(PluginCall call) { connected(audio -> audio.acknowledgeLikes(call)); }
     @PluginMethod public void prepare(PluginCall call) {
         String slot = call.getString("slot"), uri = call.getString("uri");
         if (!("a".equals(slot) || "b".equals(slot)) || uri == null) { call.reject("Invalid audio source"); return; }

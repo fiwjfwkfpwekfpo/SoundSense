@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { SettingDescriptor } from '../../core/registries';
 import type { SettingsValues, SettingValue } from '../../core/types';
 import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '../appearance/schema';
@@ -43,6 +44,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'haptics', section: 'playback', type: 'toggle', default: true, sync: false, label: 'setting.haptics' },
   { key: 'waveform', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveform' },
   // Lyrics providers in priority order; "-id" = turned off. Edited in Settings → Sources.
+  { key: 'mediaExtraAction', section: 'playback', type: 'select', default: 'shuffle', hidden: !Capacitor.isNativePlatform(), sync: false, label: 'media.extra', options: ['shuffle','repeat','forward','rewind'].map(value => ({ value, label: 'media.' + value })) },
   { key: 'exportFormat', section: 'sources', type: 'select', default: 'original', sync: false, label: 'share.format', options: ['original','mp3','flac','opus'].map(value => ({ value, label: 'share.' + value })) },
   { key: 'translationLanguage', section: 'sources', type: 'select', default: 'auto', sync: true, label: 'lyrics.language', options: [{ value: 'auto', label: 'lyrics.interfaceLanguage' }, { value: 'en', label: 'language.en' }, { value: 'ru', label: 'language.ru' }] },
   { key: 'showTranslation', section: 'sources', type: 'toggle', default: false, sync: false, label: 'lyrics.translate', hidden: true },

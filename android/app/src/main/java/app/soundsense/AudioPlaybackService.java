@@ -66,7 +66,11 @@ public class AudioPlaybackService extends Service {
     private AudioFocusRequest focus;
     private MediaSession session;
     private final ExecutorService artworkIo = Executors.newSingleThreadExecutor();
-    private Bitmap logo;
+    private Bitmap logo, lastCover;
+    private final SessionControls controls = new SessionControls();
+    private android.content.SharedPreferences likes;
+    private String extraAction = "shuffle";
+    private int loadingQueueIndex = -1;
     private org.json.JSONObject labels = new org.json.JSONObject();
     private volatile EventListener listener;
     private final Slot a = new Slot("a"), b = new Slot("b");
@@ -129,6 +133,7 @@ public class AudioPlaybackService extends Service {
 
     @Override public void onCreate() {
         super.onCreate(); thread = new HandlerThread("SoundSenseAudio"); thread.start(); audio = new Handler(thread.getLooper()); manager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        likes = getSharedPreferences("pending-media-likes", MODE_PRIVATE);
         DebugSettings.init(this);
         PlaybackDiagnostics.init(this);
         if (Build.VERSION.SDK_INT >= 26) {
@@ -143,13 +148,16 @@ public class AudioPlaybackService extends Service {
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { audio.post(() -> { action("play", current); start(current, position(current)); }); }
             @Override public void onPause() { audio.post(() -> { pauseAll(); action("pause", current); }); }
-            @Override public void onSkipToNext() { audio.post(() -> skipNext()); }
-            @Override public void onSkipToPrevious() { decide("previous", current); }
-            @Override public void onSeekTo(long position) { audio.post(() -> {
-                interruptEnvelope(current); seek(current, position / 1000.0); updateNotification();
-                JSObject value = new JSObject(); value.put("type", "seek"); value.put("slot", current.id); value.put("position", position / 1000.0); emit("action", value);
-            }); }
-            @Override public void onCustomAction(String command, android.os.Bundle extras) { if ("soundsense.like".equals(command)) audio.post(() -> { current.liked = !current.liked; action("like", current); updateNotification(); }); }
+            @Override public void onSkipToNext() { navigate("next"); }
+            @Override public void onSkipToPrevious() { navigate("previous"); }
+            @Override public void onSeekTo(long milliseconds) { systemSeek(milliseconds / 1000.0); }
+            @Override public void onCustomAction(String command, android.os.Bundle extras) {
+                if ("soundsense.like".equals(command)) toggleLike();
+                else if (command.equals("soundsense." + extraAction)) {
+                    if ("forward".equals(extraAction) || "rewind".equals(extraAction)) systemSeek(position(current) + ("forward".equals(extraAction) ? 10 : -10));
+                    else action(extraAction, current);
+                }
+            }
             @Override public void onStop() { audio.post(() -> { pauseAll(); action("pause", current); stopForeground(true); foreground = false; stopSelf(); }); }
         }, audio);
         session.setActive(true);
@@ -165,9 +173,8 @@ public class AudioPlaybackService extends Service {
         String action = intent == null ? null : intent.getAction();
         if (action != null) audio.post(() -> {
             if ("toggle".equals(action)) { if (current.playing) { pauseAll(); action("pause", current); } else { action("play", current); start(current, position(current)); } }
-            else if ("next".equals(action)) skipNext();
-            else if ("previous".equals(action)) decide("previous", current);
-            else if ("like".equals(action)) { current.liked = !current.liked; action("like", current); updateNotification(); }
+            else if ("next".equals(action) || "previous".equals(action)) navigate(action);
+            else if ("like".equals(action)) toggleLike();
             else if ("stop".equals(action)) { pauseAll(); action("pause", current); stopForeground(true); foreground = false; stopSelf(); }
         });
         return START_NOT_STICKY;
@@ -182,7 +189,10 @@ public class AudioPlaybackService extends Service {
         long fading = target == fadingFrom ? envelopeStart + envelopeDuration - SystemClock.elapsedRealtime() : 0;
         if (fading > 0) { audio.postDelayed(() -> prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, provider, headers, call), fading + 30); return; }
         {
+            String oldCoverUri = target.trackId.equals(trackId) ? target.artworkUri : "";
+            Bitmap oldCover = target.trackId.equals(trackId) ? target.artwork : null;
             release(target);
+            if (oldCover != null) { target.artwork = oldCover; target.artworkUri = oldCoverUri; }
             target.backendTrack = trackId; target.provider = provider;
             target.catalogDurationMs = Math.max(0L, Math.round(catalogSeconds * 1000));
             boolean requested = target.processingTrack.equals(trackId);
@@ -203,7 +213,7 @@ public class AudioPlaybackService extends Service {
                     if (target.player != ready) return; target.ready = true; target.buffering = false; applyProcessing(target); applyLoop(target); volume(target);
                     if (target.pending != null) { target.pending.resolve(); target.pending = null; } report(target);
                 });
-                player.setOnSeekCompleteListener(ready -> { if (target.player == ready) { target.buffering = false; report(target); } });
+                player.setOnSeekCompleteListener(ready -> { if (target.player == ready) { target.buffering = false; report(target); if (target == current) updatePlaybackState(); } });
                 player.setOnErrorListener((failed, what, extra) -> {
                     if (target.player != failed) return true; target.playing = false; target.buffering = false;
                     if (target.pending != null) { target.pending.reject("Audio decoder error " + what + "/" + extra); target.pending = null; }
@@ -366,10 +376,13 @@ public class AudioPlaybackService extends Service {
     private void applyMetadata(org.json.JSONObject metadata) {
         if (metadata == null) return;
         String id = metadata.optString("trackId"); Slot target = current.trackId.equals(id) ? current : a.trackId.equals(id) ? a : b.trackId.equals(id) ? b : null; if (target == null) return;
-        target.liked = metadata.optBoolean("liked"); target.hasPrevious = metadata.optBoolean("previous"); target.hasNext = metadata.optBoolean("next");
+        target.liked = SessionControls.liked(likes.getString(id, null), metadata.optBoolean("liked"));
+        target.hasPrevious = metadata.optBoolean("previous", target.hasPrevious); target.hasNext = metadata.optBoolean("next", target.hasNext);
+        if (metadata.has("duration")) target.catalogDurationMs = Math.round(metadata.optDouble("duration") * 1000);
+        if (metadata.has("extraAction")) extraAction = metadata.optString("extraAction", "shuffle");
         org.json.JSONObject translated = metadata.optJSONObject("labels"); if (translated != null) labels = translated;
         String uri = metadata.optString("artwork", "");
-        if (!uri.equals(target.artworkUri)) {
+        if (!uri.equals(target.artworkUri) || target.artwork == null && uri.isEmpty()) {
             target.artworkUri = uri; int generation = ++target.artworkGeneration;
             artworkIo.execute(() -> {
                 try { Bitmap bitmap = MediaArtwork.load(this, uri); audio.post(() -> { if (target.artworkGeneration != generation) return; target.artwork = bitmap; if (current == target) { updateMetadata(); updateNotification(); } }); }
@@ -533,6 +546,51 @@ public class AudioPlaybackService extends Service {
         if (target == current && !target.loop && fadingTo != target) decide("ended", target);
     }
     /** Notification, lock screen and headset "next": switch natively when the next track is ready. */
+    private void navigate(String direction) {
+        if (!controls.accepts(direction, SystemClock.elapsedRealtime())) return;
+        if (silent && loadingQueueIndex >= 0) {
+            int destination = loadingQueueIndex + ("next".equals(direction) ? 1 : -1);
+            if (destination >= 0 && destination < queueItems.length()) {
+                if (destination == queueCursor) { autoRequest++; loadingQueueIndex = -1; releaseLock(); }
+                else follow(destination, true, true, 0);
+            }
+            return;
+        }
+        if ("next".equals(direction)) skipNext();
+        else if (SessionControls.restart(position(current), current.hasPrevious)) systemSeek(0);
+        else decide("previous", current);
+    }
+    private void systemSeek(double seconds) {
+        if (!current.ready) return;
+        double target = Math.max(0, seconds);
+        long length = duration(current);
+        if (length > 0) target = Math.min(target, length / 1000.0);
+        interruptEnvelope(current); seek(current, target); updateNotification();
+        JSObject event = new JSObject(); event.put("type","seek"); event.put("slot",current.id);
+        event.put("position",target); event.put("trackId",current.trackId); event.put("at",System.currentTimeMillis());
+        emit("action", event);
+    }
+    private void toggleLike() {
+        if (current.trackId.isEmpty()) return;
+        boolean next = !current.liked;
+        if (!likes.edit().putString(current.trackId, SessionControls.pending(next)).commit()) return;
+        current.liked = next;
+        updateNotification();
+        emit("likesChanged", new JSObject());
+    }
+    void pendingLikes(PluginCall call) { audio.post(() -> {
+        JSObject values = new JSObject();
+        for (java.util.Map.Entry<String,?> entry : likes.getAll().entrySet()) values.put(entry.getKey(), entry.getValue());
+        call.resolve(values);
+    }); }
+    void acknowledgeLikes(PluginCall call) { audio.post(() -> {
+        android.content.SharedPreferences.Editor edit = likes.edit();
+        JSObject values = call.getData();
+        values.keys().forEachRemaining(id -> {
+            if (SessionControls.acknowledged(likes.getString(id, null), values.optString(id))) edit.remove(id);
+        });
+        if (edit.commit()) call.resolve(); else call.reject("Cannot acknowledge pending likes");
+    }); }
     private void skipNext() { if (handOffReady()) handOff(.3, true); else decide("next", current); }
     private void handOff(double seconds, boolean manual) {
         Slot from = armedFrom, to = armedTo; double position = manual ? 0 : armPosition; String track = armedTrack;
@@ -570,12 +628,13 @@ public class AudioPlaybackService extends Service {
     private double queueCrossfade = 0; private boolean queueAuto = false, silent = false; private String scClient = "";
     private final ExecutorService resolver = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock autoLock;
-    private void heard() { if (silent) { silent = false; lastReport = 0; PlaybackDiagnostics.record("auto.webview", current.trackId, "awake", null, null); } }
+    private void heard() { loadingQueueIndex = -1; if (silent) { autoRequest++; releaseLock(); silent = false; lastReport = 0; PlaybackDiagnostics.record("auto.webview", current.trackId, "awake", null, null); } }
     private void setQueue(JSObject options) {
         org.json.JSONArray items = options.optJSONArray("items"); queueItems = items == null ? new org.json.JSONArray() : items;
         queueCrossfade = Math.max(0, Math.min(12, options.optDouble("crossfade", 0))); queueAuto = options.optBoolean("auto", false);
         String client = options.optString("client", ""); if (client.matches("[A-Za-z0-9]{32}")) scClient = client;
-        queueCursor = -1; for (int index = 0; index < queueItems.length(); index++) if (current.trackId.equals(itemId(index))) { queueCursor = index; break; }
+        int cursor = options.optInt("cursor", 0);
+        queueCursor = current.trackId.equals(itemId(cursor)) ? cursor : -1; if (queueCursor < 0) for (int index = 0; index < queueItems.length(); index++) if (current.trackId.equals(itemId(index))) { queueCursor = index; break; }
         autoRequest++;
     }
     private String itemId(int index) { org.json.JSONObject item = queueItems.optJSONObject(index); return item == null ? "" : item.optString("trackId", ""); }
@@ -586,7 +645,7 @@ public class AudioPlaybackService extends Service {
     }
     /** Like action(), but the WebView has to acknowledge it, otherwise the service acts by itself. */
     private void decide(String type, Slot slot) {
-        JSObject value = new JSObject(); value.put("type", type); value.put("slot", slot.id); value.put("at", System.currentTimeMillis());
+        JSObject value = new JSObject(); value.put("type", type); value.put("slot", slot.id); value.put("trackId", slot.trackId); value.put("at", System.currentTimeMillis());
         int id = ++decisionSeq; value.put("id", id);
         PlaybackDiagnostics.record("control." + type, slot.trackId, null, null, null);
         emit("action", value); awaitDecision(id, type);
@@ -597,15 +656,20 @@ public class AudioPlaybackService extends Service {
     private void takeOver(String type) {
         silent = true;
         PlaybackDiagnostics.record("auto.takeover", current.trackId, type, queueAuto ? "queue=" + queueItems.length() + ",at=" + queueCursor : "off", null);
-        if ("previous".equals(type)) { interruptEnvelope(current); seek(current, 0); updateNotification(); return; }
-        if (!queueAuto || queueCursor < 0) return;
+        if ("previous".equals(type)) {
+            if (queueCursor > 0) follow(queueCursor - 1, true, true, 0);
+            else systemSeek(0);
+            return;
+        }
+        if (queueCursor < 0 || !queueAuto && !"next".equals(type)) return;
         if ("advanced".equals(type)) { if (current.playing && armedFrom == null) follow(queueCursor + 1, false, false, 0); }
         else if ("ended".equals(type)) { if (!current.playing) follow(queueCursor + 1, true, false, 0); }
         else if ("next".equals(type)) { if (handOffReady()) handOff(.3, true); else follow(queueCursor + 1, true, true, 0); }
     }
     /** Prepare queue item `index` into the free slot; start it now or arm it as the next track. */
     private void follow(int index, boolean startNow, boolean manual, int failures) {
-        if (index >= queueItems.length() || failures >= 3) { PlaybackDiagnostics.record(failures >= 3 ? "auto.failed" : "auto.end", current.trackId, null, null, null); releaseLock(); return; }
+        if (index < 0 || index >= queueItems.length() || failures >= 3) { loadingQueueIndex = -1; PlaybackDiagnostics.record(failures >= 3 ? "auto.failed" : "auto.end", current.trackId, null, null, null); releaseLock(); return; }
+        if (manual) loadingQueueIndex = index;
         org.json.JSONObject item = queueItems.optJSONObject(index); if (item == null) { follow(index + 1, startNow, manual, failures + 1); return; }
         Slot target = current == a ? b : a; int request = ++autoRequest; String trackId = item.optString("trackId", "");
         if (autoLock == null) { autoLock = ((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SoundSense:queue"); autoLock.setReferenceCounted(false); }
@@ -619,30 +683,39 @@ public class AudioPlaybackService extends Service {
             String[] found = stream; Exception problem = failure;
             audio.post(() -> {
                 // The WebView came back (or changed the queue) meanwhile: it owns the next step again.
-                if (request != autoRequest || !silent) { releaseLock(); return; }
+                if (request != autoRequest) return;
+                if (!silent) { releaseLock(); return; }
                 if (found == null) { PlaybackDiagnostics.record("auto.unavailable", trackId, problem == null ? "no-source" : problem.getClass().getSimpleName(), null, null); follow(index + 1, startNow, manual, failures + 1); return; }
                 target.processingTrack = trackId; target.nextTone = item.optJSONObject("effects");
                 target.nextRate = (float)Math.max(.25, Math.min(4, item.optDouble("rate", 1))); target.nextPitch = (float)Math.max(.25, Math.min(4, item.optDouble("pitch", 1))); target.nextBoost = (float)Math.max(0, Math.min(2, item.optDouble("volume", 1)));
                 org.json.JSONObject headers; try { headers = found[1] == null ? new org.json.JSONObject() : new org.json.JSONObject(found[1]); } catch (Exception error) { headers = new org.json.JSONObject(); }
                 int slotRequest = ++target.requests;
                 prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), item.optDouble("duration", 0), found[2], headers, new Ready() {
-                    @Override public void resolve() { if (request != autoRequest || !silent) { releaseLock(); return; } ready(target, index, item, startNow, manual); }
+                    @Override public void resolve() {
+                        if (request == autoRequest && silent) ready(target, index, item, startNow, manual);
+                    }
                     @Override public void reject(String message) { failed(); }
                     @Override public void reject(String message, String code) { failed(); }
                     @Override public void reject(String message, Exception error) { failed(); }
-                    private void failed() { if (request != autoRequest || !silent) { releaseLock(); return; } PlaybackDiagnostics.record("auto.unavailable", trackId, "prepare", null, null); follow(index + 1, startNow, manual, failures + 1); }
+                    private void failed() {
+                        if (request != autoRequest || !silent) return;
+                        PlaybackDiagnostics.record("auto.unavailable", trackId, "prepare", null, null);
+                        follow(index + 1, startNow, manual, failures + 1);
+                    }
                 });
             });
         });
     }
     private void ready(Slot target, int index, org.json.JSONObject item, boolean startNow, boolean manual) {
         org.json.JSONObject metadata = new org.json.JSONObject();
-        try { metadata.put("trackId", item.optString("trackId")).put("title", item.optString("title")).put("artist", item.optString("artist")).put("artwork", item.optString("artwork")).put("liked", item.optBoolean("liked")).put("previous", true).put("next", index + 1 < queueItems.length()); } catch (Exception ignored) {}
+        try { metadata.put("trackId", item.optString("trackId")).put("title", item.optString("title")).put("artist", item.optString("artist")).put("artwork", item.optString("artwork")).put("liked", item.optBoolean("liked")).put("previous", index > 0).put("next", index + 1 < queueItems.length()); } catch (Exception ignored) {}
+        loadingQueueIndex = -1;
         Slot from = current;
         if (startNow) {
             double seconds = manual && from.playing ? .3 : 0;
             if (seconds > 0) envelope(from, null, seconds);
-            if (!start(target, 0)) { interruptEnvelope(from); releaseLock(); return; }
+            if (manual && !from.playing) { current = target; target.playing = false; report(target); }
+            else if (!start(target, 0)) { interruptEnvelope(from); releaseLock(); return; }
             if (seconds <= 0 && from != target) pause(from);
             queueCursor = index; applyMetadata(metadata); releaseLock();
             PlaybackDiagnostics.record("handoff.done", target.trackId, manual ? "manual" : "end", "auto", null);
@@ -679,16 +752,17 @@ public class AudioPlaybackService extends Service {
         heard();
         JSObject value = new JSObject(); value.put("current", current.id); value.put("armed", armedTrack);
         JSObject slots = new JSObject();
-        for (Slot target : new Slot[] {a, b}) { JSObject item = new JSObject(); item.put("trackId", target.trackId); item.put("ready", target.ready); item.put("playing", target.playing); item.put("ended", target.ended); item.put("buffering", target.buffering || !target.ready); item.put("position", position(target)); slots.put(target.id, item); }
+        for (Slot target : new Slot[] {a, b}) { JSObject item = new JSObject(); item.put("trackId", target.trackId); item.put("ready", target.ready); item.put("playing", target.playing); item.put("ended", target.ended); item.put("buffering", target.buffering || !target.ready); item.put("position", position(target)); item.put("rate", target.rate); slots.put(target.id, item); }
         value.put("slots", slots); call.resolve(value);
     }); }
     private void updateMetadata() {
         MediaMetadata.Builder metadata = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, current.title).putString(MediaMetadata.METADATA_KEY_ARTIST, current.artist);
-        Bitmap artwork = current.artwork == null ? logo : current.artwork;
+        if (current.artwork != null) lastCover = current.artwork;
+        Bitmap artwork = lastCover == null ? logo : lastCover;
         if (artwork != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork).putBitmap(MediaMetadata.METADATA_KEY_ART, artwork);
         // Some streams do not expose a timeline. Android only offers seeking when media metadata has a duration.
-        if (current.trackId.equals(current.backendTrack)) {
-            long length = current.ready ? duration(current) : 0;
+        if (!current.trackId.isEmpty()) {
+            long length = current.ready && current.trackId.equals(current.backendTrack) ? duration(current) : 0;
             if (length <= 0) length = current.catalogDurationMs;
             if (length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length);
         }
@@ -697,11 +771,13 @@ public class AudioPlaybackService extends Service {
     private void updatePlaybackState() {
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
         if (current.hasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
-        if (current.hasPrevious) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        if (!current.trackId.isEmpty()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         int state = current.failureReason != null ? PlaybackState.STATE_ERROR : current.buffering ? PlaybackState.STATE_BUFFERING : current.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-        PlaybackState.Builder status = new PlaybackState.Builder().setActions(actions).setState(state, (long)(position(current) * 1000), current.playing && !current.buffering ? current.rate : 0);
+        PlaybackState.Builder status = new PlaybackState.Builder().setActions(actions).setState(state, (long)(position(current) * 1000), current.playing && !current.buffering ? current.rate : 0, SystemClock.elapsedRealtime());
         if (current.failureReason != null) status.setErrorMessage(current.failureMessage);
         status.addCustomAction(new PlaybackState.CustomAction.Builder("soundsense.like", labels.optString(current.liked ? "unlike" : "like", current.liked ? "Unlike" : "Like"), current.liked ? R.drawable.ic_media_liked : R.drawable.ic_media_like).build());
+        int icon = "repeat".equals(extraAction) ? R.drawable.ic_media_repeat : "forward".equals(extraAction) ? android.R.drawable.ic_media_ff : "rewind".equals(extraAction) ? android.R.drawable.ic_media_rew : R.drawable.ic_media_shuffle;
+        status.addCustomAction(new PlaybackState.CustomAction.Builder("soundsense." + extraAction, labels.optString("extra", extraAction), icon).build());
         session.setPlaybackState(status.build());
     }
     private PendingIntent control(String action, int request) { return PendingIntent.getService(this, request, new Intent(this, AudioPlaybackService.class).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); }
@@ -709,7 +785,7 @@ public class AudioPlaybackService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         Intent launch = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return builder.setContentTitle(current.title.isEmpty() ? "SoundSense" : current.title).setContentText(current.artist).setSmallIcon(R.drawable.ic_playback)
-            .setLargeIcon(current.artwork == null ? logo : current.artwork)
+            .setLargeIcon(current.artwork == null ? (lastCover == null ? logo : lastCover) : current.artwork)
             .setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setOngoing(current.playing)
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, labels.optString("previous", "Previous"), control("previous", 1)).build())
             .addAction(new Notification.Action.Builder(current.playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, labels.optString(current.playing ? "pause" : "play", current.playing ? "Pause" : "Play"), control("toggle", 2)).build())

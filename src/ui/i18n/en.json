@@ -1,4 +1,10 @@
 {
+  "share.copyText": "Copy text",
+  "media.extra": "Second system player button",
+  "media.shuffle": "Shuffle",
+  "media.repeat": "Repeat",
+  "media.forward": "Forward 10 s",
+  "media.rewind": "Back 10 s",
   "share.file": "File",
   "share.save": "Save as file",
   "share.send": "Send",

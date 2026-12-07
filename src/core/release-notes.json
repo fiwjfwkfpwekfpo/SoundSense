@@ -2,6 +2,11 @@
   "version": "1.4.22",
   "android": {
     "ru": [
+      "Добавлен перевод текста песни.",
+      "Добавлен сдвиг тайминга текста.",
+      "Добавлено сохранение трека в файл.",
+      "Добавлены ссылки на трек в других сервисах.",
+      "Исправлены кнопки на экране блокировки.",
       "Объединены стабильная и бета-версия.",
       "Добавлена вкладка «Дебаг» в настройках.",
       "Добавлено получение предрелизов.",
@@ -16,6 +21,11 @@
       "Исправлен обрыв трека на середине после сбоя сети."
     ],
     "en": [
+      "Added lyrics translation.",
+      "Added lyrics timing adjustments.",
+      "Added audio file export.",
+      "Added track links to other music services.",
+      "Fixed lock screen playback controls.",
       "Stable and beta are now one app.",
       "Added a Debug tab in Settings.",
       "Added an option to receive prereleases.",
@@ -32,6 +42,10 @@
   },
   "desktop": {
     "ru": [
+      "Добавлен перевод текста песни.",
+      "Добавлен сдвиг тайминга текста.",
+      "Добавлено сохранение трека в файл.",
+      "Добавлены ссылки на трек в других сервисах.",
       "Объединены стабильная и бета-версия.",
       "Добавлена вкладка «Дебаг» в настройках.",
       "Добавлено получение предрелизов.",
@@ -45,6 +59,10 @@
       "Исправлена волна, которая обрывалась или не строилась."
     ],
     "en": [
+      "Added lyrics translation.",
+      "Added lyrics timing adjustments.",
+      "Added audio file export.",
+      "Added track links to other music services.",
       "Stable and beta are now one app.",
       "Added a Debug tab in Settings.",
       "Added an option to receive prereleases.",

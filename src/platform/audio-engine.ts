@@ -19,6 +19,9 @@ interface AudioClock { position: number; playing: boolean; ended: boolean; buffe
 export interface NativeAudioPlugin {
   prepare(options: { slot: AudioSlot; uri: string; headers?: Readonly<Record<string, string>>; trackId: string; title: string; artist: string; duration: number }): Promise<void>;
   command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number; effects?: AudioEffects }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
+  pendingLikes(): Promise<Record<string, string>>;
+  acknowledgeLikes(values: Record<string, string>): Promise<void>;
+  addListener(event: 'likesChanged', listener: () => void): Promise<{ remove(): Promise<void> }>;
   sync(): Promise<EngineSnapshot>;
   getDiagnostics(): Promise<{ entries: readonly unknown[] }>;
   addListener(event: 'state', listener: (value: { slot: AudioSlot; at?: number; duration?: number; backend?: string; offline?: boolean } & AudioClock) => void): Promise<{ remove(): Promise<void> }>;
@@ -78,11 +81,11 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
         sources: track.sources.filter(source => source.kind === 'sc' || source.kind === 'local').map(source => ({ kind: source.kind, id: source.externalId })),
         ...(stream && /^https:/.test(stream.uri) ? { stream: { uri: stream.uri, headers: stream.headers ?? {}, provider: stream.provider, until: stream.until } } : {}) };
     });
-    const payload = { action: 'queue', items, crossfade: queue.crossfade, auto: queue.auto, client }, key = JSON.stringify(payload);
+    const payload = { action: 'queue', items, cursor: queue.cursor ?? 0, crossfade: queue.crossfade, auto: queue.auto, client }, key = JSON.stringify(payload);
     if (key === sentQueue) return; sentQueue = key;
     void NativeAudio.command(payload).catch(() => { sentQueue = ''; });
   }
-  function select(slot: AudioSlot, track: Track) { void NativeAudio.command({ action: 'select', slot, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked } }).catch(() => options.diagnostics?.record('system-player', 'select.failed', { trackId: track.id }, 'warn')); }
+  function select(slot: AudioSlot, track: Track) { void NativeAudio.command({ action: 'select', slot, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked } }).catch(() => options.diagnostics?.record('system-player', 'select.failed', { trackId: track.id }, 'warn')); }
   function command(action: string, slot?: AudioSlot, options: { position?: number; gain?: number; seconds?: number; to?: AudioSlot; loop?: boolean } = {}) { void NativeAudio.command({ action, slot, ...options }).catch(() => { if (!disposed) for (const listener of listeners) listener({ type: 'error', slot }); }); }
   return {
     select,
@@ -114,7 +117,7 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
     arm(from, to, plan) {
       if (!plan) { void NativeAudio.command({ action: 'disarm', slot: from }).catch(() => {}); return; }
       const { track } = plan;
-      void NativeAudio.command({ action: 'arm', slot: from, to, trackId: track.id, at: plan.at, until: plan.until, duration: plan.duration, position: plan.position, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked } })
+      void NativeAudio.command({ action: 'arm', slot: from, to, trackId: track.id, at: plan.at, until: plan.until, duration: plan.duration, position: plan.position, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked } })
         .catch(() => options.diagnostics?.record('system-player', 'arm.failed', { trackId: track.id }, 'warn'));
     },
     queue(queue) {
@@ -122,7 +125,15 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
       if (!clientRequested && options.soundCloudClient) { clientRequested = true; void options.soundCloudClient().then(value => { client = value; if (lastQueue) sendQueue(lastQueue); }).catch(() => { clientRequested = false; }); }
       sendQueue(queue);
     },
-    sync: () => NativeAudio.sync(),
+    async sync() {
+      const snapshot = await NativeAudio.sync();
+      for (const slot of ['a','b'] as const) {
+        const sample = snapshot.slots[slot];
+        if (sample.rate) rates[slot] = sample.rate;
+        clock[slot] = { ...sample, sampledAt: performance.now() }; late[slot] = false;
+      }
+      return snapshot;
+    },
     clock(slot) { const sample = clock[slot]; return { ...sample, stale: late[slot], rate: rates[slot], position: sample.position + (sample.playing && !sample.buffering && !sample.ended ? Math.min(1.5, (performance.now() - sample.sampledAt) / 1000) * rates[slot] : 0) }; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     dispose() { disposed = true; if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visibility); resolving.a?.abort(); resolving.b?.abort(); command('dispose'); for (const subscription of subscriptions) void subscription.then(handle => handle.remove()); listeners.clear(); },

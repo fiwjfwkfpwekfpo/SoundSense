@@ -1,4 +1,10 @@
 {
+  "share.copyText": "Копировать текст",
+  "media.extra": "Вторая кнопка системного плеера",
+  "media.shuffle": "Перемешивание",
+  "media.repeat": "Повтор",
+  "media.forward": "Вперёд на 10 с",
+  "media.rewind": "Назад на 10 с",
   "share.file": "Файл",
   "share.save": "Сохранить как файл",
   "share.send": "Отправить",

@@ -14,15 +14,17 @@ export function bindMediaSession(api: MediaSessionPorts, text: (key: string) => 
     const state = api.player.getSnapshot(), library = api.library.getSnapshot(), settings = api.settings.getSnapshot();
     // The player publishes every 80 ms; metadata only depends on these fields.
     if (last && previous && last.trackId === state.trackId && last.index === state.currentIndex && last.queue === state.queue && last.repeat === state.repeat && last.resolving === state.resolving && last.library === library && last.settings === settings) return;
+    const readyAgain = last?.resolving && !state.resolving;
     last = { trackId: state.trackId, index: state.currentIndex, queue: state.queue, repeat: state.repeat, resolving: state.resolving, library, settings };
     const track = state.trackId && api.library.getTrack(state.trackId);
     // A restored track can have identical metadata but a newly created native slot.
     // Send it again after preparation rather than treating it as already applied.
-    if (!track || state.resolving) { previous = ''; return; }
+    if (!track) { previous = ''; return; }
+    const extraAction = String(settings.mediaExtraAction ?? 'shuffle');
     const metadata = { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked,
-      previous: state.currentIndex > 0, next: state.currentIndex + 1 < state.queue.length || state.repeat === 'all' && state.queue.length > 1,
-      labels: { play: text('player.play'), pause: text('player.pause'), next: text('player.next'), previous: text('player.previous'), like: text('track.like'), unlike: text('track.unlike') } };
-    const key = JSON.stringify(metadata); if (key === previous) return; previous = key;
+      extraAction, previous: state.currentIndex > 0, next: state.currentIndex + 1 < state.queue.length || state.repeat === 'all' && state.queue.length > 1,
+      labels: { extra: text('media.' + extraAction), play: text('player.play'), pause: text('player.pause'), next: text('player.next'), previous: text('player.previous'), like: text('track.like'), unlike: text('track.unlike') } };
+    const key = JSON.stringify(metadata); if (key === previous && !readyAgain) return; previous = key;
     void NativeAudio.command({ action: 'metadata', metadata }).catch(() => {});
   };
   const subscriptions = [api.player.subscribe(update), api.library.subscribe(update), api.settings.subscribe(update)]; update();
