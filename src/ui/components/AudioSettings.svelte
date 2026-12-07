@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
   import { audioPresets, normalAudio } from '../../core/audio-settings';
-  import type { AudioProcessing } from '../../core/audio-settings';
+  import type { AudioControl, AudioPreset } from '../../core/audio-settings';
   import Button from './Button.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
@@ -9,10 +9,13 @@
   let id = $derived(ui.track?.id);
   let only = $derived(!!id && !!ui.audioState && Object.hasOwn(ui.audioState.tracks, id));
   let values = $derived({ ...((only && id ? ui.audioState?.tracks[id] : ui.audioState?.global) ?? normalAudio), volume: ui.audioState?.global.volume ?? 1 });
-  const sliders: { key: keyof AudioProcessing; min: number; max: number; step: number }[] = [
+  const sliders: { key: AudioControl; min: number; max: number; step: number }[] = [
     { key: 'speed', min: .5, max: 2, step: .01 }, { key: 'speedPitch', min: .5, max: 2, step: .01 }, { key: 'pitch', min: -12, max: 12, step: 1 }, { key: 'volume', min: 0, max: 2, step: .01 },
   ];
-  function formatted(key: keyof AudioProcessing, value: number) { return key === 'pitch' ? `${value > 0 ? '+' : ''}${value} ${ui.t('audio.semitones')}` : key === 'volume' ? `${Math.round(value * 100)}%` : `${value.toFixed(2)}×`; }
+  // Effects are an object: compare by content, and a preset without effects means "no effects".
+  const sameEffects = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const presetActive = (preset: AudioPreset) => (['speed', 'speedPitch', 'pitch'] as const).every(key => values[key] === preset.values[key]) && sameEffects(values.effects, preset.values.effects);
+  function formatted(key: AudioControl, value: number) { return key === 'pitch' ? `${value > 0 ? '+' : ''}${value} ${ui.t('audio.semitones')}` : key === 'volume' ? `${Math.round(value * 100)}%` : `${value.toFixed(2)}×`; }
 </script>
 <div class="audio-settings" data-testid="audio-settings">
   <div class="top">
@@ -24,7 +27,7 @@
   </div>
   <div class="presets" role="group" aria-label={ui.t('audio.presets')}>
     {#each [...audioPresets, ...(ui.audioState?.presets ?? [])] as preset}
-      <span class="chip" class:active={Object.entries(preset.values).every(([key, value]) => values[key as keyof AudioProcessing] === value)}><button onclick={() => ui.api.audioSettings?.preset(preset, only ? id : undefined)}>{preset.label ? ui.t(preset.label) : preset.name}</button>{#if !preset.label}<button class="remove" aria-label={ui.t('audio.deletePreset', { name: preset.name ?? '' })} onclick={() => ui.api.audioSettings?.removePreset(preset.id)}><Icon name="close" size="s" /></button>{/if}</span>
+      <span class="chip" class:active={presetActive(preset)}><button onclick={() => ui.api.audioSettings?.preset(preset, only ? id : undefined)}>{preset.label ? ui.t(preset.label) : preset.name}</button>{#if !preset.label}<button class="remove" aria-label={ui.t('audio.deletePreset', { name: preset.name ?? '' })} onclick={() => ui.api.audioSettings?.removePreset(preset.id)}><Icon name="close" size="s" /></button>{/if}</span>
     {/each}
     {#if !saving}<span class="chip add"><button onclick={() => saving = true}><Icon name="plus" size="s" />{ui.t('audio.savePreset')}</button></span>{/if}
   </div>

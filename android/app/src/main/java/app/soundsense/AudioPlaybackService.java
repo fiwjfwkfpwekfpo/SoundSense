@@ -95,10 +95,12 @@ public class AudioPlaybackService extends Service {
         Integer failureStatus; int requests;
         org.json.JSONObject sourceHeaders = new org.json.JSONObject();
         long bufferingAt, catalogDurationMs;
-        String backendTrack = "", processingTrack = "";
+        String backendTrack = "", processingTrack = "", provider = "";
         float nextRate = 1, nextPitch = 1, nextBoost = 1;
         int boostSession; float appliedBoost = 1;
         float rate = 1, pitch = 1, boost = 1; android.media.audiofx.LoudnessEnhancer loudness;
+        final PlaybackEffects effects = new PlaybackEffects();
+        org.json.JSONObject tone, nextTone;
         Slot(String id) { this.id = id; }
     }
     private Slot slot(String id) { return "b".equals(id) ? b : a; }
@@ -172,21 +174,22 @@ public class AudioPlaybackService extends Service {
     }
     public void prepare(String id, String uri, String trackId, String title, String artist, org.json.JSONObject headers, PluginCall call) {
         double catalogSeconds = call.getDouble("duration", 0d);
-        audio.post(() -> { heard(); Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, headers, of(call)); });
+        audio.post(() -> { heard(); Slot target = slot(id); int request = ++target.requests; prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, call.getString("provider", ""), headers, of(call)); });
     }
-    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, double catalogSeconds, org.json.JSONObject headers, Ready call) {
+    private void prepareNow(Slot target, int request, String uri, String trackId, String title, String artist, double catalogSeconds, String provider, org.json.JSONObject headers, Ready call) {
         if (target.requests != request) { call.reject("Audio preparation superseded"); return; }
         // The slot is still fading out after a native hand-off: let the fade finish first.
         long fading = target == fadingFrom ? envelopeStart + envelopeDuration - SystemClock.elapsedRealtime() : 0;
-        if (fading > 0) { audio.postDelayed(() -> prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, headers, call), fading + 30); return; }
+        if (fading > 0) { audio.postDelayed(() -> prepareNow(target, request, uri, trackId, title, artist, catalogSeconds, provider, headers, call), fading + 30); return; }
         {
             release(target);
-            target.backendTrack = trackId;
+            target.backendTrack = trackId; target.provider = provider;
             target.catalogDurationMs = Math.max(0L, Math.round(catalogSeconds * 1000));
             boolean requested = target.processingTrack.equals(trackId);
             target.rate = requested ? target.nextRate : 1;
             target.pitch = requested ? target.nextPitch : 1;
             target.boost = requested ? target.nextBoost : 1;
+            target.tone = requested ? target.nextTone : null;
             target.title = title; target.artist = artist; target.trackId = trackId; target.pending = call; target.buffering = true; target.bufferingAt = SystemClock.elapsedRealtime(); target.sourceHeaders = headers;
             PlaybackDiagnostics.record("prepare.start", trackId, null, null, null);
             try {
@@ -257,7 +260,7 @@ public class AudioPlaybackService extends Service {
         };
     }
     private void prepareStream(Slot target, Uri uri) {
-        MusicCache.get(this).touch(target.trackId, uri.toString(), target.sourceHeaders);
+        MusicCache.get(this).touch(target.trackId, uri.toString(), target.sourceHeaders, target.provider);
         ExoPlayer stream = new ExoPlayer.Builder(this, renderers()).setLooper(audio.getLooper()).setLoadControl(loadControl()).setMediaSourceFactory(new DefaultMediaSourceFactory(MusicCache.get(this).source(target.trackId, target.offline)).setLoadErrorHandlingPolicy(retryPolicy())).build();
         target.stream = stream;
         applyProcessing(target); applyLoop(target);
@@ -341,9 +344,10 @@ public class AudioPlaybackService extends Service {
                         target.nextRate = (float)Math.max(.25, Math.min(4, value.optDouble("rate", 1)));
                         target.nextPitch = (float)Math.max(.25, Math.min(4, value.optDouble("pitch", 1)));
                         target.nextBoost = (float)Math.max(0, Math.min(2, value.optDouble("volume", 1)));
+                        target.nextTone = value.optJSONObject("effects");
                         // Preloading reuses the outgoing slot after the envelope has finished.
                         if (target.backendTrack.equals(target.processingTrack)) {
-                            target.rate = target.nextRate; target.pitch = target.nextPitch; target.boost = target.nextBoost;
+                            target.rate = target.nextRate; target.pitch = target.nextPitch; target.boost = target.nextBoost; target.tone = target.nextTone;
                             applyProcessing(target); volume(target);
                         }
                     }
@@ -443,6 +447,7 @@ public class AudioPlaybackService extends Service {
         } catch (RuntimeException error) { PlaybackDiagnostics.record("processing.failed", target.trackId, error.getClass().getSimpleName(), "unsupported", null); }
     }
     private void applyBoost(Slot target, int sessionId) {
+        target.effects.apply(sessionId, target.tone, target.player, target.stream, target.trackId);
         try {
             if (target.boostSession != sessionId) {
                 if (target.loudness != null) { target.loudness.release(); target.loudness = null; }
@@ -464,6 +469,7 @@ public class AudioPlaybackService extends Service {
         if (inEnvelope(target)) interruptEnvelope(null);
         if (target == armedFrom || target == armedTo) disarm("release");
         if (target.pending != null) { target.pending.reject("Audio preparation superseded"); target.pending = null; }
+        target.effects.release(); target.tone = null;
         if (target.player != null) { target.player.release(); target.player = null; }
         if (target.stream != null) { target.stream.release(); target.stream = null; }
         if (target.loudness != null) { target.loudness.release(); target.loudness = null; }
@@ -615,11 +621,11 @@ public class AudioPlaybackService extends Service {
                 // The WebView came back (or changed the queue) meanwhile: it owns the next step again.
                 if (request != autoRequest || !silent) { releaseLock(); return; }
                 if (found == null) { PlaybackDiagnostics.record("auto.unavailable", trackId, problem == null ? "no-source" : problem.getClass().getSimpleName(), null, null); follow(index + 1, startNow, manual, failures + 1); return; }
-                target.processingTrack = trackId;
+                target.processingTrack = trackId; target.nextTone = item.optJSONObject("effects");
                 target.nextRate = (float)Math.max(.25, Math.min(4, item.optDouble("rate", 1))); target.nextPitch = (float)Math.max(.25, Math.min(4, item.optDouble("pitch", 1))); target.nextBoost = (float)Math.max(0, Math.min(2, item.optDouble("volume", 1)));
                 org.json.JSONObject headers; try { headers = found[1] == null ? new org.json.JSONObject() : new org.json.JSONObject(found[1]); } catch (Exception error) { headers = new org.json.JSONObject(); }
                 int slotRequest = ++target.requests;
-                prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), item.optDouble("duration", 0), headers, new Ready() {
+                prepareNow(target, slotRequest, found[0], trackId, item.optString("title", ""), item.optString("artist", ""), item.optDouble("duration", 0), found[2], headers, new Ready() {
                     @Override public void resolve() { if (request != autoRequest || !silent) { releaseLock(); return; } ready(target, index, item, startNow, manual); }
                     @Override public void reject(String message) { failed(); }
                     @Override public void reject(String message, String code) { failed(); }
@@ -651,19 +657,19 @@ public class AudioPlaybackService extends Service {
         arm(from, plan); releaseLock();
     }
     private void releaseLock() { if (autoLock != null && autoLock.isHeld()) autoLock.release(); }
-    /** {uri, headers JSON} for a queue item, or null when the service cannot play it by itself. Runs off the audio thread. */
+    /** {uri, headers JSON, provider} for a queue item, or null when the service cannot play it by itself. Runs off the audio thread. */
     private String[] source(org.json.JSONObject item, String client) throws Exception {
         String trackId = item.optString("trackId", "");
-        if (MusicCache.get(this).offlineUri(trackId) != null) return new String[] { "soundsense-cache://" + trackId, null };
+        if (MusicCache.get(this).offlineUri(trackId) != null) return new String[] { "soundsense-cache://" + trackId, null, "" };
         org.json.JSONObject stream = item.optJSONObject("stream");
-        if (stream != null && stream.optString("uri").startsWith("https://") && stream.optLong("until", 0) > System.currentTimeMillis() + 30_000) { org.json.JSONObject headers = stream.optJSONObject("headers"); return new String[] { stream.optString("uri"), headers == null ? null : headers.toString() }; }
+        if (stream != null && stream.optString("uri").startsWith("https://") && stream.optLong("until", 0) > System.currentTimeMillis() + 30_000) { org.json.JSONObject headers = stream.optJSONObject("headers"); return new String[] { stream.optString("uri"), headers == null ? null : headers.toString(), stream.optString("provider") }; }
         org.json.JSONArray sources = item.optJSONArray("sources");
         Exception last = null;
         for (int index = 0; sources != null && index < sources.length(); index++) {
             org.json.JSONObject source = sources.optJSONObject(index); if (source == null) continue;
             String kind = source.optString("kind"), id = source.optString("id");
-            if ("local".equals(kind) && (id.startsWith("content://") || id.startsWith("file://"))) return new String[] { id, null };
-            if ("sc".equals(kind) && !client.isEmpty()) { try { return new String[] { SoundCloudStreams.resolve(id, client), null }; } catch (Exception error) { last = error; } }
+            if ("local".equals(kind) && (id.startsWith("content://") || id.startsWith("file://"))) return new String[] { id, null, "local" };
+            if ("sc".equals(kind) && !client.isEmpty()) { try { return new String[] { SoundCloudStreams.resolve(id, client), null, "sc" }; } catch (Exception error) { last = error; } }
         }
         if (last != null) throw last;
         return null;

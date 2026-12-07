@@ -7,6 +7,8 @@ import { desktop, desktopMediaUrl } from './desktop';
 import { playbackFailureReason } from '../core/audio-engine';
 import type { PlaybackFailureReason } from '../core/types';
 import type { DiagnosticsApi } from '../core/diagnostics';
+import { createToneStage } from './audio-effects';
+import type { AudioEffects } from '../core/audio-effects';
 import { processingRate, processingPitch } from '../core/audio-settings';
 import { debugHooks } from '../core/debug-hooks';
 import { filterClock } from '../core/clock-filter';
@@ -16,7 +18,7 @@ import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 interface AudioClock { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number }
 export interface NativeAudioPlugin {
   prepare(options: { slot: AudioSlot; uri: string; headers?: Readonly<Record<string, string>>; trackId: string; title: string; artist: string; duration: number }): Promise<void>;
-  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
+  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number; effects?: AudioEffects }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
   sync(): Promise<EngineSnapshot>;
   getDiagnostics(): Promise<{ entries: readonly unknown[] }>;
   addListener(event: 'state', listener: (value: { slot: AudioSlot; at?: number; duration?: number; backend?: string; offline?: boolean } & AudioClock) => void): Promise<{ remove(): Promise<void> }>;
@@ -72,9 +74,9 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
     const items = queue.items.map(({ track, processing }) => {
       const stream = options.peekStream?.(track.id);
       return { trackId: track.id, title: track.title, artist: track.artist.name, artwork: track.artwork.url ?? '', liked: track.liked, duration: track.duration,
-        rate: processingRate(processing), pitch: processingPitch(processing), volume: processing.volume,
+        rate: processingRate(processing), pitch: processingPitch(processing), volume: processing.volume, effects: processing.effects,
         sources: track.sources.filter(source => source.kind === 'sc' || source.kind === 'local').map(source => ({ kind: source.kind, id: source.externalId })),
-        ...(stream && /^https:/.test(stream.uri) ? { stream: { uri: stream.uri, headers: stream.headers ?? {}, until: stream.until } } : {}) };
+        ...(stream && /^https:/.test(stream.uri) ? { stream: { uri: stream.uri, headers: stream.headers ?? {}, provider: stream.provider, until: stream.until } } : {}) };
     });
     const payload = { action: 'queue', items, crossfade: queue.crossfade, auto: queue.auto, client }, key = JSON.stringify(payload);
     if (key === sentQueue) return; sentQueue = key;
@@ -107,7 +109,7 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
     stop(slot) { generation[slot]++; resolving[slot]?.abort(); clock[slot] = empty(); command('stop', slot); },
     seek(slot, position) { clock[slot] = { ...clock[slot], position, ended: false, sampledAt: performance.now() }; command('seek', slot, { position }); },
     gain(slot, gain) { command('gain', slot, { gain }); }, loop(slot, loop) { command('loop', slot, { loop }); }, fadeOut(slot, seconds) { command('fadeOut', slot, { seconds }); },
-    processing(slot, values, trackId) { rates[slot] = processingRate(values); void NativeAudio.command({ action: 'processing', slot, trackId, processing: { rate: rates[slot], pitch: processingPitch(values), volume: values.volume } }).catch(() => options.diagnostics?.record('audio', 'processing.failed', { slot }, 'error')); },
+    processing(slot, values, trackId) { rates[slot] = processingRate(values); void NativeAudio.command({ action: 'processing', slot, trackId, processing: { rate: rates[slot], pitch: processingPitch(values), volume: values.volume, effects: values.effects } }).catch(() => options.diagnostics?.record('audio', 'processing.failed', { slot }, 'error')); },
     crossfade(from, to, seconds, position) { clock[to] = { position, playing: true, ended: false, buffering: false, sampledAt: performance.now() }; command('crossfade', from, { to, seconds, position }); },
     arm(from, to, plan) {
       if (!plan) { void NativeAudio.command({ action: 'disarm', slot: from }).catch(() => {}); return; }
@@ -141,8 +143,8 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   const make = () => {
     const media = new Audio(); media.preload = 'auto'; media.crossOrigin = 'anonymous';
     const source = context.createMediaElementSource(media), volume = context.createGain(), gain = context.createGain();
-    source.connect(volume).connect(gain).connect(mix); gain.gain.value = 0;
-    return { media, source, volume, gain, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
+    source.connect(volume); const tone = createToneStage(context, volume, gain); gain.connect(mix); gain.gain.value = 0;
+    return { media, source, volume, gain, tone, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
   };
   const slots = { a: make(), b: make() };
   const listeners = new Set<(event: AudioEvent) => void>();
@@ -233,6 +235,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       const target = slots[slot], plan = playbackPlan(processingRate(values), processingPitch(values));
       target.rate = plan.rate; target.media.playbackRate = plan.rate; target.media.preservesPitch = plan.preservesPitch;
       target.volume.gain.setTargetAtTime(Math.max(0, Math.min(4, values.volume)), context.currentTime, .03);
+      target.tone.apply(values.effects);
       target.shift = plan.shift;
       if (Math.abs(plan.shift - 1) < 1e-3) {
         if (target.shifter) {
@@ -251,6 +254,6 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       });
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    dispose() { disposed = true; for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].gain.disconnect(); } void context.close(); listeners.clear(); },
+    dispose() { disposed = true; for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].tone.disconnect(); slots[slot].gain.disconnect(); } void context.close(); listeners.clear(); },
   };
 }
