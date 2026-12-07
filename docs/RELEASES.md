@@ -1,25 +1,21 @@
-# Каналы и выпуск
+# Сборка и выпуск SoundSense
 
-С 1.2.0 приложение — один пакет `app.soundsense`. Канал (stable / beta) выбирается в настройках и хранится на устройстве (`ss_release_channel` в WebView, `ReleaseChannel` в Android). От канала зависят адрес обновлений (`stable.json` / `beta.json`) и инструменты отладки: журнал, профилировщик, трассировка, нативный watchdog и замер кадров работают только при выбранной бете. Смена канала перезапускает WebView. Отладочный код есть в обеих сборках; `stable`/`beta` при сборке задают только канал по умолчанию.
+SoundSense использует один пакет Android `app.soundsense` и одну сборку для каждой платформы. Версия и базовый номер хранятся в `package.json`. Код версии Android и манифеста вычисляется как `versionCode × 10 + 5`. У объединённого выпуска 1.4.22 код 435, выше 420 и 425 у двух сборок 1.4.21.
 
-`config/channels.json` задаёт имена, applicationId и наличие debug-кода (у обоих каналов одинаковые). Номер версии и versionCode для обоих каналов общий: `package.json`. Изменения RU/EN — в `src/core/release-notes.json`, отдельно для `android` и `desktop`: Android-сборка показывает только свой список, ПК — только свой (в манифесте `notes` и `desktopNotes`). Общие изменения пишутся в оба списка. Строки короткие: «Исправлено / Добавлено / Улучшено / Удалено: …». Канал выбирает команда выпуска.
+Бета-функции доступны в настройках и по умолчанию выключены. Включение каждой функции загружает её код. Когда функция готова для обычного использования, уберите у неё `beta: true` в схеме и при необходимости измените значение по умолчанию. Настройки диагностики находятся на вкладке «Дебаг» и сохраняются только на устройстве. WebView на Android настраивается отдельно. Диагностика и плагины требуют перезапуска интерфейса.
 
-## Сборка
+## Локальная сборка
 
 ```sh
-npm run build:stable
-npm run build:beta
-npm run android:apk:stable
-npm run android:apk:beta
+npm run build
+npm run android:apk
+npm run desktop:appimage
+npm run desktop:win
 ```
 
-Vite подставляет константы канала при компиляции. В stable динамические импорты `src/debug/` удаляются вместе с реализацией журнала, UI-профилировщиком и их переводами. В Android flavor `stable` содержит пустые реализации диагностических классов; flavor `beta` содержит журнал, watchdog и сбор кадров. Логирование Capacitor bridge отключено в обоих каналах: передача больших payload в системный лог ранее вызывала зависания интерфейса.
+Android использует общую папку `dist/`. Gradle сверяет идентификатор пакета, версию и её код из вложенного `release.json`. Проверка и подготовка ассетов подключены к каждой сборке через API Android Gradle Plugin. Перед прямым вызовом Gradle запустите `npm run build` и `npx cap sync android`. Логирование моста Capacitor выключено. Для локального debug APK используйте `npm run android:apk -- --debug`.
 
-Для каждой нативной сборки Gradle берёт собственный `dist/<channel>/` и проверяет `release.json` на совпадение канала, версии, applicationId и debug-флага. Последний результат `cap sync` не может подменить web-ассеты другого flavor. Перед прямым вызовом Gradle нужно собрать соответствующий web-канал и выполнить `cap sync android`.
-
-Генерация ассетов подключена к каждому Android variant через `variant.sources.assets.addGeneratedSourceDirectory` в `android/gradle/web-assets.gradle`. Общий каталог, куда пишет `cap sync`, не используется как источник web-файлов APK. Порядок задач и входные файлы объявлены явно; подход соответствует [Sources API Android Gradle Plugin](https://developer.android.com/reference/tools/gradle-api/8.6/com/android/build/api/variant/SourceDirectories).
-
-Оба итоговых APK имеют Android build type `release`; beta-функции не зависят от `BuildConfig.DEBUG`. Для локальной отладки: `npm run android:apk:beta -- --debug`.
+На Linux AppImage появляется в `artifacts/desktop/`. Для Windows x64 нужны Bash, Make, tar и MinGW-w64. В консоли MSYS2 UCRT64 их предоставляет команда `pacman -S --needed make tar diffutils mingw-w64-ucrt-x86_64-gcc`. На Linux для сборки Windows нужны Wine, Make и кросс-компилятор с префиксом `x86_64-w64-mingw32-` в PATH. В `artifacts/desktop/windows-x64/` появляются установщик `*-setup.exe` и автономный файл `*-portable.exe`. Оба включают Electron и статический FFmpeg с лицензией.
 
 ## Проверки
 
@@ -28,38 +24,32 @@ npm run check
 npm run lint
 npm test
 npm run test:ui
-npm run test:channels
+npm run test:build
+npm run android:apk -- --compile-only
 ```
 
-`test:channels` проверяет production-сборки: общие настройки, отсутствие журнала и записи логов в stable, экспорт журнала с профилем в beta, адрес обновления каждого канала и отсутствие диагностических модулей в stable.
+`test:build` проверяет метаданные production-сборки и ленивую загрузку диагностики, плагинов и эффектов в браузере.
+
+## Обновления
+
+Приложение читает подписанный `stable.json` в ветке `releases`. Настройка «Получать предрелизы» добавляет `beta.json`. Из доступных проверенных манифестов выбирается самый новый выпуск для текущей платформы. В подписанном поле `channel` сохраняются значения `stable` для обычного выпуска и `beta` для ленты предрелизов. Старые манифесты без поля `channel` обрабатываются как обычные выпуски.
+
+У каждой ленты сохраняется собственный максимальный проверенный код. Установленная версия обновляется только на более новую. После отключения предрелизов приложение подождёт, пока обычный выпуск станет новее установленного. Android проверяет идентификатор пакета, сертификат, размер и SHA-256 APK. Установленная версия Windows скачивает проверенный файл и запускает его с `--updated /S --force-run`. На portable-сборке экран обновлений открывает страницу нужного выпуска.
 
 ## Публикация
 
-Прежде чем публиковать следующую версию, увеличить `versionCode` и обновить `version` / release notes. Затем `node scripts/release/update-fixture.mjs` — подписанный manifest текущей версии для `tests/ui/updates.spec.ts`. Опубликованный APK с тем же именем и другим SHA-256 не заменяется.
+Перед выпуском увеличьте `version` и `versionCode` в `package.json` и обновите `src/core/release-notes.json`. Храните короткие строки ченджлога отдельно для Android и ПК, на русском и английском. Для обновления подписанной тестовой фикстуры используйте `node scripts/release/update-fixture.mjs`.
 
 ```sh
-npm run release:stable -- --dry-run
-npm run release:beta -- --dry-run
+npm run release
+npm run release -- --prerelease
+npm run release -- --dry-run
 ```
 
-Dry run выполняет локальные проверки, сборку и подпись manifest, не публикуя ветку `releases` и не отправляя пост в Telegram. Для подписи нужен локальный ключ обновлений, соответствующий `src/core/update-key.json`. Нормальные команды `release:stable` и `release:beta` кладут APK и подписанный manifest выбранного канала в ветку `releases` (одним коммитом, старые файлы этого канала заменяются) Объявление о версии в канале и форуме публикует бот (`tools/telegram`): он сам замечает новую версию в ветке `releases`. `--telegram` дополнительно отправляет APK файлом в канал; `--skip-build` повторно проверяет готовый APK, включая вложенные web-метаданные. Пример полного набора проверок: `npm run release:beta -- --full-tests`.
+Обычный выпуск обновляет `stable.json`, предрелиз обновляет `beta.json` и получает отметку в GitHub и Telegram. Версию 1.4.22 выпускайте обычной командой. Для неё скрипт автоматически подпишет два манифеста с одним набором файлов, чтобы обновились прежние установки stable и beta. Для перевода предрелиза в обычный выпуск повторно используются те же артефакты и контрольные суммы. Новое содержимое требует нового номера версии.
 
-Секреты (токен Telegram, прокси) хранятся только в `.release/config.json`; новые APK и подписанные manifest — в `artifacts/android/<channel>/`. Эти каталоги исключены из Git. Telegram можно настроить отдельно как `telegram.stable` и `telegram.beta` либо использовать общий `telegram`.
+Dry run готовит артефакты и подписывает манифесты локально. Для подписи нужен ключ, соответствующий `src/core/update-key.json`. Секреты Telegram и прокси читаются из `.release/config.json`. Android APK и подписанные манифесты появляются в `artifacts/android/`. Опция `--full-tests` включает браузерные проверки. `--skip-build` повторно проверяет готовые артефакты. `--skip-desktop` и `--skip-windows` подходят для последующих выпусков с ограниченным набором платформ. `--telegram` дополнительно отправляет APK файлом в канал.
 
-Подписанный payload содержит `channel`. Stable отклоняет beta и наоборот. Старые manifest без `channel` относятся к stable. Счётчик защиты от отката у beta отдельный. Android дополнительно проверяет package ID, сертификат, размер и SHA-256 APK.
+Подготовьте и отправьте коммит исходников до публикации. GitHub Release получает одну таблицу загрузок, в которой для каждой платформы указывается последний подходящий файл. Обычный выпуск берёт резервные загрузки из предыдущих обычных выпусков. Скрипт обновления таблицы сохраняет файлы, теги и ченджлог. Telegram-бот сообщает о новой версии из ветки `releases` и объединяет дубли из двух манифестов.
 
-Переименование applicationId означает отдельную установку относительно старого пакета. При первом выпуске новых идентификаторов данные не переносятся автоматически. Каналы stable и beta также хранят данные независимо. Наличие сборок и автоматических тестов не заменяет проверку физического устройства.
-
-## Страница релиза на GitHub
-
-После загрузки файлов скрипт переписывает название (`SoundSense <версия>`) и таблицы «Скачать» релиза `v<версия>` (`scripts/release/github-release.mjs`). В таблицах — свежая сборка каждой платформы и канала: свой файл релиза или файл из последнего релиза, где он есть. Так `/releases/latest` всегда ведёт ко всем платформам, даже если версия выпущена только для Android или только для ПК. Stable идёт первой, бета — под спойлером. Меняются только название и описание: теги, файлы и ветка `releases` не трогаются, ссылки в подписанных manifest остаются рабочими. Раздел «Что нового» сохраняется. Обновить вручную: `node scripts/release/github-release.mjs [--dry-run] [v<версия> …]` (без тегов — все релизы с 1.4.16).
-
-## Desktop (Linux AppImage)
-
-`npm run release:<channel>` also builds `SoundSense-<version>-<channel>-x86_64.AppImage`, uploads it as an asset of the GitHub Release `v<version>` (over 100 MB, so it cannot live in the `releases` branch; the upload is throttled to 5 MB/s because GitHub cuts fast big uploads) and adds a `linux-appimage` artifact (size, SHA-256, release URL) to the signed manifest. `--skip-desktop` releases only the Android package. The commit must be pushed before a release (the tag points to it).
-
-## Локальная сборка Windows x64
-
-В Windows запустите Node.js x64 и `npm ci`. Для сборки встроенного FFmpeg нужны Bash, Make, tar и MinGW-w64. В консоли MSYS2 UCRT64 их предоставляет команда `pacman -S --needed make tar diffutils mingw-w64-ucrt-x86_64-gcc`. Запустите `npm run desktop:win:beta` или `npm run desktop:win` из корня проекта. В Linux для тех же команд нужны Wine, Make и кросс-компилятор с префиксом `x86_64-w64-mingw32-` в PATH.
-
-В `artifacts/desktop/<канал>/windows-x64/` появятся установщик `*-setup.exe` и автономный файл `*-portable.exe`. Оба включают Electron и статический FFmpeg с лицензией. У portable те же системные папки настроек, данных и кэша, что у установленной программы. `npm run release:<канал>` собирает обе сборки, загружает их в GitHub Release и кладёт установщик в подписанный manifest как артефакт `windows-x64`. Установленная версия скачивает его, проверяет размер, SHA-256 и PE-заголовок и запускает с `--updated /S --force-run` (тихо, в ту же папку, с перезапуском). Portable сама не обновляется: экран обновлений ведёт на страницу релизов. `--skip-windows` выпускает без Windows.
+Таблица распознаёт прежние суффиксы имён. Уже опубликованные файлы остаются на страницах соответствующих релизов GitHub.

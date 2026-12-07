@@ -77,25 +77,20 @@ SoundCloud, YouTube Music, Yandex Music and local files in one library.
 
 ## Install
 
-**[⬇ Download the latest version](../../releases/latest)** — the release description has a table linking the newest build for every platform (Android, Windows, Linux), even if only one of them changed in that version. Pick **stable** for everyday use; beta is folded below it. The app gets its updates from the [`releases`](../../tree/releases) branch.
+**[⬇ Download the latest version](../../releases/latest)** — the release description links to Android, Windows and Linux builds. To receive prereleases, enable the option in Settings.
 
 | Platform | File | |
 |---|---|---|
-| **Android** | `SoundSense-<version>-<channel>.apk` | updates itself |
-| **Linux** | `SoundSense-<version>-<channel>-x86_64.AppImage` | updates itself |
+| **Android** | `SoundSense-<version>.apk` | updates itself |
+| **Linux** | `SoundSense-<version>-x86_64.AppImage` | updates itself |
 | **Windows** | `…-windows-x64-setup.exe` | installer, updates itself |
 | | `…-windows-x64-portable.exe` | no install |
 
-| Channel | For whom |
-|---|---|
-| **stable** | everyday use |
-| **beta** | new features first, plugins, log and diagnostic tools |
-
-On Android the channels can be installed side by side: each has its own library and settings. The first APK is installed by hand (Android will ask you to allow installs from the source); after that the app updates itself.
+Install the first APK manually. Android asks for permission to install from that source.
 
 ### Linux
 
-Download the AppImage from [Releases](../../releases/latest) or build it with `npm run desktop:appimage` (the file appears in `artifacts/desktop/stable/`). Put the AppImage wherever you like (for example `~/Applications`), make it executable and run it. On first start the app adds itself to the menu: `~/.local/share/applications/soundsense.desktop` and icons in `~/.local/share/icons/hicolor/`. If you move the file, the entry is updated on the next start. If AppImageLauncher or a similar tool already manages the AppImage, the app leaves everything alone. Remove the entry with `./SoundSense.AppImage --remove-integration`; turn the automatic step off with `SS_NO_INTEGRATION=1`.
+Download the AppImage from [Releases](../../releases/latest) or build it with `npm run desktop:appimage` (the file appears in `artifacts/desktop/`). Put the AppImage wherever you like (for example `~/Applications`), make it executable and run it. On first start the app adds itself to the menu: `~/.local/share/applications/soundsense.desktop` and icons in `~/.local/share/icons/hicolor/`. If you move the file, the entry is updated on the next start. If AppImageLauncher or a similar tool already manages the AppImage, the app leaves everything alone. Remove the entry with `./SoundSense.AppImage --remove-integration`; turn the automatic step off with `SS_NO_INTEGRATION=1`.
 
 Files follow XDG: settings in `~/.config/soundsense/`, data in `~/.local/share/soundsense/`, cache in `~/.cache/soundsense/`.
 
@@ -134,7 +129,7 @@ Node.js 20.18+ and npm are required.
 
 ```sh
 npm ci
-npm run dev            # http://127.0.0.1:5173, in beta add /?demo=1 for the demo library
+npm run dev            # http://127.0.0.1:5173, add /?demo=1 for the demo library
 npm run check          # Svelte and TypeScript types
 npm run lint           # colors only from appearance packs, layer boundaries
 npm test               # unit tests
@@ -146,11 +141,11 @@ npm run desktop                 # Electron in development mode
 npm run desktop:appimage        # AppImage in artifacts/desktop/
 npm run desktop:win             # Windows x64: installer and portable (build notes in docs/RELEASES.md)
 npm run android:setup           # once: SDK and JDK in .toolchain/
-npm run android:apk:beta        # APK in artifacts/android/beta/
+npm run android:apk        # APK in artifacts/android/
 npm run plugin:catalog          # rebuild the plugin catalog
 ```
 
-Releasing (checks, APK, signing, publishing to the `releases` branch): `npm run release:beta` or `npm run release:stable`, see [docs/RELEASES.md](docs/RELEASES.md) (Russian).
+Releasing (checks, APK, signing, publishing to the `releases` branch): `npm run release` or `npm run release -- --prerelease`, see [docs/RELEASES.md](docs/RELEASES.md) (Russian).
 
 ### Structure
 
@@ -162,7 +157,7 @@ android/         Capacitor and native Kotlin/Java parts
 desktop/         Electron shell
 plugins/         plugin catalog: src/, packages/, catalog.json
 scripts/         build, checks, releases
-tests/           unit, UI, channels, performance
+tests/           unit, UI, build, performance
 docs/            spec, appearance, plugins, releases, changes
 ```
 
