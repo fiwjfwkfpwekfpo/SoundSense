@@ -103,6 +103,7 @@ export interface ImportApi {
 export interface PlaybackPowerState { unrestricted: boolean; powerSave: boolean }
 export interface PlaybackPowerApi { getStatus(): Promise<PlaybackPowerState>; request(): Promise<void>; subscribe(listener: (value: PlaybackPowerState) => void): () => void }
 export interface AppApi {
+  clearLyricsCache?(): void;
   lyricsTools?: ReturnType<typeof import('./lyrics-tools').createLyricsTools>;
   playbackPower?: PlaybackPowerApi;
   performance?: { sampleTransition(durationMs: number): Promise<Record<string, number | string | boolean>> };

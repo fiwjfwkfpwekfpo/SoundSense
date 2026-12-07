@@ -53,7 +53,18 @@
     return () => { window.removeEventListener('app:appearance', refresh); reduce.removeEventListener('change', refresh); };
   });
   let smooth = $derived(ui.settings.values.lyricsSmooth !== false && motionEnabled);
-  const live = () => ui.api.player.livePosition?.() ?? { position: ui.position, rate: 1, playing: ui.clock.playing };
+  let offset = $state(0);
+  $effect(() => { offset = lyrics ? ui.api.lyricsTools?.offset(lyrics) ?? 0 : 0; });
+  function adjust(value: number) {
+    if (!lyrics) return;
+    offset = Math.round(value * 10) / 10;
+    ui.api.lyricsTools?.setOffset(lyrics, offset);
+  }
+  let pressedAt = 0;
+  function live() {
+    const clock = ui.api.player.livePosition?.() ?? { position: ui.position, rate: 1, playing: ui.clock.playing };
+    return { ...clock, position: clock.position - offset };
+  }
   /** Words with their trailing space (the sweep runs through it) and their share of the line by letters. */
   function words(text: string) {
     const parts = text.match(/\S+\s*/g) ?? [], total = Math.max(1, text.replace(/\s+/g, '').length);
@@ -101,7 +112,7 @@
   // previous line; only a real seek does.
   function seekLine(index: number, time: number) {
     held = undefined; anchor = undefined; active = index;
-    ui.api.player.seek(time);
+    ui.api.player.seek(Math.max(0, time + offset));
   }
   let lineTimer: ReturnType<typeof setTimeout> | undefined;
   function follow() {
@@ -129,7 +140,7 @@
       if (playing && animation.playState !== 'running') animation.play(); else if (!playing && animation.playState === 'running') animation.pause();
     }
   }
-  $effect(() => { void lyrics; untrack(follow); return () => clearTimeout(lineTimer); });
+  $effect(() => { void lyrics; void offset; untrack(() => { active = -1; held = undefined; follow(); }); return () => clearTimeout(lineTimer); });
   // Seeks, pause/resume and rate changes re-align immediately.
   $effect(() => { void ui.clock.playing; void ui.clock.position; untrack(follow); });
   $effect(() => {
@@ -174,6 +185,10 @@
 <section class="lyrics" class:embedded data-motion-group="general" transition:motionTransition|global={{ group: 'general', enabled: !embedded }} aria-label={ui.t('lyrics.title')}>
   {#if !embedded}<header><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>{/if}
   {#if lyrics}<div class="tools"><button aria-pressed={bilingual} disabled={lyrics.language === target} title={lyrics.language === target ? ui.t('lyrics.sameLanguage') : undefined} onclick={() => ui.settings.set('showTranslation', !ui.settings.values.showTranslation)}>{ui.t('lyrics.translate')}</button>
+    {#if lyrics.synced !== false}
+      {#each [-1, 1] as step}<button aria-label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={() => pressedAt = performance.now()} onpointercancel={() => pressedAt = 0} onclick={event => { adjust(offset + step * (event.detail && pressedAt && performance.now() - pressedAt >= 450 ? .5 : .1)); pressedAt = 0; }}>{step < 0 ? '−' : '+'}</button>{/each}
+      <output>{offset.toFixed(1)} {ui.t('lyrics.seconds')}</output><button onclick={() => adjust(0)}>{ui.t('lyrics.reset')}</button>
+    {/if}
     {#if translationFailed}<span role="status">{ui.t('lyrics.noTranslation')}</span><button onclick={() => translationRetry++}>{ui.t('state.retry')}</button>{/if}
   </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>

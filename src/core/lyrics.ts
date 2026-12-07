@@ -122,7 +122,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   lyrics(id: string, signal?: AbortSignal): Promise<RawLyrics | null>;
   search(query: string, signal?: AbortSignal): Promise<{ tracks: readonly Track[] }>;
   signedIn(): Promise<boolean>;
-}, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }, storage?: Pick<Storage, 'getItem' | 'setItem'>): () => void {
+}, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
   const json = async <T,>(url: string, signal?: AbortSignal, headers?: Record<string, string>) => JSON.parse(await http.text(url, signal, headers ? { headers } : undefined)) as T;
   const cache = new Map<string, Lyrics | null>();
   /*
@@ -239,5 +239,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     const text = extractGenius(await http.text(hit.url, signal, { headers: { 'User-Agent': UA } }));
     return text ? { plain: text } : null;
   }));
-  return () => { dispose.reverse().forEach(fn => fn()); cache.clear(); };
+  return Object.assign(() => { dispose.reverse().forEach(fn => fn()); cache.clear(); }, {
+    clear() { cache.clear(); stored = {}; storage?.setItem(STORE_KEY, '{}'); extensions.lyrics.orderChanged(); },
+  });
 }

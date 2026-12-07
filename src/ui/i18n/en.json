@@ -1,4 +1,9 @@
 {
+  "lyrics.clearCache": "Clear lyrics cache",
+  "lyrics.earlier": "Earlier",
+  "lyrics.later": "Later",
+  "lyrics.seconds": "s",
+  "lyrics.reset": "Reset",
   "lyrics.translate": "Translation",
   "lyrics.language": "Translation language",
   "lyrics.interfaceLanguage": "Interface language",
