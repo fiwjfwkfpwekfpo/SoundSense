@@ -1,12 +1,8 @@
-<script module lang="ts">
-  import { DEBUG_TOOLS } from '../core/build';
-  const Diagnostics = DEBUG_TOOLS ? (await import('../debug/Diagnostics.svelte')).default : undefined;
-  const TraceHud = DEBUG_TOOLS ? (await import('../debug/TraceHud.svelte')).default : undefined;
-</script>
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { Component } from 'svelte';
   import type { AppApi } from '../core/api';
+  import type { DebugTools } from '../debug/runtime';
   import { UiModel, provideModel } from './context.svelte';
   import { applyAppearance } from './appearance/loader';
   import { extractArtwork } from './appearance/artwork';
@@ -22,9 +18,6 @@
   import Library from './screens/Library.svelte';
   import Settings from './screens/Settings.svelte';
   import Updates from './screens/Updates.svelte';
-  import Plugins from './screens/Plugins.svelte';
-  import PluginScreen from './screens/PluginScreen.svelte';
-  import { BETA_FEATURES } from '../core/build';
   import Collection from './screens/Collection.svelte';
   import Player from './screens/Player.svelte';
   import Queue from './screens/Queue.svelte';
@@ -38,11 +31,24 @@
   import ActionSheets from './components/ActionSheets.svelte';
   import { closeWindow } from './window-close';
   import { bindHorizontalScroll } from './hscroll';
-  let { api }: { api: AppApi } = $props();
-  const ui = new UiModel(untrack(() => api)); provideModel(ui);
+  let { api, debug }: { api: AppApi; debug?: DebugTools } = $props();
+  const ui = untrack(() => new UiModel(api, debug)); provideModel(ui);
+  const TraceHud = ui.debug?.TraceHud;
+  let pluginScreens = $state.raw<Record<string, Component<any>>>({});
+  if (ui.api.plugins) void Promise.all([import('./screens/Plugins.svelte'), import('./screens/PluginScreen.svelte')]).then(([catalog, screen]) => {
+    pluginScreens = { plugins: catalog.default, plugin: screen.default };
+  }).catch(() => {});
+  try {
+    const tab = sessionStorage.getItem('ss_settings_after_reload');
+    if (tab) {
+      sessionStorage.removeItem('ss_settings_after_reload');
+      ui.nav.go({ name: 'settings' });
+      ui.nav.view.settingsTab = tab;
+    }
+  } catch { /* Optional navigation state. */ }
   let scrollElement = $state<HTMLElement>();
   let dismissedUpdate = $state(0);
-  const screens: Record<string, Component<any>> = { home: Home, liked: Playlist, playlist: Playlist, search: Search, settings: Settings, updates: Updates, ...(BETA_FEATURES ? { plugins: Plugins, plugin: PluginScreen } : {}), ...(DEBUG_TOOLS && Diagnostics ? { diagnostics: Diagnostics } : {}), library: Library, artist: Collection, album: Collection, collection: Collection, import: Import };
+  const screens: Record<string, Component<any>> = { home: Home, liked: Playlist, playlist: Playlist, search: Search, settings: Settings, updates: Updates, ...(ui.debug ? { diagnostics: ui.debug.Diagnostics } : {}), library: Library, artist: Collection, album: Collection, collection: Collection, import: Import };
   let onboarding = $derived(!ui.settings.values.onboardingDone);
   let route = $derived(ui.nav.state.route);
   // Desktop: tabs on the left (default) or at the bottom, as chosen in Settings → Appearance.
@@ -175,7 +181,7 @@
   <main bind:this={scrollElement} class="main-scroll" inert={onboarding || !!ui.nav.overlay || !!ui.nav.state.sheet} aria-hidden={onboarding || !!ui.nav.overlay || !!ui.nav.state.sheet ? 'true' : undefined}>
     <ScreenState>{#key `${route.name}-${'id' in route ? route.id : route.name === 'library' ? route.tab : route.name === 'import' ? `${route.source ?? ''}:${route.link ?? ''}:${route.destination ?? ''}` : ''}`}
       {@const descriptor = ui.contributions('screens').find(item => item.route === route.name)}
-      {@const Screen = descriptor ? screens[descriptor.component] : undefined}
+      {@const Screen = descriptor ? screens[descriptor.component] ?? pluginScreens[descriptor.component] : undefined}
     <div class="route-content" data-route data-route-kind={ui.nav.transitionKind} style:--route-x={ui.nav.origin.x} style:--route-y={ui.nav.origin.y} data-motion-group="general" in:motionTransition={{ group: 'general', effect: 'fade', duration: 140 }}>
       {#if Screen}<Screen {...(route.name === 'liked' ? { id: 'liked' } : route.name === 'artist' ? { id: route.id, artist: true } : route.name === 'album' ? { id: route.id, album: true } : route)} />{/if}
     </div>{/key}</ScreenState>
@@ -187,7 +193,7 @@
   {#if !onboarding && !ui.nav.overlay && route.name !== 'updates' && ui.updateState?.phase === 'available' && ui.updateState.manifest && dismissedUpdate !== ui.updateState.manifest.versionCode && (!ui.importJob || ['done','cancelled'].includes(ui.importJob.phase))}
     <div class="update-banner" role="status"><button onclick={() => ui.nav.go({ name: 'updates' })}>{ui.t('update.availablePrompt', { version: ui.updateState.manifest.version })}</button><button aria-label={ui.t('update.dismiss')} onclick={() => dismissedUpdate = ui.updateState?.manifest?.versionCode ?? 0}>×</button></div>
   {/if}
-  {#if DEBUG_TOOLS && ui.profiler?.recording}<div class="rec-pill" data-profiler role="status"><span class="rec-dot"></span><span>{ui.t('profile.recording', { actions: ui.profiler.actions })}</span><button onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }, () => ui.nav.go({ name: 'diagnostics' })); }}>{ui.t('profile.stop')}</button></div>{/if}
+  {#if ui.profiler?.recording}<div class="rec-pill" data-profiler role="status"><span class="rec-dot"></span><span>{ui.t('profile.recording', { actions: ui.profiler.actions })}</span><button onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }, () => ui.nav.go({ name: 'diagnostics' })); }}>{ui.t('profile.stop')}</button></div>{/if}
   {#if TraceHud && ui.trace?.hud && (ui.trace.clock || ui.trace.beat)}<TraceHud />{/if}
   <ActionSheets />
   <TitleBar />

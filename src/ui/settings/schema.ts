@@ -2,10 +2,9 @@ import type { SettingDescriptor } from '../../core/registries';
 import type { SettingsValues, SettingValue } from '../../core/types';
 import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '../appearance/schema';
 import type { AppearanceAxis } from '../appearance/schema';
-import { BETA_FEATURES } from '../../core/build';
 import { isDesktop } from '../../platform/desktop';
 import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics';
-export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'offline' | 'sync' | 'sources' | 'updates';
+export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
 export type SettingDefinition = SettingDescriptor;
 export const settingsSchema: readonly SettingDefinition[] = [
   ...(['style', 'colors', 'motion'] as const).flatMap(axis => {
@@ -25,10 +24,10 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'navPosition', section: 'appearance', type: 'select', default: 'left', sync: false, hidden: !isDesktop(), label: 'setting.navPosition', since: '1.4.0', options: [
     { value: 'left', label: 'setting.navPosition.left' }, { value: 'bottom', label: 'setting.navPosition.bottom' }] },
   { key: 'fontSize', section: 'appearance', type: 'slider', default: 100, min: 85, max: 130, step: 5, sync: true, label: 'setting.fontSize', unit: 'common.percent' },
-  { key: 'beatPulse', section: 'appearance', type: 'toggle', default: true, sync: true, beta: true, hidden: !BETA_FEATURES, label: 'setting.beatPulse', hint: 'setting.beatPulseHint', since: '1.1.0' },
-  { key: 'beatParticles', section: 'appearance', type: 'toggle', default: true, sync: true, beta: true, hidden: !BETA_FEATURES, label: 'setting.beatParticles', hint: 'setting.beatParticlesHint', since: '1.1.0' },
-  { key: 'liveCovers', section: 'appearance', type: 'toggle', default: true, sync: true, beta: true, hidden: !BETA_FEATURES, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
-  { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: true, sync: true, beta: true, hidden: !BETA_FEATURES, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
+  { key: 'beatPulse', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.beatPulse', hint: 'setting.beatPulseHint', since: '1.1.0' },
+  { key: 'beatParticles', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.beatParticles', hint: 'setting.beatParticlesHint', since: '1.1.0' },
+  { key: 'liveCovers', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
+  { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
   { key: 'recommendations', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.recommendations', since: '0.6.0' },
   { key: 'charts', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.charts', since: '0.6.0' },
   { key: 'chartYa', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartYa' },
@@ -51,6 +50,10 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'crossfade', section: 'sound', type: 'slider', default: 3, min: 0, max: 12, step: 1, sync: true, label: 'setting.crossfade', unit: 'common.seconds' },
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },
+  { key: 'receivePrereleases', section: 'updates', type: 'toggle', default: false, sync: false, label: 'update.receivePrereleases', hint: 'update.receivePrereleasesHint' },
+  { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, beta: true, label: 'setting.plugins', hint: 'setting.pluginsHint' },
+  { key: 'debugTools', section: 'debug', type: 'toggle', default: false, sync: false, label: 'setting.debugTools', hint: 'setting.debugToolsHint' },
+  { key: 'debugWebView', section: 'debug', type: 'toggle', default: false, sync: false, hidden: isDesktop(), label: 'setting.debugWebView', hint: 'setting.debugWebViewHint' },
   { key: 'normalize', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.normalize', since: '1.0.0' },
   { key: 'autoCache', section: 'offline', type: 'toggle', default: true, sync: false, label: 'offline.automatic' },
   { key: 'wifiOnly', section: 'offline', type: 'toggle', default: true, sync: false, label: 'setting.wifiOnly' },

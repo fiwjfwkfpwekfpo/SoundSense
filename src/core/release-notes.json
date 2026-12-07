@@ -1,19 +1,27 @@
 {
-  "version": "1.4.21",
+  "version": "1.4.22",
   "android": {
     "ru": [
-      "Исправлено воспроизведение треков из SoundCloud."
+      "Изменено: стабильная и бета-версии объединены в одну.",
+      "Добавлено: вкладка «Дебаг» в настройках.",
+      "Добавлено: получение предрелизов в настройках."
     ],
     "en": [
-      "Fixed SoundCloud playback."
+      "Changed: stable and beta builds are now one app.",
+      "Added: Debug tab in Settings.",
+      "Added: option to receive prereleases."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлено воспроизведение треков из SoundCloud."
+      "Изменено: стабильная и бета-версии объединены в одну.",
+      "Добавлено: вкладка «Дебаг» в настройках.",
+      "Добавлено: получение предрелизов в настройках."
     ],
     "en": [
-      "Fixed SoundCloud playback."
+      "Changed: stable and beta builds are now one app.",
+      "Added: Debug tab in Settings.",
+      "Added: option to receive prereleases."
     ]
   }
 }

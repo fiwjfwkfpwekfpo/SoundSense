@@ -127,6 +127,7 @@ public class AudioPlaybackService extends Service {
 
     @Override public void onCreate() {
         super.onCreate(); thread = new HandlerThread("SoundSenseAudio"); thread.start(); audio = new Handler(thread.getLooper()); manager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        DebugSettings.init(this);
         PlaybackDiagnostics.init(this);
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL, "SoundSense", NotificationManager.IMPORTANCE_LOW); channel.setSound(null, null); getSystemService(NotificationManager.class).createNotificationChannel(channel);
@@ -424,7 +425,7 @@ public class AudioPlaybackService extends Service {
         data.put("effectiveGain", playerGain(target) * target.appliedBoost);
     }
     private void recordGain(String event, Slot target) {
-        if (!ReleaseChannel.debug) return;
+        if (!DebugSettings.tools) return;
         JSObject data = new JSObject(); gainDetails(target, data);
         PlaybackDiagnostics.record(event, target.backendTrack, data);
     }

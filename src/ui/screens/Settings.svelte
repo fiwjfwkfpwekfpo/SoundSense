@@ -6,30 +6,30 @@
   import Select from '../components/Select.svelte';
   import AppearanceControl from '../appearance/AppearanceControl.svelte';
   import { APP_VERSION } from '../../core/version';
-  import { APP_CHANNEL, DEBUG_TOOLS } from '../../core/build';
   import { onMount } from 'svelte';
   import type { PlaybackPowerState } from '../../core/api';
   import YandexAccount from '../components/YandexAccount.svelte';
   import SyncSection from '../components/SyncSection.svelte';
-  import PluginSettings from '../components/PluginSettings.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { IconName } from '../icons/Icon.svelte';
   import type { PluginSettingTab } from '../../core/plugins/types';
   import { isDesktop } from '../../platform/desktop';
   const ui = useModel();
+  type SettingsTab = PluginSettingTab | 'debug';
+  const pluginSettings = ui.api.plugins ? import('../components/PluginSettings.svelte') : undefined;
   let developer = $state(false); let taps = 0;
   // Tabs: each built-in settings section belongs to one tab; plugins pick a tab for their settings.
-  const tabs: { id: PluginSettingTab; icon: IconName }[] = [
+  const tabs: { id: SettingsTab; icon: IconName }[] = [
     { id: 'appearance', icon: 'sun' }, { id: 'playback', icon: 'play' }, { id: 'sound', icon: 'sliders' }, { id: 'sources', icon: 'music' },
-    { id: 'sync', icon: 'share' }, { id: 'storage', icon: 'download' }, { id: 'app', icon: 'settings' },
+    { id: 'sync', icon: 'share' }, { id: 'storage', icon: 'download' }, { id: 'app', icon: 'settings' }, { id: 'debug', icon: 'bell' },
   ];
-  const tabOf: Record<string, PluginSettingTab> = { appearance: 'appearance', home: 'appearance', playback: 'playback', sound: 'sound', sources: 'sources', offline: 'storage', sync: 'sync', updates: 'app' };
-  let tab = $state<PluginSettingTab>((ui.nav.view.settingsTab as PluginSettingTab) ?? 'appearance');
+  const tabOf: Record<string, SettingsTab> = { appearance: 'appearance', home: 'appearance', playback: 'playback', sound: 'sound', sources: 'sources', offline: 'storage', sync: 'sync', updates: 'app', plugins: 'app', debug: 'debug' };
+  let tab = $state<SettingsTab>((ui.nav.view.settingsTab as SettingsTab) ?? 'appearance');
   $effect(() => { ui.nav.view.settingsTab = tab; });
   let sections = $derived(ui.contributions('settingsSections').filter(section => ui.settingDefinitions.some(definition => definition.section === section.section && !definition.hidden)));
   let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop())));
   // Items shown for the first time on this device are marked new (see new-badges.ts).
-  $effect.pre(() => { noteFeatures([...definitions.filter(definition => !definition.hidden).map(definition => definition.key), ...(ui.api.plugins ? ['screen.plugins'] : []), 'lyricsOrder', ...(ui.api.releaseChannel ? ['screen.releaseChannel'] : [])]); });
+  $effect.pre(() => { noteFeatures([...definitions.filter(definition => !definition.hidden).map(definition => definition.key), ...(ui.api.plugins ? ['screen.plugins'] : []), 'lyricsOrder']); });
   let waveStats = $state<{ bytes: number; count: number } | null>(null), clearingWaves = $state(false);
   let powerState = $state<PlaybackPowerState>();
   onMount(() => {
@@ -47,6 +47,13 @@
     const list = lyricsProviders.map(item => ({ id: item.provider.id, enabled: item.enabled })), target = index + step;
     if (target < 0 || target >= list.length) return;
     [list[index], list[target]] = [list[target]!, list[index]!]; saveLyrics(list);
+  }
+  function toggleSetting(key: string) {
+    if (key === 'debugTools' || key === 'plugins') rememberTab();
+    ui.settings.set(key, !ui.settings.values[key]);
+  }
+  function rememberTab() {
+    try { sessionStorage.setItem('ss_settings_after_reload', tab); } catch { /* Optional navigation state. */ }
   }
   function toggleLyrics(index: number) { saveLyrics(lyricsProviders.map((item, i) => ({ id: item.provider.id, enabled: i === index ? !item.enabled : item.enabled }))); }
   const providerName = (key: string) => { const text = ui.t(key); return text.replace(/^(?:Текст|Lyrics):\s*/, ''); };
@@ -77,7 +84,7 @@
     {#each definitions.filter(s => s.section === section && !s.hidden) as definition}
       <div class="setting" class:disabled={definition.disabled} class:slider={definition.type === 'slider'}>
         <div class="setting-label"><label for={`setting-${definition.key}`}>{ui.t(definition.label)}{#if definition.beta}<span class="new-badge beta-badge">{ui.t('settings.beta')}</span>{/if}{#if isNew(definition.key)}<span class="new-badge">{ui.t('settings.new')}</span>{/if}{#if definition.hint}<small class="setting-hint">{ui.t(definition.hint)}</small>{/if}</label>{#if definition.type === 'slider'}<output for={`setting-${definition.key}`}>{definition.key === 'crossfade' && ui.settings.values.crossfade === 0 ? ui.t('appearance.motion.off') : `${ui.settings.values[definition.key]}${definition.unit ? ` ${ui.t(definition.unit)}` : ''}`}</output>{/if}</div>
-        {#if definition.type === 'appearance' && definition.axis}<AppearanceControl axis={definition.axis} />{:else if definition.type === 'toggle'}<button id={`setting-${definition.key}`} class="switch-hit" role="switch" aria-checked={!!ui.settings.values[definition.key]} aria-label={ui.t(definition.label)} disabled={definition.disabled} onclick={() => ui.settings.set(definition.key, !ui.settings.values[definition.key])}><span class="switch" data-state={ui.settings.values[definition.key] ? "on" : "off"} class:on={!!ui.settings.values[definition.key]}><i></i></span></button>
+        {#if definition.type === 'appearance' && definition.axis}<AppearanceControl axis={definition.axis} />{:else if definition.type === 'toggle'}<button id={`setting-${definition.key}`} class="switch-hit" role="switch" aria-checked={!!ui.settings.values[definition.key]} aria-label={ui.t(definition.label)} disabled={definition.disabled} onclick={() => toggleSetting(definition.key)}><span class="switch" data-state={ui.settings.values[definition.key] ? "on" : "off"} class:on={!!ui.settings.values[definition.key]}><i></i></span></button>
         {:else if definition.type === 'select'}<Select id={`setting-${definition.key}`} label={ui.t(definition.label)} value={String(ui.settings.values[definition.key])} options={(definition.options ?? []).map(option => ({ value: option.value, label: ui.t(option.label) }))} disabled={definition.disabled} onchange={value => ui.settings.set(definition.key, value)} />
         {:else if definition.type === 'slider'}<input id={`setting-${definition.key}`} aria-label={ui.t(definition.label)} type="range" min={definition.min} max={definition.max} step={definition.step} value={Number(ui.settings.values[definition.key])} disabled={definition.disabled} oninput={event => ui.settings.set(definition.key, Number(event.currentTarget.value))} />
         {:else}<input id={`setting-${definition.key}`} aria-label={ui.t(definition.label)} type="text" value={String(ui.settings.values[definition.key])} placeholder={ui.t('settings.soon')} disabled={definition.disabled} onchange={event => ui.settings.set(definition.key, event.currentTarget.value)} />{/if}
@@ -86,21 +93,20 @@
   </div></section>{/each}
   {#if tab === 'sound' && ui.api.capabilities?.soundProcessing !== false}<section class="settings-section"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('settings.soundPresets')}<small class="setting-hint">{ui.t('settings.soundHint')}</small></span></div><Button variant="secondary" onclick={() => ui.nav.sheet({ kind: 'sound' })}>{ui.t('settings.open')}</Button></div></div></section>{/if}
   {#if tab === 'sync'}<SyncSection />{/if}
-  <PluginSettings {tab} />
+  {#if pluginSettings && tab !== 'debug'}{#await pluginSettings then { default: PluginSettings }}<PluginSettings {tab} />{/await}{/if}
+  {#if tab === 'debug' && ui.api.diagnostics}<div class="group links"><button class="link-row" onclick={() => ui.nav.go({ name: 'diagnostics' })}><Icon name="bell" size="s" /><span>{ui.t('diagnostics.title')}</span><Icon name="chevron-right" size="s" /></button></div>{/if}
   {#if tab === 'storage' && ui.api.waveCache}<section class="settings-section"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('wave.cache')}<small class="setting-hint">{ui.t('wave.cacheHint', { count: waveStats?.count ?? 0, size: ((waveStats?.bytes ?? 0) / 1024).toFixed(1) })}</small></span></div><Button variant="secondary" disabled={clearingWaves} onclick={clearWaves}>{ui.t('settings.clear')}</Button></div></div></section>{/if}
   {#if tab === 'storage' && ui.api.offline}<section class="settings-section"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('offline.cache')}<small class="setting-hint">{ui.t('offline.cacheHint', { count: ui.offlineState?.entries.filter(entry => entry.state === 'complete').length ?? 0, size: ((ui.offlineState?.bytes ?? 0) / 1048576).toFixed(1) })}</small></span></div><Button variant="secondary" onclick={() => { void ui.api.offline?.clear(); }}>{ui.t('settings.clear')}</Button></div></div></section>{/if}
-  {#if tab === 'app' && ui.api.releaseChannel}{@const channel = ui.api.releaseChannel}<section class="settings-section" data-testid="release-channel"><header><h2>{ui.t('settings.channel.title')}</h2></header><div class="group"><div class="setting"><div class="setting-label"><label for="setting-release-channel">{ui.t('settings.channel.label')}<small class="setting-hint">{ui.t('settings.channel.hint')}</small></label></div><Select id="setting-release-channel" label={ui.t('settings.channel.label')} value={channel.current} options={[{ value: 'stable', label: ui.t('settings.channel.stable') }, { value: 'beta', label: ui.t('settings.channel.beta') }]} onchange={value => { if (value === 'stable' || value === 'beta') { ui.notify('settings.channel.restarting'); channel.set(value); } }} /></div></div></section>{/if}
   {#if tab === 'app'}
   <p class="hint">{ui.t('settings.localHint')}</p>{#if !ui.api.settings.isPersistent()}<p class="hint">{ui.t('settings.storageUnavailable')}</p>{/if}
   <div class="group links">
     <button class="link-row" onclick={() => ui.nav.go({ name: 'updates' })}><Icon name="download" size="s" /><span>{ui.t(ui.updateState?.phase === 'available' ? 'update.availableMenu' : 'update.title')}</span><Icon name="chevron-right" size="s" /></button>
     <button class="link-row" onclick={() => ui.nav.go({ name: 'import' })}><Icon name="plus" size="s" /><span>{ui.t('import.title')}</span><Icon name="chevron-right" size="s" /></button>
     {#if ui.api.plugins}<button class="link-row" onclick={() => ui.nav.go({ name: 'plugins' })}><Icon name="sliders" size="s" /><span>{ui.t('plugins.title')}<span class="new-badge beta-badge">{ui.t('settings.beta')}</span>{#if isNew('screen.plugins')}<span class="new-badge">{ui.t('settings.new')}</span>{/if}</span><Icon name="chevron-right" size="s" /></button>{/if}
-    {#if DEBUG_TOOLS && ui.api.diagnostics}<button class="link-row" onclick={() => ui.nav.go({ name: 'diagnostics' })}><Icon name="bell" size="s" /><span>{ui.t('diagnostics.title')}</span><Icon name="chevron-right" size="s" /></button>{/if}
-    <button class="link-row danger" onclick={() => { ui.settings.reset(); ui.notify('settings.resetDone'); }}><Icon name="close" size="s" /><span>{ui.t('settings.reset')}</span></button>
+    <button class="link-row danger" onclick={() => { if (ui.settings.values.debugTools || ui.settings.values.plugins) rememberTab(); ui.settings.reset(); ui.notify('settings.resetDone'); }}><Icon name="close" size="s" /><span>{ui.t('settings.reset')}</span></button>
   </div>
-  {#if DEBUG_TOOLS && developer}<Select label={ui.t('dev.title')} value={ui.environment?.scenario ?? 'normal'} options={scenarios.map(value => ({ value, label: ui.t(value.startsWith('import-') ? `import.error.${value.slice(7)}.title` : `dev.${value}`) }))} onchange={value => ui.api.environment.setScenario(value)} />{/if}
-  <footer><button onclick={() => { if (DEBUG_TOOLS && import.meta.env.DEV && ++taps >= 5) developer = !developer; }}>{ui.t('app.name')}</button><span>{APP_VERSION} · {APP_CHANNEL}</span></footer>
+  {#if import.meta.env.DEV && developer}<Select label={ui.t('dev.title')} value={ui.environment?.scenario ?? 'normal'} options={scenarios.map(value => ({ value, label: ui.t(value.startsWith('import-') ? `import.error.${value.slice(7)}.title` : `dev.${value}`) }))} onchange={value => ui.api.environment.setScenario(value)} />{/if}
+  <footer><button onclick={() => { if (import.meta.env.DEV && ++taps >= 5) developer = !developer; }}>{ui.t('app.name')}</button><span>{APP_VERSION}</span></footer>
   {/if}
   </div></div>
 </section>

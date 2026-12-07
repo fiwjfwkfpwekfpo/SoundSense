@@ -27,14 +27,14 @@ final class WaveformCache {
         return new File(directory, key + ".wfm");
     }
     /** File: 1000 amplitude bytes, optionally a 4-byte float loudness (dBFS RMS), optionally rhythm bytes (RHYTHM_FPS per second). */
-    synchronized JSObject read(String uri) {
+    synchronized JSObject read(String uri, boolean withRhythm) {
         try {
             File file = file(uri); long length = file.length(); if (length != POINTS && length < POINTS + 4 || length > POINTS + 4 + MAX_RHYTHM) return null;
-            byte[] bytes = new byte[(int)length]; try (FileInputStream stream = new FileInputStream(file)) { int offset = 0; while (offset < bytes.length) { int count = stream.read(bytes, offset, bytes.length - offset); if (count < 0) return null; offset += count; } }
+            byte[] bytes = new byte[withRhythm ? (int)length : (int)Math.min(length, POINTS + 4)]; try (FileInputStream stream = new FileInputStream(file)) { int offset = 0; while (offset < bytes.length) { int count = stream.read(bytes, offset, bytes.length - offset); if (count < 0) return null; offset += count; } }
             file.setLastModified(System.currentTimeMillis());
             JSObject result = unpack(Arrays.copyOf(bytes, POINTS), true);
             if (length >= POINTS + 4) result.put("loudness", (double)java.nio.ByteBuffer.wrap(bytes, POINTS, 4).getFloat());
-            if (length > POINTS + 4) result.put("rhythm", android.util.Base64.encodeToString(Arrays.copyOfRange(bytes, POINTS + 4, (int)length), android.util.Base64.NO_WRAP));
+            if (bytes.length > POINTS + 4) result.put("rhythm", android.util.Base64.encodeToString(Arrays.copyOfRange(bytes, POINTS + 4, (int)length), android.util.Base64.NO_WRAP));
             return result;
         }
         catch (Exception ignored) { return null; }

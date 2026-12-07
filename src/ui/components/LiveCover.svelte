@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { BETA_FEATURES } from '../../core/build';
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
   /**
@@ -10,14 +9,14 @@
    */
   const ui = useModel();
   let url = $state<string>(), shown = $state(false), video = $state<HTMLVideoElement>();
-  let enabled = $derived(BETA_FEATURES && ui.settings.values.liveCovers !== false && !!ui.api.liveCovers);
   let hls: import('hls.js').default | undefined;
   $effect(() => {
     const track = ui.track; url = undefined; shown = false;
-    if (!track || !enabled) return;
+    const apple = ui.settings.values.liveCovers === true, yandex = ui.settings.values.liveCoversYandex === true;
+    if (!track || !(apple || yandex) || !ui.api.liveCovers) return;
     const controller = new AbortController();
     // Not during a quick skip through the queue.
-    const timer = setTimeout(() => { void ui.api.liveCovers!.find(track, controller.signal).then(value => { if (!controller.signal.aborted) url = value; }); }, 500);
+    const timer = setTimeout(() => { void ui.api.liveCovers!.find(track, controller.signal).then(value => { if (!controller.signal.aborted) url = value; }).catch(() => {}); }, 500);
     return () => { clearTimeout(timer); controller.abort(); };
   });
   $effect(() => {

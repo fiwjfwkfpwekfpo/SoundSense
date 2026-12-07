@@ -8,6 +8,9 @@ import { actualApp, goTab, settingsTab } from './helpers';
 async function openPlugins(page: import('@playwright/test').Page) {
   await actualApp(page);
   await goTab(page, 'Настройки'); await settingsTab(page, 'Приложение');
+  const plugins = page.getByRole('switch', { name: 'Включить плагины', exact: true });
+  await plugins.click();
+  await expect(plugins).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: /^Плагины/ }).click();
 }
 

@@ -5,6 +5,7 @@
  * in place instead of posting new ones.   TG_TOKEN=… node tools/telegram/setup.mjs
  */
 import { api, send, pinClean, loadState, saveState, config, fetchText, links, sleep } from './lib.mjs';
+import { publishedReleases } from './releases.mjs';
 import { descriptions, channelRules, generalRules, topics } from './content.mjs';
 
 const state = loadState();
@@ -45,12 +46,9 @@ for (const [key, topic] of Object.entries(topics)) {
 }
 
 // Baseline for the watcher: what already exists is not announced.
-if (!state.releases) {
-  state.releases = {};
-  for (const channel of ['stable', 'beta']) {
-    const text = await fetchText(`${links.raw}/releases/${channel}.json`).catch(() => null);
-    if (text) { try { state.releases[channel] = JSON.parse(Buffer.from(JSON.parse(text).payload, 'base64').toString('utf8')).versionCode; } catch { /* Not readable, announced later. */ } }
-  }
+if (state.releases == null) {
+  const existing = await publishedReleases(console.warn);
+  state.releases = existing.at(-1)?.manifest.versionCode ?? 0;
 }
 if (!state.plugins) {
   state.plugins = {};

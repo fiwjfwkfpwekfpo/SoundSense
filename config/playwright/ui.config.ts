@@ -11,12 +11,5 @@ export default defineConfig({
     deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     launchOptions: { executablePath, args: ['--no-sandbox'] }, trace: 'retain-on-failure',
   },
-  projects: [
-    { name: 'beta', testIgnore: 'updates.spec.ts' },
-    { name: 'stable-updates', testMatch: 'updates.spec.ts', use: { baseURL: 'http://127.0.0.1:5174' } },
-  ],
-  webServer: [
-    { command: 'npm run dev:beta', cwd: projectRoot, url: 'http://127.0.0.1:5173', reuseExistingServer: !process.env.CI },
-    { command: 'npm run dev:stable -- --port 5174', cwd: projectRoot, url: 'http://127.0.0.1:5174', reuseExistingServer: !process.env.CI },
-  ],
+  webServer: { command: 'npm run dev', cwd: projectRoot, url: 'http://127.0.0.1:5173', reuseExistingServer: !process.env.CI },
 });

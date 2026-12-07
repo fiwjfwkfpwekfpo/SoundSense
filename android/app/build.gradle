@@ -1,6 +1,6 @@
 apply plugin: 'com.android.application'
 def appManifest = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
-def channels = new groovy.json.JsonSlurper().parse(rootProject.file('../config/channels.json'))
+def appIdentity = new groovy.json.JsonSlurper().parse(rootProject.file('../config/app.json'))
 def localSigningStore = System.getenv('SS_ANDROID_KEYSTORE')
 def signingAvailable = localSigningStore && file(localSigningStore).isFile()
 // Used only by the isolated emulator to exercise an upgrade from an older build.
@@ -13,17 +13,18 @@ gradle.taskGraph.whenReady { graph ->
 }
 
 android {
-    namespace "app.soundsense"
-    buildFeatures { buildConfig true }
+    namespace appIdentity.appId
     compileSdk rootProject.ext.compileSdkVersion
     sourceSets.main.res.srcDir layout.buildDirectory.dir('generated/res/brand')
-    // cap sync is shared by both flavors. Never package its last copied web bundle.
+    // The build validates and packages web assets through the generated assets task.
     sourceSets.main.assets.setSrcDirs([])
     defaultConfig {
-        applicationId "app.soundsense"
+        applicationId appIdentity.appId
+        resValue 'string', 'app_name', appIdentity.appName
+        resValue 'string', 'title_activity_main', appIdentity.appName
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode ((qaVersionCode ?: appManifest.versionCode) as Integer)
+        versionCode (qaVersionCode ? qaVersionCode.toInteger() : (appManifest.versionCode as Integer) * 10 + 5)
         versionName (qaVersionName ?: appManifest.version)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -31,24 +32,6 @@ android {
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
-    }
-    flavorDimensions 'channel'
-    productFlavors {
-        stable { dimension 'channel' }
-        beta { dimension 'channel' }
-    }
-    productFlavors.all { flavor ->
-        def channel = channels[flavor.name]
-        applicationId channel.appId
-        resValue 'string', 'app_name', channel.appName
-        resValue 'string', 'title_activity_main', channel.appName
-        resValue 'string', 'package_name', channel.appId
-        resValue 'string', 'custom_url_scheme', channel.appId
-        buildConfigField 'boolean', 'DEBUG_TOOLS', channel.debugTools.toString()
-        // Channel used until the user picks one in Settings.
-        buildConfigField 'String', 'DEFAULT_CHANNEL', '"' + flavor.name + '"'
-        // Per-channel versionCode (scripts/lib/channels.mjs): base·10, stable +5.
-        if (!qaVersionCode) versionCode ((appManifest.versionCode as Integer) * 10 + (flavor.name == 'stable' ? 5 : 0))
     }
     signingConfigs {
         if (signingAvailable) {

@@ -3,23 +3,15 @@ import type { Track } from './types';
 import { cleanArtist, cleanTitle, sameSong } from './lyrics';
 
 /**
- * Live (animated) covers. First the track's own video from Yandex Music (when the user
- * is signed in there and turned it on): it belongs to this exact track. Otherwise the
- * album's motion artwork from Apple Music.
- *
- * Apple Music: The track is found in the public iTunes
- * catalogue by title and artist; its album's "editorial video" (the looping square
- * motion artwork the Apple Music app shows) is read from Apple's web catalogue API
- * with the anonymous token the music.apple.com web player itself uses.
- * Nothing goes through our server. Results live in memory for the session.
+ * Apple Music album artwork. Match the track in the public iTunes catalogue,
+ * then read the album's editorial video with the web player's anonymous token.
  */
 export interface LiveCoversApi { find(track: Track, signal?: AbortSignal): Promise<string | undefined> }
 
 type SearchItem = { trackName?: string; artistName?: string; collectionId?: number; trackTimeMillis?: number };
 type Album = { data?: { attributes?: { editorialVideo?: Record<string, { video?: string } | undefined> } }[] };
 
-export interface YandexVideos { enabled(): boolean; find(track: Track, signal?: AbortSignal): Promise<string | undefined> }
-export function createLiveCovers(http: HttpClient, options: { storage?: Pick<Storage, 'getItem' | 'setItem'>; country?: string; yandex?: YandexVideos } = {}): LiveCoversApi {
+export function createLiveCovers(http: HttpClient, options: { storage?: Pick<Storage, 'getItem' | 'setItem'>; country?: string } = {}): LiveCoversApi {
   const found = new Map<string, Promise<string | undefined>>();
   const country = options.country ?? 'us', TOKEN_KEY = 'ss_apple_web_token_v1';
   let token: Promise<string> | undefined;
@@ -60,14 +52,10 @@ export function createLiveCovers(http: HttpClient, options: { storage?: Pick<Sto
   return {
     find(track, signal) {
       if (track.artwork.url && /^blob:|^data:/.test(track.artwork.url)) return Promise.resolve(undefined);
-      // Turning the Yandex videos on or off asks again.
-      const yandex = options.yandex?.enabled() ? options.yandex : undefined, key = `${yandex ? 'ya+' : ''}${track.id}`;
+      const key = track.id;
       let pending = found.get(key);
       if (!pending) {
-        pending = (async () => {
-          if (yandex) { const video = await yandex.find(track, signal).catch(() => undefined); if (video) return video; }
-          return lookup(track, signal).catch(() => undefined);
-        })();
+        pending = lookup(track, signal).catch(() => undefined);
         found.set(key, pending);
         // Failures (network, cancelled) are retried next time; "no live cover" is remembered.
         void pending.then(value => { if (value === undefined && signal?.aborted) found.delete(key); });

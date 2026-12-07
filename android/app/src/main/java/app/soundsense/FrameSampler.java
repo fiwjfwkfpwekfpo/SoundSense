@@ -12,12 +12,12 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 import java.util.Arrays;
 
-/** Native frame profiling, available while the beta channel is selected. */
+/** Native frame profiling while debug tools are enabled. */
 final class FrameSampler {
     private HandlerThread frameThread;
     private FrameSample frameSample;
     void sample(PluginCall call, Activity activity) {
-        if (!ReleaseChannel.debug) { call.unavailable("Profiling is available in the beta channel"); return; }
+        if (!DebugSettings.tools) { call.unavailable("Debug tools are disabled"); return; }
         if (Build.VERSION.SDK_INT < 24) {
             JSObject result = new JSObject(); result.put("supported", false); result.put("metric", "android.window.totalDuration"); result.put("frames", 0);
             result.put("elapsedMs", 0); result.put("cancelled", false); result.put("p95", 0); result.put("max", 0); result.put("intervalP95", 0); result.put("intervalMax", 0);
@@ -26,6 +26,7 @@ final class FrameSampler {
         Double requested = call.getDouble("duration");
         long duration = Math.max(100L, Math.min(10_000L, requested == null ? 3000L : Math.round(requested)));
         activity.runOnUiThread(() -> {
+            if (!DebugSettings.tools) { call.unavailable("Debug tools are disabled"); return; }
             if (frameSample != null) frameSample.finish(true);
             if (frameThread == null) { frameThread = new HandlerThread("SoundSenseFrameMetrics"); frameThread.start(); }
             FrameSample sample = new FrameSample(call, activity.getWindow(), activity);
@@ -95,6 +96,6 @@ final class FrameSampler {
 
     void dispose() {
         if (Build.VERSION.SDK_INT >= 24 && frameSample != null) frameSample.finish(true);
-        if (frameThread != null) frameThread.quitSafely();
+        if (frameThread != null) { frameThread.quitSafely(); frameThread = null; }
     }
 }

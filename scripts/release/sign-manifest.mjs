@@ -3,17 +3,19 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { verifyApk } from './verify-apk.mjs';
-import { releaseChannel } from '../lib/channels.mjs';
+import { FIRST_UNIFIED_VERSION, manifestFeeds, UPDATE_CONTEXT } from '../lib/release.mjs';
 /*
- * Signs the update manifest of one channel. APK is "-" for a desktop-only release.
- * A release can change only one platform: the other one is carried over from the previous manifest of the channel
+ * Signs a manifest for one update feed. APK is "-" for a desktop-only release.
+ * A release can change only one platform: the other one is carried over from the previous signed manifest
  * (SS_PREVIOUS: path to its decoded payload) with its own version, artifacts and changelog, so it is not offered
  * an update. `platforms` records which version each platform is at.
  */
 const [apk, output, version, code, origin = 'https://raw.githubusercontent.com/fiwjfwkfpwekfpo/SoundSense/releases'] = process.argv.slice(2);
 if (!apk || !output || !/^\d+\.\d+\.\d+(?:-[a-z\d.-]+)?$/i.test(version ?? '') || !Number.isSafeInteger(Number(code)) || Number(code) <= 0) throw new Error('Usage: sign-manifest APK|- OUTPUT VERSION VERSION_CODE [ORIGIN]');
 const withAndroid = apk !== '-';
-const channel = withAndroid ? verifyApk(apk, process.env.SS_CHANNEL ?? 'stable', version, code).channel : releaseChannel(process.env.SS_CHANNEL ?? 'stable');
+const feed = process.env.SS_MANIFEST_FEED ?? 'stable';
+if (!manifestFeeds.includes(feed)) throw new Error('Unknown update feed');
+if (withAndroid) verifyApk(apk, version, code);
 const key = readFileSync(join(homedir(), '.local/share/SoundSense/signing/update-ed25519.pem'));
 const pinned = JSON.parse(readFileSync(new URL('../../src/core/update-key.json', import.meta.url)));
 const actual = createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
@@ -21,8 +23,7 @@ if (actual !== pinned.publicKey) throw new Error('Signing key does not match the
 const release = JSON.parse(readFileSync(new URL('../../src/core/release-notes.json', import.meta.url)));
 if (release.version !== version) throw new Error('Update release-notes.json for this version before signing');
 const previous = process.env.SS_PREVIOUS ? JSON.parse(readFileSync(process.env.SS_PREVIOUS, 'utf8')) : undefined;
-if (previous && (previous.channel ?? 'stable') !== channel.name) throw new Error('SS_PREVIOUS is a manifest of another channel');
-if (previous && !(previous.versionCode < Number(code))) throw new Error(`The published ${channel.name} manifest is ${previous.versionCode}; raise versionCode`);
+if (previous && previous.versionCode > Number(code)) throw new Error(`The previous manifest is ${previous.versionCode}; raise versionCode`);
 /** Where a platform of the previous manifest was (manifests before `platforms` had one version for all). */
 const previousTarget = name => previous?.platforms?.[name] ?? (previous ? { version: previous.version, versionCode: previous.versionCode } : undefined);
 const DESKTOP = ['linux-appimage', 'windows', 'windows-x64'];
@@ -30,7 +31,8 @@ const file = path => ({ filename: basename(path), size: statSync(path).size, sha
 // Separate changelogs: Android installs read `notes`, desktop builds read `desktopNotes`.
 const pick = platform => ({ ru: release[platform]?.ru ?? [], en: release[platform]?.en ?? [] });
 const current = { version, versionCode: Number(code) };
-const payload = { schema: 1, channel: channel.name, version, versionCode: Number(code), publishedAt: new Date().toISOString(), notes: { ru: [], en: [] }, platforms: {}, artifacts: {} };
+const publishedAt = process.env.SS_PUBLISHED_AT ?? new Date().toISOString();
+const payload = { schema: 1, channel: feed, ...(feed === 'beta' && version === FIRST_UNIFIED_VERSION ? { prerelease: false } : {}), version, versionCode: Number(code), publishedAt, notes: { ru: [], en: [] }, platforms: {}, artifacts: {} };
 
 if (withAndroid) {
   payload.notes = pick('android'); payload.platforms.android = current;
@@ -62,7 +64,7 @@ if (DESKTOP.some(name => payload.artifacts[name])) {
 if (!withAndroid && !payload.platforms.desktop) throw new Error('Nothing to release: no APK and no desktop build');
 
 const bytes = Buffer.from(JSON.stringify(payload));
-const signature = sign(null, Buffer.concat([Buffer.from('SoundSense/update-manifest/v1\n'), bytes]), key).toString('hex');
+const signature = sign(null, Buffer.concat([Buffer.from(UPDATE_CONTEXT), bytes]), key).toString('hex');
 writeFileSync(output, JSON.stringify({ schema: 1, payload: bytes.toString('base64'), signature }, null, 2) + '\n');
 const changed = Object.entries(payload.platforms).filter(([, target]) => target.versionCode === payload.versionCode).map(([name]) => name);
 console.log(`Signed ${version} (${code}) for ${changed.join(' + ')}. Private key stays on this computer.`);

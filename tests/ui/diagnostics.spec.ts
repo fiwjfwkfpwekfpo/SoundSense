@@ -4,12 +4,13 @@ import { actualApp, goTab, settingsTab } from './helpers';
 
 test('a full playback journal downloads above the old 100 KB palette limit', async ({ page }) => {
   await page.addInitScript(() => {
+    localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, debugTools: true }));
     localStorage.setItem('ss_diagnostics_v1', JSON.stringify(Array.from({ length: 350 }, (_, id) => ({
       id, at: new Date().toISOString(), scope: 'player', event: 'prepare.failed', level: 'error',
       data: { trackId: `ya-${id}`, message: 'Подробная запись воспроизведения. '.repeat(20), status: 404 },
     }))));
   });
-  await actualApp(page); await goTab(page, 'Настройки'); await settingsTab(page, 'Приложение');
+  await actualApp(page); await goTab(page, 'Настройки'); await settingsTab(page, 'Дебаг');
   await page.getByRole('button', { name: 'Диагностика и журнал', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Сохранить журнал', exact: true }).click();

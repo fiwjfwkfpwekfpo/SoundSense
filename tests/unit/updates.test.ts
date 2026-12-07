@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { createUpdates, UPDATE_CONTEXT, verifyUpdate } from '../../src/core/updates';
-import type { UpdateManifest } from '../../src/core/updates';
+import type { UpdateFeed, UpdateManifest } from '../../src/core/updates';
 
 const keys = generateKeyPairSync('ed25519');
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
@@ -12,29 +12,115 @@ function signed(value = manifest()) {
   const bytes = Buffer.from(JSON.stringify(value));
   return JSON.stringify({ schema: 1, payload: bytes.toString('base64'), signature: sign(null, Buffer.concat([Buffer.from(UPDATE_CONTEXT), bytes]), keys.privateKey).toString('hex') });
 }
+const feedUrls = (feed: UpdateFeed) => [`https://release.test/${feed}.json`];
+const installed = { version: '0.1.0', versionCode: 1 };
+
 describe('signed update trust and fallback', () => {
-  it('rejects another channel before storing its version, then accepts the matching mirror', async () => {
+  it('rejects a manifest belonging to another feed before accepting a matching mirror', async () => {
     const data = new Map<string, string>();
     const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
     const beta = { ...manifest(99), channel: 'beta' as const };
     const stable = { ...manifest(2), channel: 'stable' as const };
     const text = vi.fn(async (url: string) => signed(url.includes('beta') ? beta : stable));
-    const updates = createUpdates({ http: { text }, channel: 'stable', installed: { version: '0.1.0', versionCode: 1 }, platform: 'android', publicKey, storage, urls: () => ['https://release.test/beta.json', 'https://release.test/stable.json'] });
+    const updates = createUpdates({ http: { text }, installed, platform: 'android', publicKey, storage, urls: () => ['https://release.test/beta.json', 'https://release.test/stable.json'] });
     await updates.check();
     expect(text).toHaveBeenCalledTimes(2);
     expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'stable', versionCode: 2 } });
     expect(data.get('ss_update_highest_seen')).toBe('2');
   });
-  it('keeps beta rollback protection separate and rejects legacy stable manifests in beta', async () => {
+  it('keeps prerelease rollback protection separate and rejects a legacy stable manifest in the prerelease feed', async () => {
     const data = new Map([['ss_update_highest_seen', '99']]);
     const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
-    const options = { channel: 'beta' as const, installed: { version: '0.1.0', versionCode: 1 }, platform: 'android' as const, publicKey, storage, urls: () => ['https://release.test/beta.json'] };
-    const legacy = createUpdates({ ...options, http: { text: async () => signed() } });
+    const options = { receivePrereleases: true, installed, platform: 'android' as const, publicKey, storage, urls: feedUrls };
+    const legacy = createUpdates({ ...options, http: { text: async url => { if (url.endsWith('stable.json')) throw Error('Offline'); return signed(); } } });
     await legacy.check(); expect(legacy.getSnapshot()).toMatchObject({ phase: 'error', error: 'channel' });
-    const beta = createUpdates({ ...options, http: { text: async () => signed({ ...manifest(), channel: 'beta' }) } });
-    await beta.check(); expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'beta' } });
+    const beta = createUpdates({ ...options, http: { text: async url => signed(url.endsWith('beta.json') ? { ...manifest(), channel: 'beta' } : manifest(99)) } });
+    await beta.check(); expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 99 } });
     expect(data.get('ss_update_highest_seen')).toBe('99');
     expect(data.get('ss_update_highest_seen_beta')).toBe('2');
+    const replay = createUpdates({ ...options, http: { text: async url => signed(url.endsWith('beta.json') ? { ...manifest(1), channel: 'beta' } : manifest(98)) } });
+    await replay.check(); expect(replay.getSnapshot()).toMatchObject({ phase: 'error', error: 'rollback' });
+  });
+  it('checks only ordinary releases by default and chooses the newest authenticated release when opted in', async () => {
+    let stable = manifest(2), prerelease = manifest(4);
+    const text = vi.fn(async (url: string) => signed(url.endsWith('beta.json') ? { ...prerelease, channel: 'beta' } : { ...stable, channel: 'stable' }));
+    const beta = createUpdates({ http: { text }, installed, platform: 'android', publicKey, urls: feedUrls });
+    await beta.check();
+    expect(text.mock.calls.map(call => call[0])).toEqual(feedUrls('stable'));
+    expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'stable', versionCode: 2 } });
+    await beta.setReceivePrereleases(true);
+    expect(text.mock.calls.slice(1).map(call => call[0])).toEqual([...feedUrls('stable'), ...feedUrls('beta')]);
+    expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'beta', versionCode: 4 } });
+    stable = manifest(4); prerelease = manifest(4);
+    await beta.check(); expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'stable', versionCode: 4 } });
+    stable = manifest(5);
+    await beta.check(); expect(beta.getSnapshot()).toMatchObject({ phase: 'available', manifest: { channel: 'stable', versionCode: 5 } });
+  });
+  it('compares the platform versions across feeds even when the prerelease is newer overall', async () => {
+    const appImage = { ...manifest().artifacts.android!, filename: 'SoundSense.AppImage' };
+    const stable: UpdateManifest = { ...manifest(4), platforms: { desktop: { version: '0.4.0', versionCode: 4 } }, artifacts: { 'linux-appimage': appImage } };
+    const prerelease: UpdateManifest = { ...manifest(5), channel: 'beta', platforms: { desktop: { version: '0.3.0', versionCode: 3 } }, artifacts: { 'linux-appimage': appImage } };
+    const updates = createUpdates({ http: { text: async url => signed(url.endsWith('beta.json') ? prerelease : stable) }, installed, platform: 'linux-appimage', publicKey, urls: feedUrls, receivePrereleases: true });
+    await updates.check(); expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 4 } });
+  });
+  it('uses the ordinary Windows installer when a newer prerelease only has a Linux build', async () => {
+    const artifact = manifest().artifacts.android!;
+    const stable: UpdateManifest = { ...manifest(4), artifacts: { 'windows-x64': { ...artifact, filename: 'SoundSense-setup.exe' } } };
+    const prerelease: UpdateManifest = { ...manifest(5), channel: 'beta', artifacts: { 'linux-appimage': { ...artifact, filename: 'SoundSense.AppImage' } } };
+    const updates = createUpdates({ http: { text: async url => signed(url.endsWith('beta.json') ? prerelease : stable) }, installed, platform: 'windows-x64', publicKey, urls: feedUrls, receivePrereleases: true });
+    await updates.check();
+    expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 4 } });
+  });
+  it('uses the verified feed if the other is offline or invalid', async () => {
+    let betaBroken = true;
+    const updates = createUpdates({ http: { async text(url) {
+      if (url.endsWith('beta.json')) return betaBroken ? '{}' : signed({ ...manifest(4), channel: 'beta' });
+      if (!betaBroken) throw Error('Offline');
+      return signed();
+    } }, installed, platform: 'android', publicKey, urls: feedUrls, receivePrereleases: true });
+    await updates.check(); expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 2 } });
+    betaBroken = false;
+    await updates.check(); expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 4 } });
+  });
+  it('waits for ordinary releases to catch up after opt-out and never offers a downgrade', async () => {
+    let ordinaryVersion = 2;
+    const text = vi.fn(async (url: string) => signed(url.endsWith('beta.json') ? { ...manifest(4), channel: 'beta' } : manifest(ordinaryVersion)));
+    const installer = { download: vi.fn(async () => 'token'), install: vi.fn(async () => 'opened' as const) };
+    const updates = createUpdates({ http: { text }, installed: { version: '0.4.0', versionCode: 4 }, platform: 'android', publicKey, urls: feedUrls, receivePrereleases: true, installer });
+    await updates.check(); expect(updates.getSnapshot().phase).toBe('current');
+    text.mockClear(); await updates.setReceivePrereleases(false);
+    expect(text.mock.calls.map(call => call[0])).toEqual(feedUrls('stable'));
+    expect(updates.getSnapshot()).toMatchObject({ phase: 'behind', manifest: { versionCode: 2 } });
+    await updates.download(); await updates.install();
+    expect(installer.download).not.toHaveBeenCalled(); expect(installer.install).not.toHaveBeenCalled();
+    ordinaryVersion = 4;
+    await updates.check(); expect(updates.getSnapshot().phase).toBe('current');
+    ordinaryVersion = 5;
+    await updates.check(); expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 5 } });
+  });
+  it('discards an in-flight prerelease download after opting out and offers the stable build', async () => {
+    let finish!: (value: string) => void, signal!: AbortSignal;
+    const installer = { download: vi.fn((_artifact, _progress, abort: AbortSignal) => { signal = abort; return new Promise<string>(resolve => finish = resolve); }), install: vi.fn(async () => 'opened' as const) };
+    const updates = createUpdates({ http: { text: async url => signed(url.endsWith('beta.json') ? { ...manifest(4), channel: 'beta' } : manifest(2)) }, installed, platform: 'android', publicKey, urls: feedUrls, receivePrereleases: true, installer });
+    await updates.check(); const pending = updates.download();
+    await updates.setReceivePrereleases(false);
+    expect(signal.aborted).toBe(true);
+    finish('beta-token'); await pending; await updates.install();
+    expect(installer.install).not.toHaveBeenCalled();
+    expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 2 } });
+  });
+  it('ignores a prerelease response that arrives after opting out during a check', async () => {
+    let finish!: (value: string) => void, signal: AbortSignal | undefined;
+    const updates = createUpdates({ http: { async text(url, abort) {
+      if (url.endsWith('stable.json')) return signed();
+      signal = abort;
+      return new Promise<string>(resolve => finish = resolve);
+    } }, installed, platform: 'android', publicKey, urls: feedUrls, receivePrereleases: true });
+    const pending = updates.check();
+    await updates.setReceivePrereleases(false);
+    expect(signal?.aborted).toBe(true);
+    finish(signed({ ...manifest(4), channel: 'beta' })); await pending;
+    expect(updates.getSnapshot()).toMatchObject({ phase: 'available', manifest: { versionCode: 2 } });
   });
   it('offers a release only to the platforms it changed', async () => {
     const appImage = { filename: 'SoundSense.AppImage', sha256: 'cd'.repeat(32), size: 99, urls: ['https://mirror.test/SoundSense.AppImage'] };
@@ -93,7 +179,7 @@ describe('signed update trust and fallback', () => {
   });
   it('reads the manifest through the GitHub API with the raw media type, then jsDelivr, then raw.githubusercontent.com', async () => {
     const { releaseFileUrls, repositoryHeaders } = await import('../../src/core/repository');
-    const urls = releaseFileUrls('beta.json');
+    const urls = releaseFileUrls('stable.json');
     expect(urls.map(url => new URL(url).hostname)).toEqual(['api.github.com', 'fastly.jsdelivr.net', 'raw.githubusercontent.com']);
     expect(repositoryHeaders(urls[0]!)).toEqual({ Accept: 'application/vnd.github.raw' }); expect(repositoryHeaders(urls[1]!)).toBeUndefined();
     const text = vi.fn(async () => { throw new Error('blocked'); });

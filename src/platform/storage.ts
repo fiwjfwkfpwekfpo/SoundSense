@@ -7,6 +7,9 @@ interface NativeState {
   remove(options: { key: string }): Promise<void>;
 }
 const android = registerPlugin<NativeState>('StateStore');
+export interface AppStorage extends Storage {
+  flush?(keys?: readonly string[]): Promise<void>;
+}
 /** Desktop: one file per key in the XDG folders (desktop/state.mjs); the main process serializes writes per key. */
 function desktopState(): NativeState | undefined {
   const bridge = desktop; if (!bridge) return undefined;
@@ -14,7 +17,7 @@ function desktopState(): NativeState | undefined {
     writeChunk: () => Promise.reject(new Error('Not used on desktop')) };
 }
 /** Core keeps a synchronous port; Android (AtomicFile) and desktop (files) persist commits off the UI thread. */
-export async function createStorage(): Promise<Storage | undefined> {
+export async function createStorage(): Promise<AppStorage | undefined> {
   let browser: Storage | undefined;
   try { browser = window.localStorage; } catch { /* Native storage still works if WebView storage is disabled. */ }
   const native = desktopState() ?? (Capacitor.isNativePlatform() ? android : undefined);
@@ -29,7 +32,7 @@ export async function createStorage(): Promise<Storage | undefined> {
     // (Desktop skips it: Chromium's 10 MB localStorage quota would reject a large library.)
     if (browser && !desktop) for (const [key, value] of values) browser.setItem(key, value);
   } catch { return browser; }
-  const failed = () => window.dispatchEvent(new Event('app:storage-error'));
+  const failed = () => { window.dispatchEvent(new Event('app:storage-error')); };
   /*
    * Every bridge message is parsed on the Android UI thread. Writing the whole library
    * (megabytes) on each change froze input for seconds. So writes are coalesced per key
@@ -39,22 +42,30 @@ export async function createStorage(): Promise<Storage | undefined> {
    */
   const written = new Map<string, string>(values), dirty = new Map<string, { since: number; timer: ReturnType<typeof setTimeout> }>();
   let chain: Promise<void> = Promise.resolve();
+  let writingKey: string | undefined;
   // Android parses bridge messages on the UI thread, so large values go in pieces there.
   // Electron IPC has no such cost, and one message keeps a desktop write atomic.
   const CHUNK = desktop ? Infinity : 96 * 1024;
   const commit = (key: string) => {
     const entry = dirty.get(key); if (entry) clearTimeout(entry.timer); dirty.delete(key);
-    const value = values.get(key); if (value === undefined || written.get(key) === value) return;
-    written.set(key, value);
+    const value = values.get(key); if (value === undefined) return;
     chain = chain.then(async () => {
-      if (values.get(key) !== value) return; // A newer value is already scheduled.
-      if (value.length <= CHUNK) { await native.write({ key, value }); return; }
-      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, count = Math.ceil(value.length / CHUNK);
-      for (let index = 0; index < count; index++) {
-        await native.writeChunk({ key, id, index, count, data: value.slice(index * CHUNK, (index + 1) * CHUNK) });
-        if (index < count - 1) await new Promise(resolve => setTimeout(resolve, 0));
+      if (values.get(key) !== value || written.get(key) === value) return;
+      writingKey = key;
+      try {
+        if (value.length <= CHUNK) await native.write({ key, value });
+        else {
+          const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, count = Math.ceil(value.length / CHUNK);
+          for (let index = 0; index < count; index++) {
+            await native.writeChunk({ key, id, index, count, data: value.slice(index * CHUNK, (index + 1) * CHUNK) });
+            if (index < count - 1) await new Promise(resolve => setTimeout(resolve, 0));
+          }
+        }
+        written.set(key, value);
+      } finally {
+        writingKey = undefined;
       }
-    }).catch(() => { written.delete(key); failed(); });
+    }).catch(failed);
   };
   const schedule = (key: string) => {
     const now = Date.now(), entry = dirty.get(key), since = entry?.since ?? now;
@@ -67,15 +78,36 @@ export async function createStorage(): Promise<Storage | undefined> {
   window.addEventListener?.('pagehide', flush);
   // Desktop: the window waits for this before it closes, so nothing written in the last second is lost.
   desktop?.onFlush(async () => { flush(); await chain; });
-  const store: Storage = {
+  const store: AppStorage = {
     get length() { return values.size; },
     key(index) { return [...values.keys()][index] ?? null; },
     getItem(key) { return values.get(key) ?? null; },
     // AtomicFile is authoritative after migration. A second synchronous WebView
     // localStorage commit can block the first frames of a transition for large libraries.
     setItem(key, value) { values.set(key, value); schedule(key); },
-    removeItem(key) { values.delete(key); written.delete(key); const entry = dirty.get(key); if (entry) clearTimeout(entry.timer); dirty.delete(key); try { browser?.removeItem(key); } catch {} void native.remove({ key }).catch(failed); },
+    removeItem(key) {
+      values.delete(key);
+      const entry = dirty.get(key); if (entry) clearTimeout(entry.timer); dirty.delete(key);
+      try { browser?.removeItem(key); } catch {}
+      const remove = () => native.remove({ key }).then(() => { written.delete(key); }).catch(failed);
+      if (writingKey === key) chain = chain.then(remove);
+      else {
+        const removal = remove();
+        chain = chain.then(() => removal);
+      }
+    },
     clear() { for (const key of [...values.keys()]) this.removeItem(key); },
+    async flush(keys = [...dirty.keys()]) {
+      while (true) {
+        const snapshot = keys.map(key => values.get(key));
+        for (const key of keys) commit(key);
+        const pending = chain;
+        await pending;
+        if (pending !== chain || keys.some((key, index) => values.get(key) !== snapshot[index])) continue;
+        if (keys.some(key => values.get(key) !== written.get(key))) throw new Error('Cannot flush application state');
+        return;
+      }
+    },
   };
   return store;
 }

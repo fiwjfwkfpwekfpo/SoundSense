@@ -1,17 +1,15 @@
 import { verifyAsync } from '@noble/ed25519';
 import pinnedKey from './update-key.json';
-import { APP_CHANNEL } from './build';
 import { releaseFileUrls, repositoryHeaders } from './repository';
-import type { ReleaseChannel } from './build';
 import type { HttpClient } from './http';
 import type { Unsubscribe } from './types';
 
 export const UPDATE_CONTEXT = 'SoundSense/update-manifest/v1\n';
-export const DEFAULT_UPDATE_URLS: readonly string[] = releaseFileUrls(`${APP_CHANNEL}.json`);
+export type UpdateFeed = 'stable' | 'beta';
 export type UpdatePlatform = 'android' | 'linux-appimage' | 'windows' | 'windows-x64';
 export interface UpdateArtifact { filename: string; size: number; sha256: string; urls: readonly string[] }
 export interface UpdateManifest {
-  schema: 1; version: string; versionCode: number; publishedAt: string; channel?: ReleaseChannel;
+  schema: 1; version: string; versionCode: number; publishedAt: string; channel?: UpdateFeed;
   notes: { ru: readonly string[]; en: readonly string[] };
   /** Desktop changelog; `notes` are Android's. Older manifests have only `notes`. */
   desktopNotes?: { ru: readonly string[]; en: readonly string[] };
@@ -31,6 +29,7 @@ export interface UpdateInstaller {
 }
 export interface UpdatesApi {
   getSnapshot(): UpdateState; subscribe(listener: (state: UpdateState) => void): Unsubscribe;
+  setReceivePrereleases(enabled: boolean): Promise<void>;
   check(options?: { silent?: boolean }): Promise<void>; download(): Promise<void>; install(): Promise<void>; cancel(): void;
   readonly supported: boolean; readonly installed: { version: string; versionCode: number };
 }
@@ -66,73 +65,119 @@ export async function verifyUpdate(text: string, publicKey = pinnedKey.publicKey
 }
 /**
  * The manifest as one platform sees it: its own version and changelog. Undefined when the release has
- * nothing for this platform yet (a channel that has never shipped it).
+ * nothing for this platform yet.
  */
 export function forPlatform(manifest: UpdateManifest, platform: UpdatePlatform): UpdateManifest | undefined {
+  if (!manifest.artifacts[platform]) return undefined;
   const key = platform === 'android' ? 'android' : 'desktop';
   const notes = key === 'desktop' ? manifest.desktopNotes ?? manifest.notes : manifest.notes;
   if (!manifest.platforms) return { ...manifest, notes };
   const target = manifest.platforms[key];
   return target ? { ...manifest, version: target.version, versionCode: target.versionCode, notes } : undefined;
 }
-export function createUpdates(options: { http: HttpClient; installed: { version: string; versionCode: number }; platform: UpdatePlatform; channel?: ReleaseChannel; urls: () => readonly string[]; installer?: UpdateInstaller; storage?: Pick<Storage, 'getItem' | 'setItem'>; publicKey?: string }): UpdatesApi {
+export function createUpdates(options: { http: HttpClient; installed: { version: string; versionCode: number }; platform: UpdatePlatform; receivePrereleases?: boolean; urls?: (feed: UpdateFeed) => readonly string[]; installer?: UpdateInstaller; storage?: Pick<Storage, 'getItem' | 'setItem'>; publicKey?: string }): UpdatesApi {
   let state: UpdateState = { phase: 'idle', downloaded: 0, total: 0 }, token = '', controller: AbortController | undefined;
+  let receivePrereleases = options.receivePrereleases === true;
   // Ed25519 verification in JS is slow on phones; periodic checks usually fetch the same manifest.
-  let verified: { text: string; manifest: UpdateManifest } | undefined;
-  // Rollback protection is per channel: the newest manifest seen from that channel. It does not start
-  // at the installed version, so switching from beta to an older stable is not a "rollback" error.
-  const channel = options.channel ?? 'stable';
-  const highestKey = channel === 'stable' ? 'ss_update_highest_seen' : `ss_update_highest_seen_${channel}`;
-  let highest = 0;
-  try { highest = Number(options.storage?.getItem(highestKey)) || 0; } catch {}
+  const verified = new Map<UpdateFeed, { text: string; manifest: UpdateManifest }>();
+  // Keep the existing counters so opting out can return to the ordinary feed immediately.
+  const highestKey = { stable: 'ss_update_highest_seen', beta: 'ss_update_highest_seen_beta' };
+  const highest = { stable: 0, beta: 0 };
+  for (const feed of ['stable', 'beta'] as const) {
+    try {
+      const saved = Number(options.storage?.getItem(highestKey[feed]));
+      if (Number.isSafeInteger(saved) && saved > 0) highest[feed] = saved;
+    } catch { /* The in-memory counter still guards this session. */ }
+  }
   const listeners = new Set<(state: UpdateState) => void>();
   const publish = (value: UpdateState) => { state = value; for (const listener of listeners) listener(state); };
-  return {
+
+  async function readFeed(feed: UpdateFeed, signal: AbortSignal): Promise<{ source: string; manifest?: UpdateManifest } | { error: NonNullable<UpdateState['error']> }> {
+    let error: NonNullable<UpdateState['error']> = 'network';
+    const urls = options.urls?.(feed) ?? releaseFileUrls(`${feed}.json`);
+    for (const url of [...new Set(urls)].slice(0, 12)) {
+      if (signal.aborted) break;
+      if (!https(url)) { error = 'invalid'; continue; }
+      try {
+        const headers = repositoryHeaders(url), text = await options.http.text(url, signal, headers ? { headers } : undefined);
+        if (signal.aborted) break;
+        const cached = verified.get(feed);
+        const manifest = cached?.text === text ? cached.manifest : await verifyUpdate(text, options.publicKey);
+        if (signal.aborted) break;
+        if ((manifest.channel ?? 'stable') !== feed) throw new UpdateFailure('channel');
+        if (manifest.versionCode < highest[feed]) throw new UpdateFailure('rollback');
+        verified.set(feed, { text, manifest });
+        if (manifest.versionCode > highest[feed]) {
+          highest[feed] = manifest.versionCode;
+          try { options.storage?.setItem(highestKey[feed], String(manifest.versionCode)); } catch { /* In-memory counter already updated. */ }
+        }
+        return { source: url, manifest: forPlatform(manifest, options.platform) };
+      } catch (failure) { if (failure instanceof UpdateFailure) error = failure.code; }
+    }
+    return { error };
+  }
+
+  const api: UpdatesApi = {
     supported: !!options.installer, installed: options.installed, getSnapshot: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    async setReceivePrereleases(enabled) {
+      if (enabled === receivePrereleases) return;
+      receivePrereleases = enabled;
+      const active = ['downloading', 'ready', 'permission', 'installing'].includes(state.phase);
+      // An ordinary update already in progress can finish under either preference.
+      if (active && (enabled || state.manifest?.channel !== 'beta')) return;
+      controller?.abort(); token = '';
+      publish({ phase: 'idle', downloaded: 0, total: 0 });
+      await api.check();
+    },
     async check(checkOptions = {}) {
       if (['downloading', 'ready', 'permission', 'installing', 'checking'].includes(state.phase)) return;
       controller?.abort(); const current = controller = new AbortController();
       // A background check never flashes "checking" or replaces a known result with a network error.
       const before = state, silent = !!checkOptions.silent && ['available', 'current', 'behind'].includes(before.phase);
-      if (!silent) publish({ phase: 'checking', downloaded: 0, total: 0 }); let error: UpdateState['error'] = 'network';
-      for (const url of [...new Set(options.urls())].slice(0, 12)) {
-        if (!https(url)) { error = 'invalid'; continue; }
-        try {
-          const headers = repositoryHeaders(url), text = await options.http.text(url, current.signal, headers ? { headers } : undefined);
-          const manifest = verified?.text === text ? verified.manifest : await verifyUpdate(text, options.publicKey);
-          verified = { text, manifest };
-          if (current.signal.aborted) return;
-          // Manifests published before channel separation belong to the original stable package.
-          if ((manifest.channel ?? 'stable') !== channel) throw new UpdateFailure('channel');
-          if (manifest.versionCode < highest) throw new UpdateFailure('rollback');
-          highest = Math.max(highest, manifest.versionCode); try { options.storage?.setItem(highestKey, String(highest)); } catch {}
-          // 'behind': the chosen channel is older than what is installed (beta → stable). Android cannot
-          // downgrade in place; the update arrives once that channel releases a newer build.
-          // Compared with this platform's version: an Android-only release is not an update for the desktop app.
-          const own = forPlatform(manifest, options.platform);
-          if (!own) { publish({ phase: 'current', source: url, downloaded: 0, total: 0 }); return; }
-          publish({ phase: own.versionCode > options.installed.versionCode ? 'available' : own.versionCode < options.installed.versionCode ? 'behind' : 'current', manifest: own, source: url, downloaded: 0, total: own.artifacts[options.platform]?.size ?? 0 }); return;
-        } catch (failure) { if (current.signal.aborted) return; if (failure instanceof UpdateFailure) error = failure.code; }
+      if (!silent) publish({ phase: 'checking', downloaded: 0, total: 0 });
+      const feeds: UpdateFeed[] = receivePrereleases ? ['stable', 'beta'] : ['stable'];
+      const results = await Promise.all(feeds.map(feed => readFeed(feed, current.signal)));
+      if (current.signal.aborted) return;
+      const candidates = results.filter(result => 'source' in result);
+      // Compare platform versions. Equal builds prefer the ordinary release, including a dual-published build.
+      const newest = candidates.sort((a, b) => (b.manifest?.versionCode ?? 0) - (a.manifest?.versionCode ?? 0))[0];
+      if (newest) {
+        const manifest = newest.manifest;
+        const difference = (manifest?.versionCode ?? options.installed.versionCode) - options.installed.versionCode;
+        publish({ phase: difference > 0 ? 'available' : difference < 0 ? 'behind' : 'current', manifest, source: newest.source, downloaded: 0, total: manifest?.artifacts[options.platform]?.size ?? 0 });
+        return;
       }
-      if (silent) { if (state !== before) publish(before); return; }
-      publish({ phase: 'error', error, downloaded: 0, total: 0 });
+      if (silent) return;
+      const errors = results.flatMap(result => 'error' in result ? [result.error] : []);
+      publish({ phase: 'error', error: errors.find(error => error !== 'network') ?? 'network', downloaded: 0, total: 0 });
     },
     async download() {
-      if (!['available', 'error'].includes(state.phase) || !state.manifest) return;
-      const artifact = state.manifest.artifacts[options.platform];
+      const manifest = state.manifest;
+      if (!['available', 'error'].includes(state.phase) || !manifest || manifest.versionCode <= options.installed.versionCode || manifest.channel === 'beta' && !receivePrereleases) return;
+      const artifact = manifest.artifacts[options.platform];
       if (!options.installer || !artifact) { publish({ ...state, phase: 'error', error: 'unsupported' }); return; }
       controller?.abort(); const current = controller = new AbortController(); token = '';
       publish({ ...state, phase: 'downloading', downloaded: 0, total: artifact.size, error: undefined });
-      try { token = await options.installer.download(artifact, bytes => { if (!current.signal.aborted) publish({ ...state, downloaded: Math.min(artifact.size, Math.max(0, bytes)) }); }, current.signal, state.manifest.versionCode); if (!current.signal.aborted) publish({ ...state, phase: 'ready', downloaded: artifact.size }); }
+      try {
+        const downloadedToken = await options.installer.download(artifact, bytes => { if (!current.signal.aborted) publish({ ...state, downloaded: Math.min(artifact.size, Math.max(0, bytes)) }); }, current.signal, manifest.versionCode);
+        if (!current.signal.aborted) { token = downloadedToken; publish({ ...state, phase: 'ready', downloaded: artifact.size }); }
+      }
       catch { if (!current.signal.aborted) publish({ ...state, phase: 'error', error: 'download' }); }
     },
     async install() {
-      if (!options.installer || !token || !['ready', 'permission'].includes(state.phase)) return;
+      if (!options.installer || !token || !['ready', 'permission'].includes(state.phase) || state.manifest?.channel === 'beta' && !receivePrereleases) return;
+      controller?.abort(); const current = controller = new AbortController();
       publish({ ...state, phase: 'installing', error: undefined });
-      try { const result = await options.installer.install(token); publish({ ...state, phase: result === 'permission' ? 'permission' : 'ready' }); }
-      catch { publish({ ...state, phase: 'error', error: 'install' }); }
+      try { const result = await options.installer.install(token); if (!current.signal.aborted) publish({ ...state, phase: result === 'permission' ? 'permission' : 'ready' }); }
+      catch { if (!current.signal.aborted) publish({ ...state, phase: 'error', error: 'install' }); }
     },
-    cancel() { controller?.abort(); publish({ ...state, phase: state.manifest ? 'available' : 'idle', error: undefined, downloaded: 0 }); },
+    cancel() {
+      controller?.abort(); token = '';
+      const code = state.manifest?.versionCode;
+      const phase = code === undefined ? 'idle' : code > options.installed.versionCode ? 'available' : code < options.installed.versionCode ? 'behind' : 'current';
+      publish({ ...state, phase, error: undefined, downloaded: 0 });
+    },
   };
+  return api;
 }

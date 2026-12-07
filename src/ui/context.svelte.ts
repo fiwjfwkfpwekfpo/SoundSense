@@ -3,9 +3,9 @@ import type { AppApi } from '../core/api';
 import type { LibrarySnapshot, PlayerState, Playlist, Track } from '../core/types';
 import { SettingsStore } from './settings/store.svelte';
 import { Navigation } from './navigation.svelte';
-import { DEBUG_TOOLS } from '../core/build';
-import type { Profiler as BetaProfiler } from '../debug/profiler.svelte';
-import type { Trace as BetaTrace } from '../debug/trace.svelte';
+import type { DebugTools } from '../debug/runtime';
+import type { Profiler } from '../debug/profiler.svelte';
+import type { Trace } from '../debug/trace.svelte';
 import { translate } from './i18n';
 import { trackCount } from '../core/format';
 import { createAppearanceLoader } from './appearance/loader';
@@ -17,8 +17,6 @@ import type { EnvironmentState } from '../core/environment';
 import type { UpdateState } from '../core/updates';
 import { defaultSettings } from './settings/schema';
 const CONTEXT = Symbol('app-context');
-const Profiler = DEBUG_TOOLS ? (await import('../debug/profiler.svelte')).Profiler : undefined;
-const Trace = DEBUG_TOOLS ? (await import('../debug/trace.svelte')).Trace : undefined;
 export interface PlayerClock { position: number; at: number; playing: boolean; crossfade?: PlayerState['crossfade']; sleepTimer?: PlayerState['sleepTimer'] }
 function clockOf(state: PlayerState): PlayerClock { return { position: state.position, at: performance.now(), playing: state.playing && !state.resolving, crossfade: state.crossfade, sleepTimer: state.sleepTimer }; }
 /** True when two snapshots differ only in clock fields (position, crossfade progress, sleep countdown). */
@@ -46,9 +44,9 @@ export class UiModel {
     motion: { editing: false, draft: '', error: '', scrollTop: 0 },
   });
   nav = new Navigation();
-  profiler?: BetaProfiler;
-  /** Beta clock/beat trace (Diagnostics screen). */
-  trace?: BetaTrace;
+  profiler?: Profiler;
+  /** Clock and beat trace from the Diagnostics screen. */
+  trace?: Trace;
   toast = $state('');
   toastAction = $state<(() => void) | null>(null);
   environment = $state.raw<EnvironmentState>();
@@ -64,12 +62,14 @@ export class UiModel {
   scrollElement = $state<HTMLElement>();
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private subscriptions: (() => void)[];
-  constructor(readonly api: AppApi) {
-    if (Profiler) this.profiler = new Profiler(api, () => ({ route: this.nav.state.route.name, overlay: this.nav.overlay ?? '', settings: this.settings?.values ?? {} }));
-    if (Trace) this.trace = new Trace(api, () => ({ settings: this.settings?.values ?? {}, streams: this.streams, motion: this.appearance.groups.general.duration }));
+  constructor(readonly api: AppApi, readonly debug?: DebugTools) {
     this.library = api.library.getSnapshot(); this.player = api.player.getSnapshot(); this.clock = clockOf(this.player);
     this.settings = new SettingsStore(api.settings, () => api.extensions.settings.list());
     this.appearance = this.appearanceLoader.resolve(this.settings.values);
+    if (debug) {
+      this.profiler = new debug.Profiler(api, () => ({ route: this.nav.state.route.name, overlay: this.nav.overlay ?? '', settings: this.settings.values }));
+      this.trace = new debug.Trace(api, () => ({ settings: this.settings.values, streams: this.streams, motion: this.appearance.groups.general.duration }));
+    }
     this.environment = api.environment.getSnapshot(); this.importJob = api.imports.getSnapshot();
     let previousPhase = this.importJob?.phase;
     this.subscriptions = [api.extensions.events.on('registry:change', () => this.extensionRevision++), api.extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected' || this.streams[result.trackId] === result.provider) return; const next = { ...this.streams, [result.trackId]: result.provider }; const keys = Object.keys(next); if (keys.length > 50) delete next[keys[0]!]; this.streams = next; }), api.environment.subscribe(state => this.environment = state), api.imports.subscribe(job => {
@@ -78,7 +78,11 @@ export class UiModel {
       previousPhase = job?.phase;
     }),api.library.subscribe(data => this.library = data), api.player.subscribe(state => this.acceptPlayer(state))];
     // Plain text from plugins (already prefixed with the plugin's name).
-    const notify = (event: Event) => this.notify(String((event as CustomEvent).detail ?? '').slice(0, 260)); window.addEventListener('app:notify', notify); this.subscriptions.push(() => window.removeEventListener('app:notify', notify));
+    if (api.plugins) {
+      const notify = (event: Event) => this.notify(String((event as CustomEvent).detail ?? '').slice(0, 260));
+      window.addEventListener('app:notify', notify);
+      this.subscriptions.push(() => window.removeEventListener('app:notify', notify));
+    }
     if (api.audioSettings) { this.audioState = api.audioSettings.getSnapshot(); this.subscriptions.push(api.audioSettings.subscribe(value => this.audioState = value)); }
     if (api.offline) { this.offlineState = api.offline.getSnapshot(); this.subscriptions.push(api.offline.subscribe(value => this.offlineState = value)); }
     if (api.recommendations) { this.recommendationState = api.recommendations.getSnapshot(); this.subscriptions.push(api.recommendations.subscribe(value => this.recommendationState = value)); }
@@ -115,6 +119,7 @@ export class UiModel {
     if (!this.autoInstall) return;
     if (state.phase === 'ready') { this.autoInstall = false; void this.api.updates?.install(); }
     else if (state.phase === 'permission' || state.phase === 'error') { this.autoInstall = false; this.notify(state.phase === 'error' ? `update.error.${state.error ?? 'download'}` : 'update.phase.permission', undefined, () => this.nav.go({ name: 'updates' })); }
+    else if (state.phase !== 'downloading') this.autoInstall = false;
   }
   like(track: Track) { this.api.library.setLiked(track.id, !track.liked); this.api.haptics.pulse(); }
   play(ids: readonly string[], index = 0) {

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { useModel } from '../ui/context.svelte';
   import type { BeatPoint } from './trace.svelte';
-  /** Beta overlay: live clock/animation counters and the beat detector graph. */
+  /** Live clock and animation counters plus the beat detector graph. */
   const ui = useModel();
   let canvas = $state<HTMLCanvasElement>(), collapsed = $state(false);
   const hud = $derived(ui.trace?.hudState);

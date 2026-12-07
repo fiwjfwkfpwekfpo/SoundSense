@@ -36,6 +36,34 @@ describe('Android state persistence', () => {
     native.read.mockResolvedValue({ ss_library_v2: 'updated' }); browserWrite.mockRestore();
     expect((await createStorage())!.getItem('ss_library_v2')).toBe('updated');
   });
+  it('flushes the replacement value when a setting changes during a native write', async () => {
+    vi.stubGlobal('window', { localStorage: memory() }); native.read.mockResolvedValue({});
+    const storage = (await createStorage())!;
+    let finish!: () => void;
+    native.write.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    storage.setItem('ss_settings_v1', 'first');
+    const saving = storage.flush!();
+    await Promise.resolve();
+    storage.setItem('ss_settings_v1', 'second');
+    finish();
+    await saving;
+    expect(native.write.mock.calls.map(call => call[0].value)).toEqual(['first', 'second']);
+  });
+  it('removes a key after any active write to the same key', async () => {
+    vi.stubGlobal('window', { localStorage: memory() }); native.read.mockResolvedValue({});
+    const storage = (await createStorage())!;
+    let finish!: () => void;
+    native.write.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    storage.setItem('ss_settings_v1', 'pending');
+    const saving = storage.flush!();
+    await Promise.resolve();
+    storage.removeItem('ss_settings_v1');
+    expect(storage.getItem('ss_settings_v1')).toBeNull();
+    expect(native.remove).not.toHaveBeenCalled();
+    finish();
+    await saving;
+    expect(native.remove).toHaveBeenCalledWith({ key: 'ss_settings_v1' });
+  });
   it('coalesces rapid writes and sends large values in pieces', async () => {
     vi.stubGlobal('window', { localStorage: memory() }); native.read.mockResolvedValue({ ss_x: 'a' });
     const storage = (await createStorage())!; vi.useFakeTimers();

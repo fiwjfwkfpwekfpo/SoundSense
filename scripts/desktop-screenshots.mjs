@@ -2,7 +2,7 @@
 /**
  * Desktop screenshots on the built-in demo library (no accounts, no personal data):
  *   node scripts/desktop-screenshots.mjs [outputFolder]
- * Starts the beta dev server and opens it in Chromium at 1440 × 900 with a stand-in for the Electron bridge,
+ * Starts the dev server and opens it in Chromium at 1440 × 900 with a stand-in for the Electron bridge,
  * so the real desktop layout is shown (side navigation, player bar, two-column player with lyrics).
  * The colour pack is "Amethyst". Plugin catalog requests are answered from the local plugins/ folder.
  */
@@ -14,7 +14,7 @@ const out = process.argv[2] ?? 'docs/screens/desktop';
 mkdirSync(out, { recursive: true });
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || ['/usr/bin/thorium-browser', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(path => existsSync(path));
 const PORT = 5183, base = `http://127.0.0.1:${PORT}`;
-const server = spawn('npm', ['run', 'dev:beta', '--', '--port', String(PORT)], { stdio: 'ignore', detached: true });
+const server = spawn('npm', ['run', 'dev', '--', '--port', String(PORT)], { stdio: 'ignore', detached: true });
 for (let i = 0; i < 80; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
 
 /** Minimal stand-in for desktop/preload.cjs: in-memory state, no files, no waveform backend. */
@@ -39,7 +39,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.addInitScript(fakeBridge);
-  await page.addInitScript(() => localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, appearanceColors: 'amethyst', appearanceColorsBase: 'amethyst', appearanceAutoSuggest: false })));
+  await page.addInitScript(() => localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, appearanceColors: 'amethyst', appearanceColorsBase: 'amethyst', appearanceAutoSuggest: false, plugins: true })));
   // Colour grading for the demo shots: the built-in covers are monochrome and follow the palette,
   // so a saturated palette plus a per-cover hue shift keeps the screenshots lively.
   await page.addInitScript(() => {

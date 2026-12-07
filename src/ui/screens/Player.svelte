@@ -6,7 +6,6 @@
   import type { Waveform as WaveformData } from '../../core/types';
   import TrackArtwork from '../components/TrackArtwork.svelte';
   import PlayerBackground from '../components/PlayerBackground.svelte';
-  import BeatVisuals from '../components/BeatVisuals.svelte';
   import Waveform from '../components/Waveform.svelte';
   import WaveformZoom from '../components/WaveformZoom.svelte';
   import ProgressBar from '../components/ProgressBar.svelte';
@@ -16,6 +15,8 @@
   import VolumeControl from '../components/VolumeControl.svelte';
   import { isDesktop } from '../../platform/desktop';
   const ui = useModel();
+  let beatEnabled = $derived(!!ui.appearance.groups.general.duration && (ui.settings.values.beatPulse || ui.settings.values.beatParticles));
+  let beatVisuals = $derived(beatEnabled ? import('../components/BeatVisuals.svelte') : undefined);
   let currentId = $derived(ui.track?.id);
   let waveform = $state<WaveformData | null>(null);
   let waveformId = $state('');
@@ -67,7 +68,7 @@
 <section class="player" data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} title={ui.t('player.swipeHint')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={reset} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
   {#if ui.track && ui.player}
     <PlayerBackground />
-    <BeatVisuals />
+    {#if beatVisuals}{#await beatVisuals then { default: BeatVisuals }}<BeatVisuals />{/await}{/if}
     <div class="split" class:wide>
     <div class="player-content">
       <header class="toolbar"><button class="icon-button" aria-label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()}><Icon name="chevron-down" size="l" /></button><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button sound-button" class:active={soundChanged} aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" /></button>{/if}<button class="icon-button" aria-label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })}><Icon name="more" /></button></div></header>

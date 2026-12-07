@@ -258,11 +258,11 @@ public class SystemUiPlugin extends Plugin {
         analysis.execute(() -> {
             try {
                 if (cancelled.get()) throw new InterruptedException("Waveform superseded");
-                JSObject cached = cache().read(uri);
+                JSObject cached = cache().read(uri, call.getBoolean("rhythm", false));
                 if (cached != null && (!call.getBoolean("loudness", false) || cached.has("loudness")) && (!call.getBoolean("rhythm", false) || cached.has("rhythm"))) { call.resolve(cached); return; }
                 if (WaveformCache.defer(getContext())) { JSObject deferred = new JSObject(); deferred.put("samples", new JSArray()); deferred.put("status", "deferred"); call.resolve(deferred); return; }
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 5);
-                JSObject result = AudioWaveform.read(getContext(), uri, duration, cancelled, value -> notifyListeners("waveformProgress", value), cache());
+                JSObject result = AudioWaveform.read(getContext(), uri, duration, call.getBoolean("rhythm", false), cancelled, value -> notifyListeners("waveformProgress", value), cache());
                 result.put("uri", uri); notifyListeners("waveformProgress", result); call.resolve(result);
             }
             catch (Exception error) { call.reject("Waveform unavailable", error); }
@@ -279,14 +279,14 @@ public class SystemUiPlugin extends Plugin {
             CachedMediaSource source = null;
             try {
                 if (cancelled.get()) throw new InterruptedException("Waveform superseded");
-                JSObject cached = cache().read(key);
+                JSObject cached = cache().read(key, call.getBoolean("rhythm", false));
                 if (cached != null && (!call.getBoolean("loudness", false) || cached.has("loudness")) && (!call.getBoolean("rhythm", false) || cached.has("rhythm"))) { call.resolve(cached); return; }
                 if (WaveformCache.defer(getContext())) { JSObject deferred = new JSObject(); deferred.put("samples", new JSArray()); deferred.put("status", "deferred"); call.resolve(deferred); return; }
                 MusicCache music = MusicCache.get(getContext()); String offline = music.offlineUri(id), uri = offline != null ? offline : music.streamUri(id);
                 if (uri == null) { call.reject("Stream is not prepared yet", "NOT_READY"); return; }
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 5);
                 source = CachedMediaSource.create(music.source(id, offline != null), android.net.Uri.parse(uri), cancelled);
-                JSObject result = AudioWaveform.read(getContext(), key, source, duration, cancelled, value -> notifyListeners("waveformProgress", value), cache());
+                JSObject result = AudioWaveform.read(getContext(), key, source, duration, call.getBoolean("rhythm", false), cancelled, value -> notifyListeners("waveformProgress", value), cache());
                 result.put("uri", key); notifyListeners("waveformProgress", result); call.resolve(result);
             }
             catch (Exception error) { call.reject("Waveform unavailable", error); }
@@ -314,13 +314,33 @@ public class SystemUiPlugin extends Plugin {
     }
 
     @PluginMethod public void sampleFrames(PluginCall call) { frames.sample(call, getActivity()); }
-    /** Update channel chosen in Settings; beta also enables native diagnostics. */
-    @PluginMethod public void setReleaseChannel(PluginCall call) {
-        String channel = call.getString("channel", "");
-        if (!"stable".equals(channel) && !"beta".equals(channel)) { call.reject("Unknown channel"); return; }
-        ReleaseChannel.set(getContext(), channel);
-        getActivity().runOnUiThread(() -> android.webkit.WebView.setWebContentsDebuggingEnabled(ReleaseChannel.debug));
-        JSObject result = new JSObject(); result.put("channel", channel); call.resolve(result);
+    @PluginMethod public void getLegacyReleaseChannel(PluginCall call) {
+        JSObject result = new JSObject();
+        String channel = DebugSettings.legacyChannel(getContext());
+        if (channel != null) result.put("channel", channel);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void setDebugSettings(PluginCall call) {
+        boolean tools = Boolean.TRUE.equals(call.getBoolean("tools", false));
+        boolean webView = Boolean.TRUE.equals(call.getBoolean("webView", false));
+        boolean discardLegacy = Boolean.TRUE.equals(call.getBoolean("discardLegacy", false));
+        getActivity().runOnUiThread(() -> {
+            boolean toolsChanged = DebugSettings.tools != tools;
+            boolean webViewChanged = DebugSettings.webView != webView;
+            DebugSettings.set(getContext(), tools, webView, discardLegacy);
+            if (webViewChanged) android.webkit.WebView.setWebContentsDebuggingEnabled(webView);
+            if (toolsChanged) {
+                if (tools) {
+                    PlaybackDiagnostics.init(getContext());
+                    if (getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) MainThreadWatchdog.start();
+                } else {
+                    MainThreadWatchdog.stop();
+                    frames.dispose();
+                }
+            }
+            call.resolve();
+        });
     }
 
     /** The Storage Access Framework grants access only to the document the user creates. */

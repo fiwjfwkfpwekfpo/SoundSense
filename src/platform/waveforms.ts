@@ -71,38 +71,52 @@ export function createWaveforms(library: LibraryApi, diagnostics?: import('../co
     }
     return pending;
   };
-  /*
-   * Full device analysis (loudness + bass rhythm) of one track, shared by loudness
-   * normalization and beat visuals: one decode, and the two never cancel each other.
-   * SoundCloud already supplies the waveform, so its analysis never replaces the shown wave.
-   */
-  const analyses = new Map<string, Promise<Waveform | undefined>>();
-  function analyze(id: string): Promise<Waveform | undefined> {
-    if (!backend) return Promise.resolve(undefined);
-    const known = analyses.get(id); if (known) return known;
-    const track = library.getTrack(id); if (!track?.duration) return Promise.resolve(undefined);
+  // Wait for a displayed waveform before supplemental analysis: native jobs for the same key
+  // supersede each other. SoundCloud's server wave remains the displayed wave throughout.
+  const analyses = new Map<string, { rhythm: boolean; task: Promise<Waveform | undefined>; signal?: AbortSignal }>();
+  async function analyze(id: string, rhythm: boolean, signal?: AbortSignal): Promise<Waveform | undefined> {
+    if (!backend || disposed || signal?.aborted) return;
+    const known = analyses.get(id);
+    if (known) {
+      const result = await known.task;
+      if ((!rhythm || known.rhythm && result?.rhythm) && !known.signal?.aborted) return result;
+      if (analyses.get(id) === known) analyses.delete(id);
+      return analyze(id, rhythm, signal);
+    }
+    const track = library.getTrack(id); if (!track?.duration) return;
     const source = track.sources.find(item => item.kind === 'local');
-    // Its progress never replaces the shown wave (SoundCloud's server wave, or an already cached one).
+    const cancel = () => { void backend.cancelWaveform({ uri: source?.externalId ?? `stream:${id}` }).catch(() => {}); };
     const task = (async () => {
-      try {
-        for (let attempt = 0; attempt < 20; attempt++) {
-          // The shown waveform may be decoding the same file: wait for it (its decode also stores loudness and rhythm).
-          const shown = cache.get(id); if (shown) await shown.catch(() => null);
-          loudnessOnly.add(id);
-          try { return source ? await backend.readWaveform({ uri: source.externalId, duration: track.duration, loudness: true, rhythm: true }) : await backend.readStreamWaveform({ id, duration: track.duration, loudness: true, rhythm: true }); }
-          catch (error) { const code = (error as { code?: string }).code; if (code !== 'NOT_READY' && !cache.has(id)) return undefined; await new Promise(resolve => setTimeout(resolve, code === 'NOT_READY' ? 1500 : 200)); }
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const shown = cache.get(id); if (shown) await shown.catch(() => null);
+        if (disposed || signal?.aborted) return;
+        loudnessOnly.add(id);
+        signal?.addEventListener('abort', cancel, { once: true });
+        try {
+          const options = { duration: track.duration, loudness: true, ...(rhythm ? { rhythm: true } : {}) };
+          return source ? await backend.readWaveform({ uri: source.externalId, ...options }) : await backend.readStreamWaveform({ id, ...options });
+        } catch (error) {
+          const code = (error as { code?: string }).code;
+          if (signal?.aborted || code !== 'NOT_READY' && !cache.has(id)) return;
+          await new Promise(resolve => setTimeout(resolve, code === 'NOT_READY' ? 1500 : 200));
+        } finally {
+          signal?.removeEventListener('abort', cancel);
+          loudnessOnly.delete(id);
         }
-        return undefined;
-      } finally { loudnessOnly.delete(id); }
+      }
     })();
-    analyses.set(id, task); void task.then(value => { if (!value) analyses.delete(id); });
+    const entry = { task, rhythm, signal };
+    analyses.set(id, entry);
+    const result = await task;
+    if ((result?.status !== 'ready' || signal?.aborted || rhythm) && analyses.get(id) === entry) analyses.delete(id);
     if (analyses.size > 8) analyses.delete(analyses.keys().next().value!);
-    return task;
+    return result;
   }
-  async function loudness(id: string): Promise<number | undefined> { const result = await analyze(id); return Number.isFinite(result?.loudness) ? result!.loudness : undefined; }
+  async function loudness(id: string): Promise<number | undefined> { const result = await analyze(id, false); return Number.isFinite(result?.loudness) ? result!.loudness : undefined; }
   /** Bass energy for beat visuals (20 frames per second). Old cache entries without it are analysed once more. */
-  async function rhythm(id: string): Promise<Uint8Array | undefined> {
-    const encoded = (await analyze(id))?.rhythm; if (!encoded) return undefined;
+  async function rhythm(id: string, signal?: AbortSignal): Promise<Uint8Array | undefined> {
+    const encoded = (await analyze(id, true, signal))?.rhythm;
+    if (!encoded || signal?.aborted) return;
     const text = atob(encoded), bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
     return bytes;
   }

@@ -19,10 +19,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MusicCachePlugin.class);
         registerPlugin(AccountsPlugin.class);
         registerPlugin(PlaybackPowerPlugin.class);
-        ReleaseChannel.init(this);
+        DebugSettings.init(this);
         super.onCreate(savedInstanceState);
-        // Remote WebView inspection follows the channel chosen in Settings, not the build.
-        android.webkit.WebView.setWebContentsDebuggingEnabled(ReleaseChannel.debug);
+        WebView.setWebContentsDebuggingEnabled(DebugSettings.webView);
         EdgeToEdge.enable(this);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attributes = getWindow().getAttributes();

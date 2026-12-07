@@ -1,52 +1,42 @@
 #!/usr/bin/env node
 /**
- * Release: checks → APK → signed manifest → `releases` branch of the GitHub repository → (the Telegram bot announces it).
- *
- *   node scripts/release/publish.mjs [--channel=stable|beta] [--skip-tests] [--skip-build]
- *                                    [--full-tests] [--skip-desktop] [--skip-windows] [--telegram] [--dry-run]
- *
- * The app looks at `<channel>.json` in the `releases` branch. If its versionCode is higher than the
- * installed one, the app downloads the APK listed there (size, SHA-256 and the Ed25519 signature
- * are checked on the device). The branch holds only the latest files of both channels and is
- * replaced by one commit on every release, so the repository does not grow with every APK.
- *
- * Version comes from package.json, release notes from src/core/release-notes.json. Empty notes for a platform
- * mean "no changes there": that platform is not built and keeps its previous build and version in the manifest,
- * so an Android-only release is not offered to the desktop app, and back.
- * Secrets (Telegram token, APK key) stay outside Git: .release/config.json and the local keystore.
+ * Builds, verifies and signs a release. Ordinary releases update stable.json; --prerelease updates
+ * beta.json. The first unified release writes both signed manifests and reuses the same artifacts.
+ * The release branch holds the APKs referenced by its current manifests.
  */
 import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync, copyFileSync, readdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { channelVersionCode, releaseChannel } from '../lib/channels.mjs';
+import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVersionCode } from '../lib/release.mjs';
 import { verifyApk } from './verify-apk.mjs';
 import { makeGithub, refreshReleases } from './github-release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = new Set(process.argv.slice(2));
 const dry = args.has('--dry-run');
-const channel = releaseChannel([...args].find(arg => arg.startsWith('--channel='))?.slice('--channel='.length) ?? process.env.SS_CHANNEL ?? 'stable');
+const prerelease = args.has('--prerelease');
 if (args.has('--help')) {
-  console.log('Usage: npm run release:stable|release:beta -- [--dry-run] [--skip-tests] [--skip-build] [--full-tests] [--skip-desktop] [--skip-windows] [--telegram]');
+  console.log('Usage: npm run release -- [--prerelease] [--dry-run] [--skip-tests] [--skip-build] [--full-tests] [--skip-desktop] [--skip-windows] [--telegram]');
   console.log('--dry-run builds, verifies and signs locally without pushing to the releases branch or posting to Telegram.');
   process.exit(0);
 }
+const accepted = new Set(['--prerelease', '--dry-run', '--skip-tests', '--skip-build', '--full-tests', '--skip-desktop', '--skip-windows', '--telegram']);
+for (const arg of args) if (!accepted.has(arg)) throw new Error(`Unknown option: ${arg}`);
 const REPO = 'fiwjfwkfpwekfpo/SoundSense', BRANCH = 'releases';
 const TOKEN_FILE = join(root, '.release/github-token');
 // With a token file (fine-grained, Contents: read and write) the branch is pushed over HTTPS; otherwise over SSH.
 const REMOTE = process.env.SS_RELEASES_REMOTE ?? (existsSync(TOKEN_FILE) ? `https://github.com/${REPO}.git` : `git@github.com:${REPO}.git`);
 const ORIGIN = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
-const CONFIG = join(root, '.release/config.json'), BUILDS = join(root, `artifacts/android/${channel.name}`);
+const CONFIG = join(root, '.release/config.json'), BUILDS = join(root, 'artifacts/android');
 const EXPECTED_CERT = process.env.SS_APK_CERT_SHA256 ?? '8f2c8e332938e36fbddbe1ba983ae3051a4f504a8bb0a257019f28a560bdf1f3';
 
 const step = title => console.log(`\n▶ ${title}`);
-const fail = message => { console.error(`\n✖ ${message}`); process.exit(1); };
+const fail = message => { throw new Error(message); };
 function run(cmd, list, options = {}) {
   const result = spawnSync(cmd, list, { cwd: options.cwd ?? root, stdio: options.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8', env: { ...process.env, ...options.env } });
-  if (result.status !== 0 && !options.soft) fail(`${cmd} ${list.join(' ')} failed${options.capture ? `\n${result.stderr || result.stdout}` : ''}`);
+  if (result.status !== 0 && !options.soft) fail(`${cmd} failed${options.capture ? `\n${result.stderr || result.stdout}` : ''}`);
   return options.soft ? result : result.stdout ?? '';
 }
 
@@ -55,7 +45,12 @@ const via = config.proxy ? ['-x', config.proxy] : [];
 const gitAuth = existsSync(TOKEN_FILE) ? ['-c', `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${readFileSync(TOKEN_FILE, 'utf8').trim()}`).toString('base64')}`, ...(config.proxy ? ['-c', `http.proxy=${config.proxy}`] : [])] : [];
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const notes = JSON.parse(readFileSync(join(root, 'src/core/release-notes.json'), 'utf8'));
-const { version } = pkg, versionCode = channelVersionCode(pkg.versionCode, channel.name);
+const { version } = pkg, versionCode = releaseVersionCode(pkg.versionCode);
+const unified = version === FIRST_UNIFIED_VERSION;
+if (unified && prerelease) fail(`Publish ${FIRST_UNIFIED_VERSION} as an ordinary release so earlier stable and beta installations can update.`);
+const feed = prerelease ? 'beta' : 'stable';
+const feeds = unified ? manifestFeeds : [feed];
+const releaseName = `SoundSense ${version}${prerelease ? ' · Prerelease' : ''}`;
 if (notes.version !== version) fail(`release-notes.json is for ${notes.version}, package.json is ${version}`);
 // Each platform has its own changelog; empty lists mean the platform has no changes in this release.
 const changes = platform => { const ru = notes[platform]?.ru?.length ?? 0, en = notes[platform]?.en?.length ?? 0; if (!ru !== !en) fail(`release-notes.json: "${platform}" needs both ru and en lines (or neither)`); return ru > 0; };
@@ -63,61 +58,102 @@ const withAndroid = changes('android');
 if (!withAndroid && !changes('desktop')) fail('release-notes.json: no changes for android or desktop');
 if (!withAndroid && args.has('--skip-desktop')) fail('--skip-desktop with empty android notes: nothing to release');
 if (!withAndroid && args.has('--telegram')) fail('--telegram attaches the APK, and this release has no Android build');
-const filename = `SoundSense-${version}-${channel.name}.apk`;
+const filename = `SoundSense-${version}.apk`;
 const jdk = process.env.JAVA_HOME || resolve(root, '.toolchain/jdk-21');
 const apk = join(BUILDS, filename);
-console.log(`SoundSense ${version} ${channel.name} (${versionCode})${dry ? ' — dry run' : ''}`);
+console.log(`${releaseName} (${versionCode})${dry ? ' — dry run' : ''}`);
 // Desktop: built only when it has changes (the AppImage and the installer go in the same signed manifest).
 const withDesktop = changes('desktop') && !args.has('--skip-desktop');
+const withWindows = withDesktop && !args.has('--skip-windows');
+if (unified && (!withAndroid || !withWindows)) fail('The first unified release needs Android, Linux and Windows builds.');
 console.log(`Platforms: ${[withAndroid && 'Android', withDesktop && 'desktop'].filter(Boolean).join(' + ')}`);
+
+function fetchPublished(source) {
+  const result = run('curl', ['-sSL', '--connect-timeout', '20', '--max-time', '60', ...via, '-w', '\n%{http_code}', `${ORIGIN}/${source}.json?ts=${Date.now()}`], { capture: true });
+  const split = result.lastIndexOf('\n'), status = Number(result.slice(split + 1));
+  if (status === 404) return undefined;
+  if (status !== 200) fail(`Cannot read published ${source}.json: HTTP ${status}`);
+  return readPublishedManifest(result.slice(0, split), source);
+}
+
+function checkReleaseVersion(published) {
+  for (const source of feeds) {
+    const target = published[source];
+    if (target && (target.versionCode > versionCode || target.versionCode === versionCode && target.version !== version)) fail(`${source}.json is already at ${target.version} (${target.versionCode}); increase the release version.`);
+  }
+  if (prerelease && published.stable && published.stable.versionCode >= versionCode) fail('A prerelease must be newer than the latest ordinary release.');
+}
+
+const published = Object.fromEntries(manifestFeeds.map(source => [source, fetchPublished(source)]));
+checkReleaseVersion(published);
+const alreadyBuilt = Object.values(published).find(item => item?.versionCode === versionCode && item.version === version);
+const skipBuild = args.has('--skip-build') || !!alreadyBuilt;
 
 if (!args.has('--skip-tests')) {
   step('Checks');
   run('npm', ['run', 'check']); run('npm', ['run', 'lint']); run('npm', ['test']);
-  if (args.has('--full-tests')) { run('npm', ['run', 'test:ui']); run('npm', ['run', 'test:channels']); }
+  if (args.has('--full-tests')) { run('npm', ['run', 'test:ui']); run('npm', ['run', 'test:build']); }
 }
 let sha = '';
 if (withAndroid) {
-  if (!args.has('--skip-build')) { step('Build APK'); run('npm', ['run', `android:apk:${channel.name}`]); }
+  if (!skipBuild) { step('Build APK'); run('npm', ['run', 'android:apk']); }
   if (!existsSync(apk)) fail('APK not found');
   step('Verify APK');
-  const { tools } = verifyApk(apk, channel.name, version, versionCode);
+  const { tools } = verifyApk(apk, version, versionCode);
   const certs = run(join(tools, 'apksigner'), ['verify', '--print-certs', apk], { capture: true, env: { PATH: `${jdk}/bin:${process.env.PATH}` } });
   if (!certs.includes(EXPECTED_CERT)) fail('APK is signed with a different certificate — Android would refuse the update. Use the original signing key.');
   sha = createHash('sha256').update(readFileSync(apk)).digest('hex');
   console.log(`${filename}: ${statSync(apk).size} bytes, sha256 ${sha}`);
 }
 
-const appImage = join(root, `artifacts/desktop/${channel.name}/SoundSense-${version}-${channel.name}-x86_64.AppImage`);
+const appImage = join(root, `artifacts/desktop/SoundSense-${version}-x86_64.AppImage`);
 const appImageUrl = `https://github.com/${REPO}/releases/download/v${version}/${basename(appImage)}`;
 // The APK is also a release asset: github.com release downloads work where raw.githubusercontent.com is blocked.
 const apkUrl = `https://github.com/${REPO}/releases/download/v${version}/${filename}`;
 if (withDesktop) {
-  if (!args.has('--skip-build')) { step('Build AppImage'); run('npm', ['run', channel.name === 'beta' ? 'desktop:appimage:beta' : 'desktop:appimage']); }
+  if (!skipBuild) { step('Build AppImage'); run('npm', ['run', 'desktop:appimage']); }
   if (!existsSync(appImage)) fail('AppImage not found');
   console.log(`${basename(appImage)}: ${statSync(appImage).size} bytes`);
 }
 // Windows x64: installer (updates itself) and portable build, both attached to the GitHub release.
-const withWindows = withDesktop && !args.has('--skip-windows');
-const windowsDir = join(root, `artifacts/desktop/${channel.name}/windows-x64`);
-const windowsFiles = ['setup', 'portable'].map(kind => join(windowsDir, `SoundSense-${version}-${channel.name}-windows-x64-${kind}.exe`));
+const windowsDir = join(root, 'artifacts/desktop/windows-x64');
+const windowsFiles = ['setup', 'portable'].map(kind => join(windowsDir, `SoundSense-${version}-windows-x64-${kind}.exe`));
 if (withWindows) {
-  if (!args.has('--skip-build')) { step('Build Windows x64'); run('npm', ['run', channel.name === 'beta' ? 'desktop:win:beta' : 'desktop:win']); }
+  if (!skipBuild) { step('Build Windows x64'); run('npm', ['run', 'desktop:win']); }
   for (const file of windowsFiles) { if (!existsSync(file)) fail(`${basename(file)} not found`); console.log(`${basename(file)}: ${statSync(file).size} bytes`); }
 }
 
 step('Sign manifest');
 mkdirSync(BUILDS, { recursive: true });
-const signed = join(BUILDS, `${channel.name}-${version}.json`);
-// The platform without changes keeps its build from the published manifest of this channel.
-let previousFile;
-if (!withAndroid || !withDesktop) {
-  const published = run('curl', ['-fsSL', '--connect-timeout', '20', ...via, `${ORIGIN}/${channel.name}.json?ts=${Date.now()}`], { capture: true, soft: true });
-  if (published.status === 0) { previousFile = join(BUILDS, `${channel.name}-previous.json`); writeFileSync(previousFile, Buffer.from(JSON.parse(published.stdout).payload, 'base64').toString('utf8')); }
-  else if (!withAndroid) fail(`Cannot read the published ${channel.name}.json: a desktop-only release keeps the Android build from it`);
-  else console.log(`No published ${channel.name}.json: the manifest has no desktop build.`);
+const signed = new Map(), publishedAt = alreadyBuilt?.publishedAt ?? new Date().toISOString();
+for (const source of feeds) {
+  // A prerelease also carries platforms from the ordinary feed if its build is newer there.
+  const previous = published[source], ordinary = published.stable;
+  const baseline = alreadyBuilt ?? (source === 'beta' && ordinary && (!previous || ordinary.versionCode > previous.versionCode) ? ordinary : previous);
+  let previousFile;
+  if (baseline && (!withAndroid || !withDesktop)) {
+    previousFile = join(BUILDS, `${source}-previous.json`);
+    writeFileSync(previousFile, JSON.stringify(baseline));
+  }
+  const output = join(BUILDS, `${source}-${version}.json`);
+  run(process.execPath, ['scripts/release/sign-manifest.mjs', withAndroid ? apk : '-', output, version, String(versionCode), ORIGIN], { env: {
+    SS_MANIFEST_FEED: source, SS_PUBLISHED_AT: publishedAt, SS_EXTRA_URLS: apkUrl, SS_PREVIOUS: previousFile ?? '',
+    SS_LINUX_APPIMAGE: withDesktop ? appImage : '', SS_LINUX_URL: appImageUrl,
+    SS_WINDOWS_SETUP: withWindows ? windowsFiles[0] : '',
+    SS_WINDOWS_URL: withWindows ? `https://github.com/${REPO}/releases/download/v${version}/${encodeURIComponent(basename(windowsFiles[0]))}` : '',
+  } });
+  if (alreadyBuilt) {
+    const candidate = readPublishedManifest(readFileSync(output, 'utf8'), source);
+    for (const platform of ['android', 'desktop']) {
+      if (candidate.platforms?.[platform]?.versionCode !== alreadyBuilt.platforms?.[platform]?.versionCode) fail('Use the previously published build and options when promoting or retrying a release.');
+    }
+    const identity = artifact => [artifact.filename, artifact.size, artifact.sha256].join(':');
+    const previousArtifacts = Object.values(alreadyBuilt.artifacts).map(identity).sort();
+    const candidateArtifacts = Object.values(candidate.artifacts).map(identity).sort();
+    if (previousArtifacts.join(',') !== candidateArtifacts.join(',')) fail('The artifacts differ from the previously published release.');
+  }
+  signed.set(source, output);
 }
-run('node', ['scripts/release/sign-manifest.mjs', withAndroid ? apk : '-', signed, version, String(versionCode), ORIGIN], { env: { SS_CHANNEL: channel.name, SS_EXTRA_URLS: apkUrl, ...(previousFile ? { SS_PREVIOUS: previousFile } : {}), ...(withDesktop ? { SS_LINUX_APPIMAGE: appImage, SS_LINUX_URL: appImageUrl } : {}), ...(withWindows ? { SS_WINDOWS_SETUP: windowsFiles[0], SS_WINDOWS_URL: `https://github.com/${REPO}/releases/download/v${version}/${encodeURIComponent(basename(windowsFiles[0]))}` } : {}) } });
 
 /** GitHub REST call through curl (the proxy from .release/config.json, the token from .release/github-token). */
 function github(method, url, { json, file } = {}) {
@@ -140,75 +176,99 @@ function uploadAssets(files) {
     const link = file => `[\`${basename(file)}\`](https://github.com/${REPO}/releases/download/${tag}/${encodeURIComponent(basename(file))})`;
     const rows = [...(withAndroid ? [['**Android**', apk]] : []), ...(withWindows ? [['**Windows x64** — установщик · installer', windowsFiles[0]], ['**Windows x64** — без установки · portable', windowsFiles[1]]] : []), ...(withDesktop ? [['**Linux x64**', appImage]] : [])];
     const list = (title, lines) => [`**${title}**`, ...lines.map(line => `- ${line}`), ''];
-    const beta = channel.name === 'beta';
     const body = [
-      '> [!NOTE]', `> ${beta ? 'Бета-версия. ' : ''}Приложение обновится само${withWindows ? ' (кроме portable-версии для Windows: её скачивай отсюда)' : ''}.`, `> ${beta ? 'Beta build. ' : ''}The app updates itself${withWindows ? ' (except the Windows portable build: download it here)' : ''}.`, '',
+      '> [!NOTE]', `> ${prerelease ? 'Предрелиз. ' : ''}Приложение обновится само${withWindows ? ' (кроме portable-версии для Windows: её скачивай отсюда)' : ''}.`, `> ${prerelease ? 'Prerelease. ' : ''}The app updates itself${withWindows ? ' (except the Windows portable build: download it here)' : ''}.`, '',
       '## Скачать · Download', '', '| Платформа · Platform | Файл · File |', '|---|---|', ...rows.map(([name, file]) => `| ${name} | ${link(file)} |`), '',
       ...(withWindows ? ['Windows: файлы пока без подписи, SmartScreen может предупредить — **Подробнее → Выполнить в любом случае**.', 'Windows: the files are not signed yet; if SmartScreen warns, choose **More info → Run anyway**.', ''] : []),
       '## Что нового', '', ...(withDesktop ? list('ПК', notes.desktop.ru) : []), ...(withAndroid ? list('Android', notes.android.ru) : []),
       "## What's new", '', ...(withDesktop ? list('Desktop', notes.desktop.en) : []), ...(withAndroid ? list('Android', notes.android.en) : []),
     ].join('\n');
-    release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: `SoundSense ${version}`, body, draft: false, prerelease: false } });
+    release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: releaseName, body, draft: false, prerelease } });
   }
   if (![200, 201].includes(release.status) || !release.body?.id) fail(`GitHub release ${tag}: HTTP ${release.status} ${release.body?.message ?? ''} (is the commit pushed?)`);
   for (const file of files) uploadAsset(release.body, file, tag);
+  if (release.body.prerelease !== prerelease) {
+    const promoted = github('PATCH', `${base}/releases/${release.body.id}`, { json: { prerelease, name: releaseName } });
+    if (promoted.status !== 200) fail(`GitHub release ${tag}: HTTP ${promoted.status} ${promoted.body?.message ?? ''}`);
+  }
 }
 function uploadAsset(release, file, tag) {
-  const base = `https://api.github.com/repos/${REPO}`, name = basename(file), existing = release.assets?.find(asset => asset.name === name);
-  if (existing) {
-    if (existing.size === statSync(file).size) { console.log(`${name} is already attached to ${tag}`); return; }
-    fail(`${name} is already published with other content. Raise version/versionCode.`);
+  const base = `https://api.github.com/repos/${REPO}`, name = basename(file);
+  const digest = 'sha256:' + createHash('sha256').update(readFileSync(file)).digest('hex');
+  function alreadyUploaded(asset) {
+    if (!asset || asset.state === 'starter') return false;
+    if (asset.digest !== digest) fail(asset.digest ? `${name} is already published with other content. Raise version/versionCode.` : `GitHub has no digest for the existing ${name}; its content could not be verified.`);
+    console.log(`${name} is already attached to ${tag}`);
+    return true;
   }
+  if (alreadyUploaded(release.assets?.find(asset => asset.name === name))) return;
   console.log(`Uploading ${name} to ${tag}…`);
-  let uploaded; for (let attempt = 1; attempt <= 4; attempt++) {
+  let uploaded;
+  for (let attempt = 1; attempt <= 4; attempt++) {
     uploaded = github('POST', `https://uploads.github.com/repos/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`, { file });
-    if (uploaded.status === 201) break;
+    if (uploaded.status === 201) return;
     console.log(`Attempt ${attempt} failed: HTTP ${uploaded.status} ${uploaded.body?.message ?? ''}`);
-    const again = github('GET', `${base}/releases/${release.id}/assets`);   // A cut-off upload can leave a broken asset: remove it.
-    for (const asset of Array.isArray(again.body) ? again.body : []) if (asset.name === name) github('DELETE', `${base}/releases/assets/${asset.id}`);
+    const current = github('GET', `${base}/releases/${release.id}/assets`);
+    const asset = Array.isArray(current.body) ? current.body.find(item => item.name === name) : undefined;
+    if (alreadyUploaded(asset)) return;
+    if (asset?.state === 'starter') github('DELETE', `${base}/releases/assets/${asset.id}`);
   }
-  if (uploaded.status !== 201) fail(`Upload failed: HTTP ${uploaded.status} ${uploaded.body?.message ?? ''}`);
+  fail(`Upload failed: HTTP ${uploaded.status} ${uploaded.body?.message ?? ''}`);
 }
 
 if (!dry) {
   step('Upload release assets'); uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
-  // The release page lists the newest build of every platform and channel, so /releases/latest always has all downloads.
-  // Cosmetic step: a failure here must not stop the update from reaching the releases branch.
+  // The page lists a single build per platform; a formatting failure does not delay delivery.
   step('Release page');
   try { refreshReleases(makeGithub(), { tags: [`v${version}`] }); } catch (error) { console.log(`Release page not updated: ${error.message}. Run: node scripts/release/github-release.mjs v${version}`); }
-}
 
-if (!dry) {
   step(`Publish to the ${BRANCH} branch`);
-  const work = mkdtempSync(join(tmpdir(), 'ss-releases-'));
+  const work = mkdtempSync(join(root, '.release/releases-'));
   try {
     run('git', ['init', '-q', '-b', BRANCH], { cwd: work });
     run('git', ['remote', 'add', 'origin', REMOTE], { cwd: work });
-    // Keep the other channel's files from the previous release commit.
     const fetched = run('git', [...gitAuth, 'fetch', '-q', '--depth=1', 'origin', BRANCH], { cwd: work, soft: true, capture: true });
+    let head = '';
     if (fetched.status === 0) {
+      head = run('git', ['rev-parse', 'FETCH_HEAD'], { cwd: work, capture: true }).trim();
       run('git', ['checkout', '-q', 'FETCH_HEAD', '--', '.'], { cwd: work });
-      // A desktop-only release keeps the channel's APK: the manifest still points to it.
-      const old = withAndroid ? readdirSync(work).filter(name => name.endsWith(`-${channel.name}.apk`)) : [];
-      for (const name of old) { if (name === filename && createHash('sha256').update(readFileSync(join(work, name))).digest('hex') !== sha) fail(`${filename} is already published with other content. Raise version/versionCode.`); rmSync(join(work, name)); }
+    } else {
+      const probe = run('git', [...gitAuth, 'ls-remote', '--exit-code', 'origin', `refs/heads/${BRANCH}`], { cwd: work, soft: true, capture: true });
+      if (probe.status !== 2) fail(`Could not fetch the ${BRANCH} branch: ${fetched.stderr.trim()}`);
     }
-    if (withAndroid) copyFileSync(apk, join(work, filename));
-    copyFileSync(signed, join(work, `${channel.name}.json`));
-    writeFileSync(join(work, 'README.md'), `# SoundSense releases\n\nThis branch is updated automatically by the release script and is read by the app. It holds the latest signed \`stable.json\` / \`beta.json\` and the matching APK files. Do not edit by hand.\n\nSource code: the \`main\` branch.\n`);
+    const readBranch = source => {
+      const file = join(work, `${source}.json`);
+      return existsSync(file) ? readPublishedManifest(readFileSync(file, 'utf8'), source) : undefined;
+    };
+    const branch = Object.fromEntries(manifestFeeds.map(source => [source, readBranch(source)]));
+    checkReleaseVersion(branch);
+    for (const source of manifestFeeds) {
+      if (JSON.stringify(branch[source]) !== JSON.stringify(published[source])) fail(`Published ${source}.json changed while preparing this release. Retry with the current branch.`);
+    }
+    if (withAndroid) {
+      const target = join(work, filename);
+      if (existsSync(target) && createHash('sha256').update(readFileSync(target)).digest('hex') !== sha) fail(`${filename} is already published with other content. Raise version/versionCode.`);
+      copyFileSync(apk, target);
+    }
+    for (const [source, file] of signed) copyFileSync(file, join(work, `${source}.json`));
+    const retained = new Set(manifestFeeds.map(source => readBranch(source)?.artifacts.android?.filename));
+    for (const file of readdirSync(work)) if (/^SoundSense-.*\.apk$/.test(file) && !retained.has(file)) rmSync(join(work, file));
+    writeFileSync(join(work, 'README.md'), '# SoundSense releases\n\nSigned update feeds: `stable.json` for ordinary releases and `beta.json` for prereleases. The manifests can point to the same APK. This branch is updated automatically.\n\nSource code: the `main` branch.\n');
     run('git', ['add', '-A'], { cwd: work });
-    run('git', ['-c', 'user.name=SoundSense Releases', '-c', 'user.email=releases@users.noreply.github.com', 'commit', '-q', '-m', `SoundSense ${version} ${channel.name}`], { cwd: work });
-    run('git', [...gitAuth, 'push', '-f', 'origin', `${BRANCH}:${BRANCH}`], { cwd: work });
+    run('git', ['-c', 'user.name=SoundSense Releases', '-c', 'user.email=releases@users.noreply.github.com', 'commit', '-q', '-m', releaseName], { cwd: work });
+    run('git', [...gitAuth, 'push', `--force-with-lease=refs/heads/${BRANCH}:${head}`, 'origin', `${BRANCH}:${BRANCH}`], { cwd: work });
   } finally { rmSync(work, { recursive: true, force: true }); }
-  const live = JSON.parse(run('curl', ['-fsSL', '--connect-timeout', '20', ...via, `${ORIGIN}/${channel.name}.json?ts=${Date.now()}`], { capture: true }));
-  const payload = JSON.parse(Buffer.from(live.payload, 'base64').toString('utf8'));
-  if (payload.versionCode !== versionCode || payload.channel !== channel.name) console.log('Note: raw.githubusercontent.com may serve the previous file for a few minutes (CDN cache).');
-  else console.log('Branch: OK');
+  for (const source of feeds) {
+    const live = fetchPublished(source);
+    if (live?.versionCode === versionCode) console.log(`${source}.json: OK`);
+    else console.log(`${source}.json: the CDN may serve its cached copy for a few minutes.`);
+  }
 }
 
 // Announcements are posted by the channel bot (tools/telegram), which watches the releases branch. This step only attaches the APK on request.
 if (args.has('--telegram')) {
   step('Post to Telegram');
-  const { token, chat } = config.telegram?.[channel.name] ?? config.telegram ?? {};
+  const { token, chat } = config.telegram ?? {};
   if (!token) console.log(`Skipped: no token in ${CONFIG}`);
   else if (!dry) {
     const escape = value => String(value).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
@@ -216,8 +276,8 @@ if (args.has('--telegram')) {
     const lines = notes.android;
     const quote = list => `<blockquote expandable>${list.map(line => `– ${escape(line)}`).join('\n')}</blockquote>`;
     const caption = [
-      `<b>🎧 SoundSense ${escape(version)}${channel.name === 'beta' ? ' beta' : ''}</b>`,
-      ...(channel.name === 'beta' ? ['', '⚠️ Бета-версия: возможны ошибки.'] : []),
+      `<b>🎧 SoundSense ${escape(version)}${prerelease ? ' · Предрелиз' : ''}</b>`,
+      ...(prerelease ? ['', '⚠️ В предрелизе возможны ошибки.'] : []),
       '', '🔄 Обновление приходит в самом приложении — скачивать вручную не обязательно.',
       '', '🇷🇺 RU:', quote(lines.ru), '', '🇺🇸 EN:', quote(lines.en),
     ].join('\n');
@@ -230,4 +290,4 @@ if (args.has('--telegram')) {
     console.log('Telegram: posted');
   }
 }
-console.log(`\n✔ SoundSense ${version} ${channel.name} ${dry ? 'prepared (dry run)' : 'released'}`);
+console.log(`\n✔ ${releaseName} ${dry ? 'prepared (dry run)' : 'released'}`);

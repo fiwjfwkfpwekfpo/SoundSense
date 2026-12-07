@@ -17,7 +17,7 @@ test('profile everyday actions with a large library', async ({ page }) => {
   await page.addInitScript(({ snapshot }) => {
     localStorage.setItem('ss_library_v2', JSON.stringify(snapshot));
     localStorage.setItem('ss_player_v2', JSON.stringify({ queue: snapshot.tracks.map((track: { id: string }, index: number) => ({ id: `queue-${index + 1}`, trackId: track.id })), trackId: snapshot.tracks[0].id, currentIndex: 0, position: 0, playing: false, shuffle: false, repeat: 'off' }));
-    localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, crossfade: 0 }));
+    localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, crossfade: 0, debugTools: true }));
   }, { snapshot });
   await page.reload();
   await page.getByTestId('mini-player').getByRole('button', { name: 'Воспроизвести', exact: true }).click();

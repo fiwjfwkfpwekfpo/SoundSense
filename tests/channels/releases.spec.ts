@@ -1,55 +1,108 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { actualApp, goTab, importFiles } from '../ui/helpers';
+import { actualApp, goTab, importFiles, openPlayer, settingsTab } from '../ui/helpers';
 
-test('one package: the channel picked in Settings decides diagnostics and the update manifest', async ({ page, request }, info) => {
-  const channel = info.project.name, beta = channel === 'beta';
+const debugEntries = ['debug/runtime.ts', 'debug/diagnostics.ts', 'debug/Diagnostics.svelte', 'debug/profiler.svelte.ts', 'debug/trace.svelte.ts', 'debug/TraceHud.svelte'];
+const pluginEntries = ['core/plugins/host.ts', 'core/plugins/catalog.ts', 'ui/screens/Plugins.svelte'];
+const visualEntries = ['ui/components/BeatVisuals.svelte', 'ui/components/beat-particles.ts', 'ui/components/LiveCover.svelte'];
+async function filesFor(entries: string[]) {
+  const manifest: Record<string, { file: string }> = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
+  return entries.map(entry => '/' + manifest[`src/${entry}`]!.file);
+}
+
+test('debug and plugins load independently from the single production build', async ({ page, request }) => {
   const metadata = await (await request.get('/release.json')).json();
-  expect(metadata).toMatchObject({ channel, debugTools: true, appId: 'app.soundsense' });
+  expect(metadata).toEqual({ appId: 'app.soundsense', version: '1.4.22', versionCode: 435 });
+  const debugFiles = await filesFor(debugEntries), pluginFiles = await filesFor(pluginEntries);
+  const localRequests = new Set<string>(), catalogRequests: string[] = [], errors: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    localRequests.add(path);
+    if (path.endsWith('/plugins/catalog.json')) catalogRequests.push(path);
+  });
+  page.on('pageerror', error => errors.push(error.message));
   await page.route('https://**/*', route => route.fulfill({ status: 503, body: 'Offline for isolated release test' }));
-  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await actualApp(page);
-  await importFiles(page, ['one.mp3', 'two.flac']);
-  await page.getByRole('button', { name: 'Добавить треки · 2', exact: true }).click();
+  await goTab(page, 'Настройки');
+  const tabs = page.getByRole('tab');
+  await expect(tabs.last()).toHaveText('Дебаг');
+  for (const name of ['Фон в такт музыке', 'Частицы', 'Живые обложки', 'Видео из Яндекс Музыки']) {
+    const toggle = page.getByRole('switch', { name, exact: true });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator(`label[for="${await toggle.getAttribute('id')}"] .beta-badge`)).toHaveText('Бета');
+  }
+  await settingsTab(page, 'Приложение');
+  const pluginToggle = page.getByRole('switch', { name: 'Включить плагины', exact: true });
+  await expect(pluginToggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('label[for="setting-plugins"] .beta-badge')).toHaveText('Бета');
+  const plugins = page.getByRole('button', { name: /^Плагины/ });
+  await expect(plugins).toHaveCount(0);
+  await settingsTab(page, 'Дебаг');
+  const debug = page.getByRole('switch', { name: 'Инструменты отладки', exact: true });
+  const webView = page.getByRole('switch', { name: 'Отладка WebView (adb)', exact: true });
+  const diagnostics = page.getByRole('button', { name: 'Диагностика и журнал', exact: true });
+  await expect(debug).toHaveAttribute('aria-checked', 'false');
+  await expect(webView).toHaveAttribute('aria-checked', 'false');
+  await webView.click();
+  await expect(webView).toHaveAttribute('aria-checked', 'true');
+  await expect(diagnostics).toHaveCount(0);
+  expect([...debugFiles, ...pluginFiles].filter(file => localRequests.has(file))).toEqual([]);
+  expect(catalogRequests).toEqual([]);
+  expect(page.workers()).toHaveLength(0);
+
+  await debug.click();
+  await expect(diagnostics).toBeVisible();
+  expect(debugFiles.every(file => localRequests.has(file))).toBe(true);
+  expect(pluginFiles.filter(file => localRequests.has(file))).toEqual([]);
+  await diagnostics.click();
+  await page.getByRole('button', { name: 'Начать запись', exact: true }).click();
+  await expect(page.locator('.rec-pill')).toBeVisible();
+  await page.locator('.rec-pill').getByRole('button').click();
+  await expect(page.locator('.rec-pill')).toHaveCount(0);
+
+  await goTab(page, 'Настройки');
+  await settingsTab(page, 'Дебаг');
+  localRequests.clear();
+  await debug.click();
+  await expect(debug).toHaveAttribute('aria-checked', 'false');
+  await expect(diagnostics).toHaveCount(0);
+  await settingsTab(page, 'Приложение');
+  await pluginToggle.click();
+  await expect(plugins).toBeVisible();
+  await expect.poll(() => pluginFiles.every(file => localRequests.has(file))).toBe(true);
+  expect(debugFiles.filter(file => localRequests.has(file))).toEqual([]);
+  expect(catalogRequests).toEqual([]);
+  await plugins.click();
+  await expect(page.getByTestId('plugins')).toBeVisible();
+  await expect.poll(() => catalogRequests.length).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('the player requests beat and cover chunks only for enabled effects', async ({ page }) => {
+  const [beat, particles, covers] = await filesFor(visualEntries);
+  const requests = new Set<string>();
+  page.on('request', request => requests.add(new URL(request.url()).pathname));
+  await page.route('https://**/*', route => route.fulfill({ status: 503, body: '{}' }));
+  await actualApp(page);
+  await importFiles(page, ['one.mp3']);
+  await page.getByRole('button', { name: 'Добавить треки · 1', exact: true }).click();
   await page.getByTestId('import-result').getByRole('button', { name: 'Открыть результат', exact: true }).click();
   await page.getByRole('button', { name: 'Воспроизвести: Тест локального импорта — длинное название трека, SoundSense Test', exact: true }).click();
-  await page.getByTestId('mini-player').getByRole('button', { name: 'Открыть плеер', exact: true }).click();
-  await page.getByTestId('player').getByRole('button', { name: 'Следующий трек', exact: true }).click();
-  await expect(page.getByTestId('player')).toContainText('Local FLAC test');
-  await page.getByTestId('player').getByRole('button', { name: 'Пауза', exact: true }).click();
-  await goTab(page, 'Настройки');
-  await expect(page.getByRole('button', { name: 'Диагностика и журнал', exact: true })).toHaveCount(beta ? 1 : 0);
-  await expect(page.locator('footer')).toContainText(channel);
-  if (beta) {
-    await page.getByRole('button', { name: 'Диагностика и журнал', exact: true }).click();
-    await page.getByRole('button', { name: 'Начать запись', exact: true }).click();
-    await expect(page.locator('.rec-pill')).toBeVisible();
-    await page.locator('.rec-pill').getByRole('button').click();
-    await expect(page.locator('.rec-pill')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Диагностика и журнал', exact: true }).click();
-    const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Сохранить журнал', exact: true }).click();
-    const file = await downloaded;
-    const data = JSON.parse(await readFile((await file.path())!, 'utf8'));
-    expect(data.entries.some((entry: { scope: string; event: string }) => entry.scope === 'profile' && entry.event === 'summary')).toBe(true);
-    await page.getByRole('button', { name: 'Назад', exact: true }).first().click();
-  } else {
-    await page.waitForTimeout(2300);
-    expect(await page.evaluate(() => localStorage.getItem('ss_diagnostics_v1'))).toBeNull();
-  }
-  await goTab(page, 'Настройки');
-  await page.getByRole('button', { name: 'О приложении и обновления', exact: true }).click();
-  await expect(page.getByText(`Канал: ${channel}`, { exact: true })).toBeVisible();
-  await expect(page.getByText('Сервер и резервные зеркала')).toHaveCount(0);
-  if (!beta) {
-    // Switching to beta in Settings reloads into the beta channel with the debug tools.
+  await openPlayer(page);
+  expect([beat, particles, covers].filter(file => requests.has(file!))).toEqual([]);
+
+  async function enableEffect(name: string) {
     await goTab(page, 'Настройки');
-    await page.getByTestId('release-channel').getByRole('button').first().click();
-    await page.getByRole('option', { name: 'Бета' }).or(page.getByRole('button', { name: 'Бета', exact: true })).first().click();
-    await page.waitForLoadState('load');
-    await goTab(page, 'Настройки');
-    await expect(page.getByRole('button', { name: 'Диагностика и журнал', exact: true })).toHaveCount(1);
-    await expect(page.locator('footer')).toContainText('beta');
+    await settingsTab(page, 'Оформление');
+    await page.getByRole('switch', { name, exact: true }).click();
+    await openPlayer(page);
   }
-  expect(errors).toEqual([]);
+  await enableEffect('Фон в такт музыке');
+  await expect.poll(() => requests.has(beat!)).toBe(true);
+  expect(requests.has(particles!)).toBe(false);
+  expect(requests.has(covers!)).toBe(false);
+  await enableEffect('Частицы');
+  await expect.poll(() => requests.has(particles!)).toBe(true);
+  await enableEffect('Живые обложки');
+  await expect.poll(() => requests.has(covers!)).toBe(true);
 });

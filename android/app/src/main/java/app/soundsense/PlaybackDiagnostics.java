@@ -18,8 +18,7 @@ final class PlaybackDiagnostics {
     private static final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
     private static AtomicFile file; private static boolean scheduled;
     static synchronized void init(Context context) {
-        ReleaseChannel.init(context);
-        if (file != null) return;
+        if (!DebugSettings.tools || file != null) return;
         File directory = new File(context.getFilesDir(), "diagnostics"); directory.mkdirs(); file = new AtomicFile(new File(directory, "native.json"));
         io.execute(() -> {
             try {
@@ -34,13 +33,13 @@ final class PlaybackDiagnostics {
     }
     private static void trim() { while (entries.size() > 200) entries.removeFirst(); }
     static synchronized void record(String event, String trackId, String code, String reason, Integer status) {
-        if (!ReleaseChannel.debug) return;
+        if (!DebugSettings.tools) return;
         JSObject entry = new JSObject();
         if (code != null) entry.put("code", code); if (reason != null) entry.put("reason", reason); if (status != null) entry.put("status", status);
         record(event, trackId, entry);
     }
     static synchronized void record(String event, String trackId, JSObject entry) {
-        if (!ReleaseChannel.debug) return;
+        if (!DebugSettings.tools) return;
         entry.put("atMs", System.currentTimeMillis()); entry.put("event", event); entry.put("trackId", trackId == null ? "" : trackId);
         entries.add(entry); trim();
         if (!scheduled && file != null) { scheduled = true; io.schedule(PlaybackDiagnostics::persist, 250, TimeUnit.MILLISECONDS); }

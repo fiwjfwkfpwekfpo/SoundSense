@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
   import { debugHooks } from '../../core/debug-hooks';
-  import { BETA_FEATURES } from '../../core/build';
   /**
    * Beat visuals of the player: a glow that pulses with the bass and sparks that fly off
    * the cover on strong beats. Both read the track's bass energy (device analysis, 20
@@ -12,19 +11,28 @@
   const ui = useModel();
   const FPS = 20;
   let glow = $state<HTMLDivElement>(), canvas = $state<HTMLCanvasElement>(), root: HTMLDivElement;
-  let pulse = $derived(BETA_FEATURES && ui.settings.values.beatPulse !== false && !!ui.appearance.groups.general.duration);
-  let sparks = $derived(BETA_FEATURES && ui.settings.values.beatParticles !== false && !!ui.appearance.groups.general.duration);
+  let pulse = $derived(ui.settings.values.beatPulse === true);
+  let sparks = $derived(ui.settings.values.beatParticles === true);
   let rhythm: Uint8Array | undefined, rhythmTrack = '';
   $effect(() => {
     const id = ui.track?.id; rhythm = undefined; rhythmTrack = id ?? '';
     if (!id || !(pulse || sparks) || !ui.api.library.getRhythm) return;
-    let cancelled = false;
-    void ui.api.library.getRhythm(id).then(value => { if (!cancelled && rhythmTrack === id) rhythm = value; }).catch(() => {});
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    void ui.api.library.getRhythm(id, controller.signal).then(value => { if (!controller.signal.aborted && rhythmTrack === id) rhythm = value; }).catch(() => {});
+    return () => controller.abort();
   });
 
-  type Spark = { x: number; y: number; vx: number; vy: number; life: number; age: number; size: number };
-  let particles: Spark[] = [], frame = 0, last = 0, level = 0, lastBeat = 0, color = '', ratio = 1;
+  let particles: ReturnType<typeof import('./beat-particles').createBeatParticles> | undefined;
+  let frame = 0, last = 0, level = 0;
+  $effect(() => {
+    const element = canvas;
+    if (!sparks || !element || !root) return;
+    let cancelled = false;
+    void import('./beat-particles').then(({ createBeatParticles }) => {
+      if (!cancelled) particles = createBeatParticles(root, element);
+    }).catch(() => {});
+    return () => { cancelled = true; particles = undefined; };
+  });
   const energy = (seconds: number) => {
     const data = rhythm; if (!data?.length) return 0;
     const at = Math.max(0, seconds * FPS), index = Math.floor(at), fraction = at - index;
@@ -43,36 +51,6 @@
     let sum = 0; for (let i = start; i < end; i++) sum += data[i]!;
     return sum / (end - start) / 255;
   };
-  function spawn(strength: number) {
-    const art = document.querySelector<HTMLElement>('[data-testid="player"] [data-testid="track-artwork"]'); if (!art || !root) return;
-    const box = art.getBoundingClientRect(), frameBox = root.getBoundingClientRect();
-    const cx = box.left + box.width / 2 - frameBox.left, cy = box.top + box.height / 2 - frameBox.top, radius = box.width / 2;
-    const count = Math.min(26, 6 + Math.round(strength * 30));
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2, speed = 90 + Math.random() * 220 * (.6 + strength);
-      // Start on the cover's edge (a rounded square): stretch the unit circle towards the square.
-      const dx = Math.cos(angle), dy = Math.sin(angle), edge = radius / Math.max(Math.abs(dx), Math.abs(dy), .75);
-      particles.push({ x: cx + dx * edge, y: cy + dy * edge, vx: dx * speed, vy: dy * speed, life: .55 + Math.random() * .6, age: 0, size: 1 + Math.random() * 2.2 });
-    }
-    if (particles.length > 220) particles.splice(0, particles.length - 220);
-  }
-  function draw(dt: number) {
-    if (!canvas) return;
-    const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
-    if (canvas.width !== w) canvas.width = w; if (canvas.height !== h) canvas.height = h;
-    const context = canvas.getContext('2d'); if (!context) return;
-    context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h);
-    if (!particles.length) return;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0); context.globalCompositeOperation = 'lighter'; context.fillStyle = color;
-    particles = particles.filter(spark => {
-      spark.age += dt; if (spark.age >= spark.life) return false;
-      const drag = Math.exp(-2.2 * dt); spark.vx *= drag; spark.vy *= drag; spark.x += spark.vx * dt; spark.y += spark.vy * dt;
-      const t = spark.age / spark.life; context.globalAlpha = (1 - t) * (1 - t) * .9;
-      context.beginPath(); context.arc(spark.x, spark.y, spark.size * (1 - t * .5), 0, Math.PI * 2); context.fill();
-      return true;
-    });
-    context.globalAlpha = 1; context.globalCompositeOperation = 'source-over';
-  }
   function tick(now: number) {
     frame = 0;
     const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now;
@@ -82,18 +60,20 @@
       value = energy(clock.position + .03); average = recent(clock.position + .03);
       // Beat = bass clearly above the last second's level; the glow jumps up and decays in ~0.2 s.
       kick = Math.max(0, value - average * 1.12 - .03);
-      level = Math.max(level * Math.exp(-dt / .18), Math.min(1, kick * 3.2));
-      if (sparks && kick > .1 && now - lastBeat > 230) { lastBeat = now; beat = true; spawn(Math.min(1, kick * 2.5)); }
+      if (pulse) level = Math.max(level * Math.exp(-dt / .18), Math.min(1, kick * 3.2));
+      beat = particles?.kick(now, kick) ?? false;
     } else level *= Math.exp(-dt / .25);
-    debugHooks.beat?.({ position: clock.position, value, average, kick, level, beat, dt, rhythm: rhythm?.length ?? 0, pulse, sparks, particles: particles.length });
-    if (glow) { if (pulse) { glow.style.opacity = (level * .85).toFixed(3); glow.style.transform = `scale(${(1 + level * .1).toFixed(4)})`; } else glow.style.opacity = '0'; }
-    draw(dt);
-    if (clock.playing || particles.length || level > .01) frame = requestAnimationFrame(tick); else last = 0;
+    debugHooks.beat?.({ position: clock.position, value, average, kick, level, beat, dt, rhythm: rhythm?.length ?? 0, pulse, sparks, particles: particles?.count ?? 0 });
+    if (glow && pulse) {
+      glow.style.opacity = (level * .85).toFixed(3);
+      glow.style.transform = `scale(${(1 + level * .1).toFixed(4)})`;
+    } else level = 0;
+    particles?.draw(dt);
+    if (clock.playing || particles?.count || level > .01) frame = requestAnimationFrame(tick); else last = 0;
   }
   const start = () => { if (!frame && (pulse || sparks) && !document.hidden) frame = requestAnimationFrame(tick); };
-  $effect(() => { void ui.clock.playing; void pulse; void sparks; void ui.track?.id; color = getComputedStyle(root ?? document.documentElement).getPropertyValue('--color-accent').trim() || getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim(); start(); });
+  $effect(() => { void ui.clock.playing; void pulse; void sparks; void ui.track?.id; void ui.appearance; particles?.refreshColor(); start(); });
   onMount(() => {
-    ratio = Math.min(window.devicePixelRatio || 1, 2);
     const visible = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; last = 0; } else start(); };
     document.addEventListener('visibilitychange', visible);
     return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', visible); };

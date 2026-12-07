@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
   import { APP_VERSION } from '../../core/version';
-  import { APP_CHANNEL } from '../../core/build';
+  import { REPOSITORY_URL } from '../../core/repository';
   import releaseNotes from '../../core/release-notes.json';
   import Button from '../components/Button.svelte';
   import Icon from '../icons/Icon.svelte';
@@ -10,23 +10,29 @@
   let release = $derived(ui.updateState);
   // Each platform has its own changelog: desktop changes never show up on Android and back.
   const desktopApp = isDesktop();
-  // Builds that cannot replace themselves (Windows portable) get the release page instead.
-  const RELEASES_PAGE = 'https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest';
   // The manifest in the update state is already this platform's (version and notes, see forPlatform).
   let notes = $derived.by((): readonly string[] => { const locale = ui.locale === 'en' ? 'en' : 'ru'; return release?.manifest?.notes[locale] ?? releaseNotes[desktopApp ? 'desktop' : 'android'][locale]; });
 </script>
 <section class="screen updates-screen" aria-label={ui.t('update.title')}>
   <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('update.title')}</h1><span></span></header>
-  <div class="brand"><img src="/SoundSense.png" alt="" /><div><h2>SoundSense</h2><p>{ui.t('update.installed', { version: ui.api.updates?.installed.version ?? APP_VERSION })}</p><p>{ui.t('update.channel', { channel: APP_CHANNEL })}</p></div></div>
+  <div class="brand"><img src="/SoundSense.png" alt="" /><div><h2>SoundSense</h2><p>{ui.t('update.installed', { version: ui.api.updates?.installed.version ?? APP_VERSION })}</p></div></div>
   {#if release && ui.api.updates}
+    <div class="update-card preference">
+      <label>
+        <input type="checkbox" role="switch" aria-describedby="prerelease-hint" checked={ui.settings.values.receivePrereleases === true} disabled={release.phase === 'installing'} onchange={event => ui.settings.set('receivePrereleases', event.currentTarget.checked)} />
+        <span>{ui.t('update.receivePrereleases')}</span>
+      </label>
+      <p class="small" id="prerelease-hint">{ui.t('update.receivePrereleasesHint')}</p>
+    </div>
     <div class="update-card" aria-live="polite"><h2>{ui.t(`update.phase.${release.phase}`, { version: release.manifest?.version ?? '' })}</h2>
       {#if release.phase === 'error'}<p role="alert">{ui.t(`update.error.${release.error ?? 'network'}`)}</p>{/if}
+      {#if release.phase === 'behind'}<p>{ui.t('update.behindHint')}</p>{/if}
       {#if release.phase === 'permission'}<p>{ui.t('update.permissionHint')}</p>{/if}
       {#if (release.phase === 'available' || release.phase === 'downloading') && release.total > 0}<p>{ui.t('update.downloadSize', { size: (release.total / 1024 / 1024).toFixed(1) })}</p>{/if}
       {#if release.phase === 'downloading'}<progress value={release.downloaded} max={Math.max(1, release.total)} aria-label={ui.t('update.downloading')}></progress><p>{Math.round(release.downloaded / Math.max(1, release.total) * 100)}%</p><Button variant="secondary" wide onclick={() => ui.api.updates?.cancel()}>{ui.t('common.cancel')}</Button>
       {:else if ['ready','permission'].includes(release.phase)}<Button wide onclick={() => ui.api.updates?.install()}>{ui.t('update.install')}</Button>
       {:else if release.phase === 'available' && ui.api.updates.supported}<Button wide onclick={() => ui.api.updates?.download()}>{ui.t('update.download')}</Button>
-      {:else if release.phase === 'available' && desktopApp}<p>{ui.t('update.manualHint')}</p><Button wide onclick={() => window.open(RELEASES_PAGE, '_blank')}>{ui.t('update.openReleases')}</Button>
+      {:else if release.phase === 'available' && desktopApp && release.manifest}{@const version = release.manifest.version}<p>{ui.t('update.manualHint')}</p><Button wide onclick={() => window.open(`${REPOSITORY_URL}/releases/tag/v${encodeURIComponent(version)}`, '_blank')}>{ui.t('update.openReleases')}</Button>
       {:else if !['checking','installing'].includes(release.phase)}<Button wide onclick={() => ui.api.updates?.check()}>{ui.t('update.check')}</Button>{/if}
       {#if ['checking','installing'].includes(release.phase)}<div role="status" class="busy">{ui.t('common.loading')}</div>{/if}
       <p class="small">{ui.t('update.signedHint')}</p>
@@ -41,6 +47,10 @@
   .brand img { width: var(--cover-card); max-width: 80px; aspect-ratio: 1; border-radius: var(--radius-m); }
   p { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); margin: var(--space-3) 0; }
   .update-card { padding: var(--space-4); background: var(--color-surface-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); }
+  .preference { margin-bottom: var(--space-4); }
+  .preference label { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-size); }
+  .preference input { width: var(--space-5); height: var(--space-5); }
+  .preference p { margin-top: 0; }
   .update-card :global(button) { margin-top: var(--space-3); }
   .small { font-size: calc(var(--font-size-xs) * var(--font-scale)); margin-bottom: 0; }
   .notes { margin-top: var(--space-7); }

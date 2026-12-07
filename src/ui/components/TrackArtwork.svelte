@@ -3,13 +3,11 @@
   import { useModel } from '../context.svelte';
   import { easingToCss } from '../appearance/motion/runtime';
   import Cover from './Cover.svelte';
-  import LiveCover from './LiveCover.svelte';
   import { loadArtwork } from '../../platform/artwork';
-  import { sampleTransition } from '../../debug/frame-sample';
-  import { DEBUG_TOOLS } from '../../core/build';
   let { dragX = 0, dragY = 0, dragging = false }: { dragX?: number; dragY?: number; dragging?: boolean } = $props();
   const ui = useModel();
   const uid = $props.id();
+  let liveCover = $derived(ui.api.liveCovers && (ui.settings.values.liveCovers || ui.settings.values.liveCoversYandex) ? import('./LiveCover.svelte') : undefined);
   let transition = $derived(ui.player?.transition);
   let elapsed = $state(1);
   let currentElement = $state<HTMLDivElement>(), outgoingElement = $state<HTMLDivElement>();
@@ -32,8 +30,8 @@
     const easing = easingToCss(group.easing);
     const effect = untrack(() => coverEffect), dir = untrack(() => direction), offset = untrack(() => releaseOffset);
     elapsed = 0; let cancelled = false; const animations: Animation[] = [];
-    const finishSample = DEBUG_TOOLS ? sampleTransition(duration, stats => ui.api.diagnostics?.record('ui', 'track.transition.frames', { ...stats, transitionId: current.id, kind: current.kind, effect, duration, queue: ui.player?.queue.length ?? 0, library: ui.library?.tracks.length ?? 0, pixelRatio: devicePixelRatio, cores: navigator.hardwareConcurrency })) : () => {};
-    if (DEBUG_TOOLS) void ui.api.performance?.sampleTransition(duration).then(stats => ui.api.diagnostics?.record('ui', 'track.transition.nativeFrames', { ...stats, transitionId: current.id, kind: current.kind, effect, duration })).catch(() => {});
+    const finishSample = ui.debug?.sampleTransition(duration, stats => ui.api.diagnostics?.record('ui', 'track.transition.frames', { ...stats, transitionId: current.id, kind: current.kind, effect, duration, queue: ui.player?.queue.length ?? 0, library: ui.library?.tracks.length ?? 0, pixelRatio: devicePixelRatio, cores: navigator.hardwareConcurrency }));
+    if (ui.debug) void ui.api.performance?.sampleTransition(duration).then(stats => ui.api.diagnostics?.record('ui', 'track.transition.nativeFrames', { ...stats, transitionId: current.id, kind: current.kind, effect, duration })).catch(() => {});
     void tick().then(() => {
       if (cancelled || !currentElement) return;
       const incoming: Keyframe[] = [], outgoing: Keyframe[] = [];
@@ -46,7 +44,7 @@
       if (outgoingElement) animations.push(outgoingElement.animate(outgoing, { duration, easing, fill: 'forwards' }));
       void animations[0]!.finished.then(async () => { if (!cancelled) { elapsed = 1; await tick(); if (!cancelled) for (const animation of animations) animation.cancel(); } }).catch(() => {});
     });
-    return () => { cancelled = true; for (const animation of animations) animation.cancel(); finishSample(); };
+    return () => { cancelled = true; for (const animation of animations) animation.cancel(); finishSample?.(); };
   });
   function transformFor(progress: number, effect: string, dir: number): string {
     if (effect === 'stack') return `translateY(${-12 * (1 - progress)}px) scale(${.92 + .08 * progress})`;
@@ -59,7 +57,7 @@
 {#if ui.track}
 <div class="art-stack" bind:clientWidth={width} data-testid="track-artwork" data-effect={coverEffect} data-transition-progress={progress.toFixed(3)}>
   {#if coverEffect === 'stack' && next}<div class="stack-back"><Cover artwork={old ? ui.track.artwork : next.artwork} animate={false} full /></div>{/if}
-  <div class="current" bind:this={currentElement} class:settling={!dragging && !old} style:transform={old ? transformFor(0, coverEffect, direction) : `translate(${dragX}px, ${dragY}px) rotate(${dragX / 24}deg) scale(${1 - Math.min(.12, Math.abs(dragY) / 1600)})`} style:filter={old && coverEffect === 'goo' ? `url(#${uid}-goo)` : undefined}><Cover artwork={ui.track.artwork} animate={false} full />{#if !old}<LiveCover />{/if}</div>
+  <div class="current" bind:this={currentElement} class:settling={!dragging && !old} style:transform={old ? transformFor(0, coverEffect, direction) : `translate(${dragX}px, ${dragY}px) rotate(${dragX / 24}deg) scale(${1 - Math.min(.12, Math.abs(dragY) / 1600)})`} style:filter={old && coverEffect === 'goo' ? `url(#${uid}-goo)` : undefined}><Cover artwork={ui.track.artwork} animate={false} full />{#if !old && liveCover}{#await liveCover then { default: LiveCover }}<LiveCover />{/await}{/if}</div>
   {#if old && coverEffect !== 'none'}<div class="outgoing" bind:this={outgoingElement} style:transform={`translateX(${releaseOffset}px) rotate(${releaseOffset / 24}deg)`} style:z-index={coverEffect === 'goo' ? 0 : 2}><Cover artwork={old.artwork} animate={false} full /></div>{/if}
   {#if coverEffect === 'goo'}<svg class="filter" aria-hidden="true"><defs><filter id={`${uid}-goo`}><feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" /><feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="goo" /><feComposite in="SourceGraphic" in2="goo" operator="atop" /></filter></defs></svg>{/if}
 </div>

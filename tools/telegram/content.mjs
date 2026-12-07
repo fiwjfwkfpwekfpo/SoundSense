@@ -13,13 +13,13 @@ export const channelRules = `🎧 <b>SoundSense</b>
 <i>A personal music player for Android and PC</i>
 
 🇷🇺 <b>О канале</b>
-<blockquote expandable>• Здесь выходят новые версии: Android, ПК, stable и beta
+<blockquote expandable>• Здесь выходят новые версии для Android и ПК. Предрелизы отмечены отдельно
 • Новости и новые плагины из каталога
 • Обновления приходят и в самом приложении — скачивать вручную не обязательно
 • Обсуждение, идеи и баги — на форуме: ${links.forum}</blockquote>
 
 🇬🇧 <b>About</b>
-<blockquote expandable>• New versions are posted here: Android, PC, stable and beta
+<blockquote expandable>• New versions for Android and PC are posted here. Prereleases are marked
 • News and new plugins from the catalog
 • Updates also arrive inside the app — no need to download manually
 • Discussion, ideas and bugs live in the forum: ${links.forum}</blockquote>
@@ -64,17 +64,17 @@ ${block('', '', { ru: ['Не дублируй чужие идеи, поддер�
   bugs: { name: 'Bug Reports', color: 16478047, text: `🐞 <b>Bug Reports / Ошибки</b>
 
 🇷🇺 <b>Что написать</b>
-<blockquote expandable>• Версия приложения (Настройки → О приложении) и канал: stable или beta
+<blockquote expandable>• Версия приложения (Настройки → О приложении)
 • Устройство и система: модель телефона, Android, или ПК и дистрибутив
 • Что делал, что ожидал и что произошло
 • Скриншот или запись экрана, если ошибка видна
-• В beta: Настройки → журнал → «Экспорт» (токены в журнале скрываются)</blockquote>
+• Для диагностики: Настройки → Дебаг → Журнал → «Экспорт» (токены в журнале скрываются)</blockquote>
 🇬🇧 <b>What to include</b>
-<blockquote expandable>• App version (Settings → About) and channel: stable or beta
+<blockquote expandable>• App version (Settings → About)
 • Device and system: phone model and Android, or PC and distro
 • What you did, what you expected and what happened
 • A screenshot or screen recording if the bug is visible
-• In beta: Settings → log → “Export” (tokens are hidden in the log)</blockquote>
+• For diagnostics: Settings → Debug → Log → “Export” (tokens are hidden in the log)</blockquote>
 
 ${block('', '')}
 <blockquote>#bug  #crash</blockquote>` },
@@ -88,12 +88,12 @@ ${block('', '', { ru: ['Укажи, что именно не получаетс�
 
 🇷🇺 <b>Что здесь</b>
 <blockquote expandable>• Новые плагины из каталога появляются здесь автоматически
-• Установка: Плагины → Каталог плагинов → Скачать
+• Включи «Плагины» в настройках, затем открой каталог плагинов
 • Свой плагин: папка в <code>plugins/src</code>, затем pull request
 • Плагин ставится выключенным: смотри разрешения перед включением</blockquote>
 🇬🇧 <b>What is here</b>
 <blockquote expandable>• New catalog plugins are posted here automatically
-• Install: Plugins → Plugin catalog → Get
+• Enable Plugins in Settings, then open the plugin catalog
 • Your own plugin: a folder in <code>plugins/src</code>, then a pull request
 • Plugins install switched off: review the permissions before enabling</blockquote>
 
@@ -127,27 +127,27 @@ export const generalRules = `👋 <b>Welcome to SoundSense</b>
 ${block('', '')}
 ${foot}`;
 
-export function releaseMessage({ version, channel, notes, desktopNotes, platforms, links: files, size }) {
+export function releaseMessage({ version, prerelease, notes, desktopNotes, platforms, links: files, size }) {
   const icon = { android: '📱 Android', 'linux-appimage': '🖥 Linux (AppImage)', windows: '🪟 Windows', 'windows-x64': '🪟 Windows' };
-  const kind = channel === 'beta' ? '🧪 beta' : '✅ stable';
+  const fallback = notes ?? desktopNotes ?? { ru: [], en: [] };
   const quoteLines = list => `<blockquote expandable>${list.map(line => `• ${line.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}`).join('\n')}</blockquote>`;
-  return `🎧 <b>SoundSense ${version}</b>  ·  ${kind}
+  return `🎧 <b>SoundSense ${version}</b>${prerelease ? '  ·  🧪 Предрелиз / Prerelease' : ''}
 ${platforms.map(name => icon[name] ?? name).join('  ·  ')}${size ? `  ·  ${size} MB` : ''}
-${channel === 'beta' ? '\n⚠️ <i>Бета: возможны ошибки / Beta: bugs are possible</i>\n' : ''}
+${prerelease ? '\n⚠️ <i>В предрелизе возможны ошибки / Prerelease builds may contain bugs</i>\n' : ''}
 ${notes && desktopNotes ? `📱 <b>Android</b>
 🇷🇺 ${quoteLines(notes.ru)}
 🇬🇧 ${quoteLines(notes.en)}
 🖥 <b>ПК / Desktop</b>
 🇷🇺 ${quoteLines(desktopNotes.ru)}
 🇬🇧 ${quoteLines(desktopNotes.en)}` : `🇷🇺 <b>Что нового</b>
-${quoteLines((notes ?? desktopNotes).ru)}
+${quoteLines(fallback.ru)}
 🇬🇧 <b>What's new</b>
-${quoteLines((notes ?? desktopNotes).en)}`}
+${quoteLines(fallback.en)}`}
 
-🔄 <i>Приложение обновится само: Настройки → О приложении.
-The app updates itself: Settings → About.</i>
+🔄 <i>Приложение обновится само: Настройки → Приложение → Обновления.
+The app updates itself: Settings → App → Updates.</i>
 ⬇️ ${files.map((file, i) => `<a href="${file}">${i ? `Download ${i + 1}` : 'Download / Скачать'}</a>`).join(' · ')}  ·  <a href="${links.releases}">All builds</a>
-#release #${channel}`;
+#release${prerelease ? ' #prerelease' : ''}`;
 }
 
 export function pluginsMessage(entries) {

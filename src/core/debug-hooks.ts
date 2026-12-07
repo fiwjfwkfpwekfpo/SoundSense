@@ -1,6 +1,6 @@
 /**
- * Optional observers for the beta trace tools. Production code calls them only through
- * optional chaining; nothing is installed unless the beta channel turns a trace on.
+ * Optional observers for the trace tools. Call sites use optional chaining.
+ * Observers are installed while a trace is recording.
  */
 export interface DebugHooks {
   /** Every native clock report (position, report time, backend). */

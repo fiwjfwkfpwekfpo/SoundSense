@@ -43,35 +43,30 @@ export function createWaveforms(paths, emit, music) {
   void readFile(limitFile, 'utf8').then(text => { const value = JSON.parse(text).bytes; if (Number.isFinite(value)) limit = value; }).catch(() => {});
   const hasFfmpeg = () => available ??= spawnSync(FFMPEG, ['-version'], { windowsHide: true, stdio: 'ignore' }).status === 0;
   const file = key => join(directory, `${createHash('sha256').update(`local:${key}:${VERSION}`).digest('hex')}.wfm`);
-  async function readCache(key) {
+  async function readCache(key, withRhythm) {
     try {
       const path = file(key), bytes = await readFile(path), length = bytes.length;
       if (length !== POINTS && length < POINTS + 4 || length > POINTS + 4 + MAX_RHYTHM) return null;
       const now = new Date(); void utimes(path, now, now).catch(() => {});
       const result = { samples: [...bytes.subarray(0, POINTS)].map(value => value / 255), progress: 1, status: 'ready', cached: true };
       if (length >= POINTS + 4) result.loudness = bytes.readFloatBE(POINTS);
-      if (length > POINTS + 4) result.rhythm = bytes.subarray(POINTS + 4).toString('base64');
+      if (withRhythm && length > POINTS + 4) result.rhythm = bytes.subarray(POINTS + 4).toString('base64');
       return result;
     } catch { return null; }
   }
   async function writeCache(key, values, loudness, rhythm) {
     await mkdir(directory, { recursive: true });
-    const bytes = Buffer.alloc(POINTS + 4 + rhythm.length);
+    const bytes = Buffer.alloc(POINTS + 4 + (rhythm?.length ?? 0));
     for (let index = 0; index < POINTS; index++) bytes[index] = Math.max(0, Math.min(255, Math.round(values[index] * 255)));
-    bytes.writeFloatBE(loudness, POINTS); rhythm.copy(bytes, POINTS + 4);
+    bytes.writeFloatBE(loudness, POINTS); rhythm?.copy(bytes, POINTS + 4);
     const target = file(key), temp = `${target}.tmp`;
     await writeFile(temp, bytes); await rename(temp, target); await trim();
   }
   async function entries() { try { return await Promise.all((await readdir(directory)).filter(name => name.endsWith('.wfm')).map(async name => { const info = await stat(join(directory, name)); return { path: join(directory, name), size: info.size, at: info.mtimeMs }; })); } catch { return []; } }
   async function trim() { const list = await entries(); let bytes = list.reduce((sum, item) => sum + item.size, 0); if (bytes <= limit) return; for (const item of list.sort((a, b) => a.at - b.at)) { await rm(item.path, { force: true }); bytes -= item.size; if (bytes <= limit) break; } }
   const values = (squares, peaks, measured) => { const out = new Float64Array(POINTS); let maximum = .001; for (let index = 0; index < POINTS; index++) { out[index] = Math.sqrt(squares[index] / Math.max(1, measured[index])) * .65 + peaks[index] * .35; maximum = Math.max(maximum, out[index]); } return Array.from(out, value => value / maximum); };
-  function rhythmBytes(bass, counts) {
-    const level = Array.from(bass, (value, index) => Math.sqrt(value / Math.max(1, counts[index])));
-    const sorted = [...level].sort((a, b) => a - b), top = Math.max(1e-4, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * .98))]);
-    return Buffer.from(level.map(value => Math.max(0, Math.min(255, Math.round(value / top * 255)))));
-  }
   /** One decode. `input` is a file path or an https URL with optional request headers. */
-  function decode(key, input, headers, duration, cancelled, local) {
+  function decode(key, input, headers, duration, cancelled, local, rhythm) {
     return new Promise((resolve, reject) => {
       // Streams are fetched here and piped in: the bundled ffmpeg has no network code at all.
       const remote = /^https:/.test(input);
@@ -90,20 +85,18 @@ export function createWaveforms(paths, emit, music) {
         child.on('close', () => feed.abort());
       }
       const squares = new Float64Array(POINTS), peaks = new Float64Array(POINTS), measured = new Float64Array(POINTS);
-      const frames = Math.max(1, Math.min(MAX_RHYTHM, Math.ceil(duration * RHYTHM_FPS))), bass = new Float64Array(frames), bassCount = new Float64Array(frames);
-      let rate = 0, alpha = 0, low1 = 0, low2 = 0, sample = 0, completed = 0, log = '', rest = Buffer.alloc(0), pending = [], lastProgress = Date.now();
+      let rate = 0, sample = 0, completed = 0, log = '', rest = Buffer.alloc(0), pending = [], lastProgress = Date.now();
       const timer = setTimeout(() => { child.kill('SIGKILL'); }, TIMEOUT);
       cancelled.kill = () => { feed.abort(); child.kill('SIGKILL'); };
       const consume = chunk => {
         const data = rest.length ? Buffer.concat([rest, chunk]) : chunk, usable = data.length - data.length % 4;
         rest = data.subarray(usable);
-        const binsPerSample = POINTS / (duration * rate), framesPerSample = RHYTHM_FPS / rate;
+        const binsPerSample = POINTS / (duration * rate);
         for (let offset = 0; offset < usable; offset += 4, sample++) {
           const value = data.readFloatLE(offset); if (!Number.isFinite(value)) continue;
           const bin = Math.max(0, Math.min(POINTS - 1, Math.floor(sample * binsPerSample)));
           squares[bin] += value * value; if (Math.abs(value) > peaks[bin]) peaks[bin] = Math.abs(value); measured[bin]++; if (bin > completed) completed = bin;
-          low1 += alpha * (value - low1); low2 += alpha * (low1 - low2);
-          const frame = Math.max(0, Math.min(frames - 1, Math.floor(sample * framesPerSample))); bass[frame] += low2 * low2; bassCount[frame]++;
+          rhythm?.add(value, sample);
         }
         const now = Date.now();
         if (now - lastProgress >= 250 && completed > 0) { lastProgress = now; emit({ uri: key, samples: values(squares, peaks, measured), progress: completed / POINTS, status: 'building' }); }
@@ -112,7 +105,7 @@ export function createWaveforms(paths, emit, music) {
       child.stderr.on('data', text => {
         if (log.length < 64_000) log += text;
         // The output stream line names the decoded sample rate: "Audio: pcm_f32le, 44100 Hz, mono".
-        if (!rate) { const match = /Output #0[\s\S]*?Audio: pcm_f32le[^,]*, (\d+) Hz/.exec(log); if (match) { rate = Number(match[1]); alpha = 1 - Math.exp(-2 * Math.PI * 140 / rate); for (const chunk of pending) consume(chunk); pending = []; } }
+        if (!rate) { const match = /Output #0[\s\S]*?Audio: pcm_f32le[^,]*, (\d+) Hz/.exec(log); if (match) { rate = Number(match[1]); rhythm?.begin(rate); for (const chunk of pending) consume(chunk); pending = []; } }
       });
       child.stdout.on('data', chunk => { if (rate) consume(chunk); else pending.push(chunk); });
       child.on('error', error => { clearTimeout(timer); reject(error); });
@@ -122,7 +115,7 @@ export function createWaveforms(paths, emit, music) {
         if (code !== 0 || !rate || !sample) { reject(new Error(`ffmpeg failed (${code}): ${log.split('\n').filter(Boolean).slice(-2).join(' ')}`)); return; }
         let energy = 0, total = 0; for (let index = 0; index < POINTS; index++) { energy += squares[index]; total += measured[index]; }
         const loudness = total > 0 && energy > 0 ? 10 * Math.log10(energy / total) : -60;
-        resolve({ values: values(squares, peaks, measured), loudness, rhythm: rhythmBytes(bass, bassCount) });
+        resolve({ values: values(squares, peaks, measured), loudness, rhythm: rhythm?.finish() });
       });
     });
   }
@@ -133,15 +126,17 @@ export function createWaveforms(paths, emit, music) {
     const previous = jobs.get(key); if (previous) { previous.value = true; previous.kill?.(); }
     const cancelled = { value: false }; jobs.set(key, cancelled);
     try {
-      const cached = await readCache(key);
+      const cached = await readCache(key, options.rhythm);
       if (cached && (!options.loudness || 'loudness' in cached) && (!options.rhythm || 'rhythm' in cached)) return cached;
       if (!hasFfmpeg()) return { error: 'UNAVAILABLE' };
       await slot();
       try {
         if (cancelled.value) return { error: 'CANCELLED' };
-        const started = Date.now(), result = await decode(key, input, headers, duration, cancelled, local);
+        const rhythm = options.rhythm ? (await import('./waveform-rhythm.mjs')).createWaveformRhythm(duration, RHYTHM_FPS, MAX_RHYTHM) : undefined;
+        if (cancelled.value) return { error: 'CANCELLED' };
+        const started = Date.now(), result = await decode(key, input, headers, duration, cancelled, local, rhythm);
         await writeCache(key, result.values, result.loudness, result.rhythm);
-        const value = { uri: key, samples: result.values, progress: 1, status: 'ready', loudness: result.loudness, rhythm: result.rhythm.toString('base64'), computeMs: Date.now() - started };
+        const value = { uri: key, samples: result.values, progress: 1, status: 'ready', loudness: result.loudness, ...(result.rhythm ? { rhythm: result.rhythm.toString('base64') } : {}), computeMs: Date.now() - started };
         emit(value); return value;
       } finally { release(); }
     } catch (error) { if (error?.code === 'CANCELLED') return { error: 'CANCELLED' }; throw error; }
@@ -155,7 +150,7 @@ export function createWaveforms(paths, emit, music) {
     readStreamWaveform(options) {
       const id = String(options.id), stream = streams.get(id);
       const local = music ? signal => music.bytes(id, signal) : undefined;
-      if (!stream) return readCache(`stream:${id}`).then(async cached => {
+      if (!stream) return readCache(`stream:${id}`, options.rhythm).then(async cached => {
         if (cached && (!options.loudness || 'loudness' in cached) && (!options.rhythm || 'rhythm' in cached)) return cached;
         // A track played from the cache has no stream address: decode the cached copy.
         const source = await music?.source(id).catch(() => undefined);

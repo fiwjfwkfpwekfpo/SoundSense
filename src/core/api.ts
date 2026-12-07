@@ -122,7 +122,6 @@ export interface AppApi {
   plugins?: import('./plugins/host').PluginsApi;
   pluginCatalog?: import('./plugins/catalog').PluginCatalogApi;
   /** Update channel chosen in Settings. Changing it reloads the app (beta loads the debug tools). */
-  releaseChannel?: { readonly current: import('./build').ReleaseChannel; set(channel: import('./build').ReleaseChannel): void };
   diagnostics?: DiagnosticsApi;
   waveCache?: {
     getStats(): Promise<{ bytes: number; count: number; limit: number }>;

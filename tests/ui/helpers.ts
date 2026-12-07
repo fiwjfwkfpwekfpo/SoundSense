@@ -57,7 +57,8 @@ export async function chooseAppearance(page: Page, axis: string, preset: string)
 export async function actualApp(page: Page, large = false) {
   await page.route('**/public/sc-api/**', route => route.fulfill({ status: 503, body: '{}' }));
   await page.addInitScript(({ large }) => {
-    localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, fontSize: large ? 130 : 100 }));
+    const existing = JSON.parse(localStorage.getItem('ss_settings_v1') ?? '{}');
+    localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, fontSize: large ? 130 : 100, ...existing }));
     const OriginalAudio = window.Audio;
     (window as any).__media = [];
     window.Audio = function(src?: string) { const media = new OriginalAudio(src); (window as any).__media.push(media); return media; } as unknown as typeof Audio;

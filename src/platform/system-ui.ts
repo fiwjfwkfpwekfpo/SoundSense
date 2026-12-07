@@ -29,7 +29,8 @@ interface SystemUiPlugin {
   getInsets(): Promise<InsetsSnapshot>;
   setStyle(options: { light: boolean }): Promise<void>;
   sampleFrames(options: { duration: number }): Promise<NativeFrameSample>;
-  setReleaseChannel(options: { channel: 'stable' | 'beta' }): Promise<{ channel: string }>;
+  getLegacyReleaseChannel(): Promise<{ channel?: string }>;
+  setDebugSettings(options: { tools: boolean; webView: boolean; discardLegacy?: boolean }): Promise<void>;
   saveJson(options: { filename: string; text: string; purpose?: 'diagnostics' }): Promise<{ status: 'saved' | 'cancelled' }>;
   addListener(event: 'incomingLink', listener: (data: { text: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'waveformProgress', listener: (data: { uri: string; samples: readonly number[]; progress: number; status: 'building' | 'ready' | 'deferred' }) => void): Promise<PluginListenerHandle>;

@@ -3,7 +3,7 @@ import type { PlayerState } from '../core/types';
 import { debugHooks } from '../core/debug-hooks';
 
 /**
- * Beta trace tools for problems that only show on some tracks:
+ * Trace tools for problems that only show on some tracks:
  *
  * - "clock": every native position report is checked against the previous one. A report that
  *   lands away from where the clock should be (> 40 ms) is a clock jump; corrections of the

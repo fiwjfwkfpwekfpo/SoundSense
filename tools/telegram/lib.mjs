@@ -11,7 +11,7 @@ export const config = {
 };
 export const links = {
   repo: `https://github.com/${config.repo}`,
-  releases: `https://github.com/${config.repo}/tree/releases`,
+  releases: `https://github.com/${config.repo}/releases`,
   plugins: `https://github.com/${config.repo}/tree/main/plugins`,
   raw: `https://raw.githubusercontent.com/${config.repo}`,
   channel: `https://t.me/${config.channel.replace('@', '')}`,
