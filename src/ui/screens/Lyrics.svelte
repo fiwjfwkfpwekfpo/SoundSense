@@ -31,6 +31,18 @@
       .finally(() => { if (!controller.signal.aborted) loading = false; });
     return () => { controller.abort(); unsubscribe?.(); };
   });
+  let target = $derived(String(ui.settings.values.translationLanguage === 'auto' ? ui.settings.values.language : ui.settings.values.translationLanguage));
+  let bilingual = $derived(!!ui.settings.values.showTranslation && !!lyrics && lyrics.language !== target);
+  let translated = $state.raw<string[]>([]), translationFailed = $state(false), translationRetry = $state(0);
+  $effect(() => {
+    void translationRetry;
+    translated = []; translationFailed = false;
+    const controller = new AbortController();
+    if (lyrics && bilingual) void ui.api.lyricsTools?.translate(lyrics, target, ui.settings.values.translationOrder, controller.signal)
+      .then(lines => { if (!controller.signal.aborted) translated = lines; })
+      .catch(() => { if (!controller.signal.aborted) translationFailed = true; });
+    return () => controller.abort();
+  });
   let motionEnabled = $state(false);
   $effect(() => {
     const root = linesElement;
@@ -161,11 +173,19 @@
 </script>
 <section class="lyrics" class:embedded data-motion-group="general" transition:motionTransition|global={{ group: 'general', enabled: !embedded }} aria-label={ui.t('lyrics.title')}>
   {#if !embedded}<header><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>{/if}
+  {#if lyrics}<div class="tools"><button aria-pressed={bilingual} disabled={lyrics.language === target} title={lyrics.language === target ? ui.t('lyrics.sameLanguage') : undefined} onclick={() => ui.settings.set('showTranslation', !ui.settings.values.showTranslation)}>{ui.t('lyrics.translate')}</button>
+    {#if translationFailed}<span role="status">{ui.t('lyrics.noTranslation')}</span><button onclick={() => translationRetry++}>{ui.t('state.retry')}</button>{/if}
+  </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
-  {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line}<p class:gap={!line.text}>{line.text || '\u00a0'}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
-  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if failed}<button class="retry text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{/if}{/if}
+  {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line, index}<p class:paired={bilingual} class:gap={!line.text}><span>{line.text || '\u00a0'}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
+  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if failed}<button class="retry text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{/if}{/if}
 {#if !embedded}<Dock nav={!sideNav} />{/if}</section>
 <style>
+  .lyrics { container-type: inline-size; }
+  .paired { display: grid; gap: var(--space-2); }
+  @container (min-width: 640px) { .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-inline: var(--space-4); }
+  .tools button { min-height: var(--touch-size); padding-inline: var(--space-2); }
   .plain-text p { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); color: var(--color-text); padding: 0 calc(var(--space-6) + var(--inset-left)); margin: 0 0 var(--space-1); }
   .plain-text p.gap { margin-bottom: var(--space-3); }
   .lyrics.embedded { position: relative; inset: auto; height: 100%; background: transparent; padding-top: 0; --dock-height: 0px; }

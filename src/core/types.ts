@@ -33,7 +33,7 @@ export interface PlayerState {
 export interface LyricsWord { time: number; end?: number; text: string }
 export interface LyricsLine { time: number; text: string; words?: readonly LyricsWord[] }
 /** `synced: false` means plain text: lines carry no timing. `words: true` — every timed line has word timings. */
-export interface Lyrics { trackId: string; language: 'ru' | 'en'; lines: readonly LyricsLine[]; creditKey: string; synced?: boolean; words?: boolean }
+export interface Lyrics { providerId?: string; musixmatchId?: string; trackId: string; language: string; lines: readonly LyricsLine[]; creditKey: string; synced?: boolean; words?: boolean }
 export type TrackSort = 'added' | 'title' | 'artist' | 'duration';
 export type SettingValue = string | number | boolean;
 export type SettingsValues = Record<string, SettingValue>;

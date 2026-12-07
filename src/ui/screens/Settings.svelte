@@ -15,6 +15,13 @@
   import type { IconName } from '../icons/Icon.svelte';
   import type { PluginSettingTab } from '../../core/plugins/types';
   import { isDesktop } from '../../platform/desktop';
+  import { methodsInOrder } from '../../core/lyrics-tools';
+  let methods = $derived(methodsInOrder(ui.settings.values.translationOrder));
+  function moveMethod(index: number, step: number) {
+    const next = [...methods];
+    [next[index], next[index + step]] = [next[index + step]!, next[index]!];
+    ui.settings.set('translationOrder', next.join(','));
+  }
   const ui = useModel();
   type SettingsTab = PluginSettingTab | 'debug';
   const pluginSettings = ui.api.plugins ? import('../components/PluginSettings.svelte') : undefined;
@@ -80,6 +87,10 @@
       <button class="switch-hit" role="switch" aria-checked={item.enabled} aria-label={providerName(item.provider.titleKey)} onclick={() => toggleLyrics(index)}><span class="switch" class:on={item.enabled}><i></i></span></button>
     </div>{/each}
   </div></section>{/if}
+  {#if tab === 'sources'}<section class="settings-section"><header><h2>{ui.t('lyrics.methods')}</h2></header><div class="group">
+    {#each methods as method, index}<div class="setting lyrics-source"><span class="order">{index + 1}</span><span class="label name">{ui.t('lyrics.method.' + method)}</span>
+      {#each [-1, 1] as step}<button class="icon-button move" class:up={step < 0} disabled={!methods[index + step]} aria-label={ui.t(step < 0 ? 'lyricsSources.up' : 'lyricsSources.down', { name: ui.t('lyrics.method.' + method) })} onclick={() => moveMethod(index, step)}><Icon name="chevron-down" size="s" /></button>{/each}
+    </div>{/each}</div></section>{/if}
   {#if tab === 'sources' && ui.api.account}<section class="settings-section"><header><h2>{ui.t('source.ya')}</h2></header><YandexAccount onconnected={() => ui.nav.go({ name: 'import', source: 'ya' })} /></section>{/if}
   {#each sections.filter(item => (tabOf[item.section] ?? 'app') === tab && !definitions.filter(s => s.section === item.section && !s.hidden).every(s => s.disabled)) as contribution}{@const section = contribution.section}<section class="settings-section">{#if ui.t(contribution.titleKey) !== ui.t(`settings.tab.${tab}`)}<header><h2>{ui.t(contribution.titleKey)}</h2></header>{/if}<div class="group">
     {#each definitions.filter(s => s.section === section && !s.hidden) as definition}

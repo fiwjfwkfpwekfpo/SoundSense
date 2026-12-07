@@ -196,7 +196,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
       };
       providers.forEach((provider, i) => {
         withTimeout(Promise.resolve().then(() => provider.find(trackId)), LYRICS_TIMEOUT, provider.id)
-          .then(value => { results[i] = value ?? null; }, (error: unknown) => { results[i] = null; failed ??= error; })
+          .then(value => { results[i] = value ? { ...value, providerId: provider.id } : null; }, (error: unknown) => { results[i] = null; failed ??= error; })
           .finally(() => { pending--; settle(); });
       });
     });

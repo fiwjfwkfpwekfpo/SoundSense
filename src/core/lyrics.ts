@@ -1,3 +1,4 @@
+import { detect } from 'tinyld/light';
 import type { HttpClient } from './http';
 import type { LibraryApi } from './api';
 import type { Extensions } from './runtime';
@@ -10,7 +11,7 @@ import type { Lyrics, LyricsLine, LyricsWord, Track } from './types';
  * line timings > plain), then the user's provider order.
  * Default order: Yandex (when signed in) → LRCLIB → Deezer → Musixmatch → Genius (plain only).
  */
-export interface RawLyrics { synced?: string; plain?: string; /** Already timed lines (with word timings), e.g. from Deezer. */ lines?: LyricsLine[] }
+export interface RawLyrics { musixmatchId?: string; synced?: string; plain?: string; /** Already timed lines (with word timings), e.g. from Deezer. */ lines?: LyricsLine[] }
 export const DEFAULT_LYRICS_ORDER = 'ya,lrclib,deezer,musixmatch,genius';
 
 export function cleanTitle(value: string): string {
@@ -76,11 +77,11 @@ export function toLyrics(trackId: string, raw: RawLyrics | null, creditKey: stri
   const synced = fitsDuration(parsed, duration) ? parsed.filter((line, index, all) => line.text || index < all.length - 1) : [];
   if (synced.some(line => line.text)) {
     const sample = synced.map(line => line.text).join(' '), words = synced.every(line => !line.text || !!line.words?.length);
-    return { trackId, language: /[а-яё]/i.test(sample) ? 'ru' : 'en', lines: synced, creditKey, synced: true, ...(words ? { words: true } : {}) };
+    return { trackId, ...(raw.musixmatchId ? { musixmatchId: raw.musixmatchId } : {}), language: detect(sample) || 'und', lines: synced, creditKey, synced: true, ...(words ? { words: true } : {}) };
   }
   const text = raw.plain || raw.synced || '';
   const plain = parsePlain(text); if (!plain.some(line => line.text)) return null;
-  return { trackId, language: /[а-яё]/i.test(text) ? 'ru' : 'en', lines: plain, creditKey, synced: false };
+  return { trackId, ...(raw.musixmatchId ? { musixmatchId: raw.musixmatchId } : {}), language: detect(text) || 'und', lines: plain, creditKey, synced: false };
 }
 
 export function extractGenius(html: string): string {
@@ -141,7 +142,10 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   const wrap = (id: string, titleKey: string, find: (track: Track, signal?: AbortSignal) => Promise<RawLyrics | null>) => extensions.lyrics.register({ id, titleKey, async find(trackId, signal) {
     const track = library.getTrack(trackId); if (!track) return null;
     const key = `${id}:${trackId}`; if (cache.has(key)) return cache.get(key)!;
-    const remembered = fromStore(key); if (remembered !== undefined) { cache.set(key, remembered); return remembered; }
+    const remembered = fromStore(key); if (remembered !== undefined) {
+      const value = remembered ? { ...remembered, language: detect(remembered.lines.map(line => line.text).join(' ')) || 'und' } : null;
+      cache.set(key, value); return value;
+    }
     // A slow service must not hold up the next one in the chain.
     const started = performance.now();
     const timeout = AbortSignal.timeout(9000), combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -219,13 +223,13 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     }
     const query = new URLSearchParams({ app_id: 'web-desktop-app-v1.0', usertoken: mxmToken.value, q_track: cleanTitle(track.title), q_artist: cleanArtist(track.artist.name), subtitle_format: 'lrc', format: 'json', namespace: 'lyrics_richsynched', ...(track.duration ? { q_duration: String(Math.round(track.duration)), f_subtitle_length: String(Math.round(track.duration)), f_subtitle_length_max_deviation: '6' } : {}) });
     type Body<T> = { message?: { body?: T } };
-    const data = await json<Body<{ macro_calls?: Record<string, Body<{ track?: { track_name?: string; artist_name?: string; instrumental?: number }; subtitle_list?: { subtitle?: { subtitle_body?: string } }[]; lyrics?: { lyrics_body?: string } }>> }>>(`${base}macro.subtitles.get?${query}`, signal, headers);
+    const data = await json<Body<{ macro_calls?: Record<string, Body<{ track?: { track_id?: number; track_name?: string; artist_name?: string; instrumental?: number }; subtitle_list?: { subtitle?: { subtitle_body?: string } }[]; lyrics?: { lyrics_body?: string } }>> }>>(`${base}macro.subtitles.get?${query}`, signal, headers);
     const calls = data.message?.body?.macro_calls; if (!calls) return null;
     const info = calls['matcher.track.get']?.message?.body?.track;
     if (!info || info.instrumental || !sameSong(track.title, track.artist.name, info.track_name ?? '', info.artist_name ?? '')) return null;
     const synced = calls['track.subtitles.get']?.message?.body?.subtitle_list?.[0]?.subtitle?.subtitle_body;
     const plain = calls['track.lyrics.get']?.message?.body?.lyrics?.lyrics_body?.replace(/\n*\*{3,}[\s\S]*$/, '');
-    return synced || plain ? { synced: synced || undefined, plain: plain || undefined } : null;
+    return synced || plain ? { musixmatchId: info.track_id ? String(info.track_id) : undefined, synced: synced || undefined, plain: plain || undefined } : null;
   }));
   dispose.push(wrap('genius', 'provider.genius', async (track, signal) => {
     const query = `${cleanArtist(track.artist.name)} ${cleanTitle(track.title)}`;

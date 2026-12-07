@@ -9,6 +9,7 @@ import { createImports } from './core/import-engine';
 import { createSoundCloud } from './core/soundcloud';
 import { createCharts } from './core/charts';
 import { createRecommendations } from './core/recommendations';
+import { createLyricsTools } from './core/lyrics-tools';
 import { registerLyrics } from './core/lyrics';
 import { ImportFailure } from './core/imports';
 import { parseMusicLink } from './core/links';
@@ -212,6 +213,7 @@ async function start() {
   });
   window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
+  api.lyricsTools = createLyricsTools(createHttp(), storage);
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
   api.imports.start = request => extensions.imports.run(request);
   const unbindEvents = bindCoreEvents(api, extensions);
