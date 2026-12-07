@@ -9,7 +9,7 @@ import { join } from 'node:path';
  * and the app says so next to the account. Nothing has to be installed for sign-in to work.
  * File: 1 byte format (1 = safeStorage, 0 = plain), then the record.
  */
-const NAMES = new Set(['yandex']);
+const NAMES = new Set(['yandex', 'sync-cloud']);
 const ENCRYPTED = 1, PLAIN = 0;
 export function createSecrets(paths) {
   const directory = join(paths.data, 'account-secrets');
@@ -18,7 +18,7 @@ export function createSecrets(paths) {
   const save = async (name, value) => {
     if (typeof value !== 'string' || value.length > 32000) throw new Error('Account record too large');
     const encrypted = keyring();
-    if (!encrypted && process.platform === 'win32') throw new Error('Windows credential protection is unavailable');
+    if (!encrypted && (process.platform === 'win32' || name === 'sync-cloud')) throw new Error('Windows credential protection is unavailable');
     const target = file(name), temp = `${target}.tmp`;
     const body = encrypted ? safeStorage.encryptString(value) : Buffer.from(value, 'utf8');
     await mkdir(directory, { recursive: true, mode: 0o700 });

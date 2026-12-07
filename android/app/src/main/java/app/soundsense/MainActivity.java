@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(StateStorePlugin.class);
         registerPlugin(MusicCachePlugin.class);
         registerPlugin(AccountsPlugin.class);
+        registerPlugin(CloudConnectionPlugin.class);
         registerPlugin(PlaybackPowerPlugin.class);
         DebugSettings.init(this);
         super.onCreate(savedInstanceState);

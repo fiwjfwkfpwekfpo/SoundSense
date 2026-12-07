@@ -1,4 +1,4 @@
-export interface HttpOptions { method?: 'GET' | 'POST'; body?: string; headers?: Readonly<Record<string, string>> }
+export interface HttpOptions { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'PROPFIND'; body?: string; headers?: Readonly<Record<string, string>> }
 export interface HttpClient { text(url: string, signal?: AbortSignal, options?: HttpOptions): Promise<string> }
 export class HttpFailure extends Error {
   constructor(readonly status: number, readonly responseText: string, readonly retryAfter?: number) { super(`HTTP ${status}`); this.name = 'HttpFailure'; }

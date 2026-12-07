@@ -35,7 +35,7 @@ public class AccountsPlugin extends Plugin {
         return generator.generateKey();
     }
     private AtomicFile file(PluginCall call) throws Exception {
-        String name = call.getString("key", ""); if (!"yandex".equals(name)) throw new IllegalArgumentException("Unknown account");
+        String name = call.getString("key", ""); if (!"yandex".equals(name) && !"sync-cloud".equals(name)) throw new IllegalArgumentException("Unknown account");
         File directory = new File(getContext().getFilesDir(), "account-secrets"); if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Account directory unavailable");
         return new AtomicFile(new File(directory, name + ".bin"));
     }

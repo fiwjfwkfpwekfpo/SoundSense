@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
   import type { SyncState } from '../../core/sync/engine';
+  import PairingQr from './PairingQr.svelte';
+  import { syncCategories } from '../../core/sync/engine';
   import { showCode } from '../../core/sync/merge';
   import Button from './Button.svelte';
   // Settings → device sync: pairing by code, the linked devices, "continue here".
@@ -22,6 +24,9 @@
   <header><h2>{ui.t('sync.title')}</h2></header>
   <p class="hint">{ui.t('sync.hint')}</p>
   {#if current.linked}
+    <fieldset class="categories"><legend>{ui.t('sync.categories')}</legend>
+      {#each syncCategories as category}<label><input type="checkbox" checked={current.categories[category] !== false} onchange={e => sync.setCategory(category,e.currentTarget.checked)} />{ui.t(`sync.category.${category}`)}</label>{/each}
+    </fieldset>
     <div class="group">
       <div class="device"><div><strong>{current.device.name}</strong><small>{ui.t('sync.thisDevice')}</small></div></div>
       {#each current.devices as device (device.id)}
@@ -42,12 +47,12 @@
     {#if current.connecting}<p class="hint">{ui.t('sync.connecting')}</p>{/if}
   {/if}
   {#if current.linking && 'code' in current.linking}
-    <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><output aria-label={ui.t('sync.showCode')}>{showCode(current.linking.code)}</output><small>{remaining(current.linking.until)}</small>
+    <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><PairingQr code={current.linking.code} /><output aria-label={ui.t('sync.showCode')}>{showCode(current.linking.code)}</output><small>{remaining(current.linking.until)}</small>
       <Button variant="ghost" wide onclick={() => sync.stopCode()}>{ui.t('common.cancel')}</Button></div>
   {:else if entering}
     <form class="pairing" onsubmit={event => { event.preventDefault(); void sync.join(code); }}>
       <label for="sync-code">{ui.t('sync.codeInput')}</label>
-      <input id="sync-code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="K7M2-9QXP" bind:value={code} />
+      <PairingQr oncode={value => { code = value; }} /><input id="sync-code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="K7M2-9QXP" bind:value={code} />
       {#if current.joining && 'error' in current.joining}<p role="alert">{ui.t(current.joining.error)}</p>{/if}
       <Button wide type="submit" disabled={!!current.joining && 'busy' in current.joining}>{ui.t(current.joining && 'busy' in current.joining ? 'sync.joining' : 'sync.join')}</Button>
       <Button variant="ghost" wide onclick={() => entering = false}>{ui.t('common.cancel')}</Button>
@@ -63,6 +68,9 @@
 </section>
 {/if}
 <style>
+  .categories { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: var(--space-2); padding: var(--space-3); border: var(--border-width) solid var(--color-border); }
+  .categories label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-size); }
+
   .settings-section { margin-bottom: var(--space-6); }
   header { margin-bottom: var(--space-3); }
   h2 { font-size: calc(var(--font-size-m) * var(--font-scale)); font-weight: var(--font-weight-semibold); }

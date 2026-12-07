@@ -11,13 +11,13 @@ export function createHttp() {
     async request(id, { url, method = 'GET', headers = {}, body }) {
       const target = new URL(url);
       if (target.protocol !== 'https:' || target.username || target.password) throw new Error('HTTPS is required');
-      if (method !== 'GET' && method !== 'POST') throw new Error('Unsupported method');
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'PROPFIND'].includes(method)) throw new Error('Unsupported method');
       const controller = new AbortController(); active.set(id, controller);
       const timer = setTimeout(() => controller.abort(new Error('Request timed out')), 30_000);
       try {
         const sent = new Headers({ Accept: '*/*' });
         for (const [key, value] of Object.entries(headers ?? {})) if (typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(key) && !/^(host|cookie|content-length)$/i.test(key)) sent.set(key, value);
-        const response = await net.fetch(target.href, { method, headers: sent, body: method === 'POST' ? String(body ?? '') : undefined, credentials: 'omit', signal: controller.signal });
+        const response = await net.fetch(target.href, { method, headers: sent, body: method !== 'GET' ? String(body ?? '') : undefined, credentials: 'omit', signal: controller.signal });
         const length = Number(response.headers.get('content-length'));
         if (length > MAX) throw new Error('Metadata response is too large');
         const text = await response.text();

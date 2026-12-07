@@ -1,6 +1,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { HttpClient } from '../core/http';
 import { HttpFailure } from '../core/http';
+import { nativeCloud } from './cloud';
 import { desktop } from './desktop';
 const developmentHosts: Record<string, string> = { 'genius.com': '/public/genius', 'apic-desktop.musixmatch.com': '/public/musixmatch', 'soundcloud.com': '/public/sc', 'api-v2.soundcloud.com': '/public/sc-api', 'a-v2.sndcdn.com': '/public/sc-assets', 'wave.sndcdn.com': '/public/sc-wave', 'open.spotify.com': '/public/spotify', 'api-partner.spotify.com': '/public/spotify-api', 'api.music.yandex.net': '/public/yandex', 'oauth.yandex.ru': '/public/yandex-oauth', 'api.deezer.com': '/public/deezer', 'itunes.apple.com': '/public/apple', 'music.apple.com': '/public/apple-music', 'www.youtube.com': '/public/youtube', 'music.youtube.com': '/public/youtube-music', 'youtubei.googleapis.com': '/public/youtube-api', 'lrclib.net': '/public/lyrics' };
 export function createHttp(): HttpClient {
@@ -12,6 +13,11 @@ export function createHttp(): HttpClient {
       const id = crypto.randomUUID(), cancel = () => { void desktop!.http.cancel(id); };
       signal?.addEventListener('abort', cancel, { once: true });
       try { ({ status, text, retryAfter } = await desktop.http.request(id, { url: url.href, method: options?.method ?? 'GET', headers: options?.headers, body: options?.body })); }
+      finally { signal?.removeEventListener('abort', cancel); }
+    } else if (Capacitor.isNativePlatform() && options?.method && ['PUT', 'PATCH', 'PROPFIND'].includes(options.method)) {
+      const id = crypto.randomUUID(), cancel = () => { void nativeCloud.cancel({ id }); };
+      signal?.addEventListener('abort', cancel, { once: true });
+      try { ({ status, text } = await nativeCloud.request({ ...options, id, url: url.href, method: options.method })); }
       finally { signal?.removeEventListener('abort', cancel); }
     } else if (Capacitor.isNativePlatform()) {
       const response = await CapacitorHttp.request({ url: url.href, method: options?.method ?? 'GET', headers: { Accept: '*/*', ...options?.headers }, ...(options?.body !== undefined ? { data: options.body } : {}), responseType: 'text', connectTimeout: 12000, readTimeout: 20000 });

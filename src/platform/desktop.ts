@@ -11,12 +11,12 @@ export interface DesktopBridge {
   hostname: string;
   state: { read(): Promise<Record<string, string>>; write(key: string, value: string): Promise<void>; remove(key: string): Promise<void> };
   http: {
-    request(id: string, options: { url: string; method?: 'GET' | 'POST'; headers?: Readonly<Record<string, string>>; body?: string }): Promise<{ status: number; text: string; retryAfter?: string }>;
+    request(id: string, options: { url: string; method?: import('../core/http').HttpOptions['method']; headers?: Readonly<Record<string, string>>; body?: string }): Promise<{ status: number; text: string; retryAfter?: string }>;
     cancel(id: string): Promise<void>;
   };
   /** Encrypted by the system keyring when there is one, otherwise a file only this user can read. */
   secrets: { read(name: string): Promise<{ value?: string | null }>; write(name: string, value: string): Promise<object>; remove(name: string): Promise<void>; encrypted(): Promise<boolean> };
-  accounts: { open(url: string): Promise<void> };
+  accounts: { open(url: string): Promise<void>; drive(id: string): Promise<{ code: string; verifier: string; redirect: string }>; cancelDrive(): Promise<void> };
   files: {
     pickAudio(kind: 'files' | 'folder'): Promise<LocalFileSelection | { files: null }>;
     readAudioMetadata(file: LocalAudioFile): Promise<LocalAudioMetadata>;
@@ -31,7 +31,7 @@ export interface DesktopBridge {
   };
   /** Listened and downloaded tracks on disk (desktop/music-cache.mjs). Absent in the browser stand-in. */
   cache?: {
-    snapshot(): Promise<OfflineState>; configure(options: { automatic: boolean; wifiOnly: boolean; limitMb: number }): Promise<void>;
+    keep(id: string): Promise<boolean>; snapshot(): Promise<OfflineState>; configure(options: { automatic: boolean; wifiOnly: boolean; limitMb: number }): Promise<void>;
     download(options: { id: string; uri: string; headers?: Readonly<Record<string, string>> }): Promise<void>; remove(options: { id: string }): Promise<void>; clear(): Promise<void>;
     setPreferred(ids: readonly string[]): Promise<void>; source(id: string): Promise<{ available: boolean; uri?: string; provider?: string }>;
     onChange(listener: (value: OfflineState) => void): () => void;
