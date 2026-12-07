@@ -1,3 +1,4 @@
+import type { SpringConfig } from './motion/spring';
 import mono from './colors/mono.json';
 import smooth from './motion/smooth.json';
 
@@ -36,9 +37,16 @@ export interface StylePack { version: 1; name: string; tokens: StyleValues; sugg
 export const motionGroups = ['general', 'player', 'title', 'cover', 'lyrics', 'waveform'] as const;
 export type MotionGroup = typeof motionGroups[number];
 export type Easing = 'standard' | 'emphasized' | 'spring' | 'linear' | `steps(${number})` | [number, number, number, number];
-export interface MotionParameters { effect: string; duration: number; easing: Easing; progress?: 'smooth' | 'stepped' }
+export interface MotionParameters { effect: string; duration: number; easing: Easing; spring?: SpringConfig; progress?: 'smooth' | 'stepped' }
 export type MotionValues = Record<MotionGroup, MotionParameters>;
-export interface MotionPack { version: 1; name: string; groups: MotionValues }
+export const motionElements = {
+  route: 'general', tab: 'general', sheet: 'general', dialog: 'general', menu: 'general',
+  list: 'general', like: 'general', button: 'general', playPause: 'general', toast: 'general',
+  volumePopover: 'general', player: 'player', cover: 'cover', title: 'title', lyrics: 'lyrics', waveform: 'waveform',
+} as const satisfies Record<string, MotionGroup>;
+export type MotionElement = keyof typeof motionElements;
+export type MotionElements = Partial<Record<MotionElement, MotionParameters>>;
+export interface MotionPack { version: 1; name: string; groups: MotionValues; elements?: Partial<Record<MotionElement, Partial<MotionParameters>>> }
 export const motionRegistry = {
   general: { effects: ['fluid', 'color-spread', 'listen-flight', 'liquid-tabs', 'tab-circle', 'depth', 'cascade', 'crt', 'play-morph', 'like-sparks', 'fade', 'slide', 'scale', 'none'], maxDuration: 1200 },
   player: { effects: ['shared', 'drop', 'slide-up', 'expand', 'fade'], maxDuration: 1500 },
@@ -51,7 +59,7 @@ export const appearanceSchema = {
   version: 1 as const,
   colors: { fields: ['version', 'name', 'scheme', 'palette'], roles: paletteRoles, schemes: ['dark', 'light'], defaults: mono as ColorPack },
   style: { fields: ['version', 'name', 'tokens', 'suggest'], tokens: styleTokens, defaults: Object.fromEntries(Object.entries(styleTokens).map(([key, definition]) => [key, definition.default])) as StyleValues },
-  motion: { fields: ['version', 'name', 'groups'], groups: motionRegistry, easing: ['standard', 'emphasized', 'spring', 'linear'], steps: { min: 2, max: 12 }, defaults: smooth as MotionPack },
+  motion: { fields: ['version', 'name', 'groups', 'elements'], groups: motionRegistry, easing: ['standard', 'emphasized', 'spring', 'linear'], steps: { min: 2, max: 12 }, defaults: smooth as MotionPack },
   speed: { min: .5, max: 2, step: .1, default: 1 },
 };
 export type AppearanceAxis = 'style' | 'colors' | 'motion';

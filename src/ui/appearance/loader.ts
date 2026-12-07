@@ -1,8 +1,8 @@
 import type { Artwork, SettingsValues } from '../../core/types';
 import { colors, motions, styles } from './presets';
 import { createPackLoader } from './validate';
-import { motionGroups, styleTokens } from './schema';
-import type { AppearanceAxis, AppearancePacks, ColorPack, MotionGroup, MotionValues, StylePack } from './schema';
+import { motionElements, motionGroups, styleTokens } from './schema';
+import type { AppearanceAxis, AppearancePacks, ColorPack, MotionElement, MotionElements, MotionGroup, MotionParameters, MotionValues, StylePack } from './schema';
 import { resolveColors, resolveMotion } from './resolver';
 import { fromArtwork } from './artwork';
 import { easingToCss, effectiveMotion } from './motion/runtime';
@@ -11,7 +11,7 @@ export const choiceKey = (axis: AppearanceAxis) => `appearance${axis[0]!.toUpper
 export const baseKey = (axis: AppearanceAxis) => `${choiceKey(axis)}Base`;
 export const groupKey = (group: MotionGroup) => `motion${group[0]!.toUpperCase()}${group.slice(1)}`;
 export interface AppearanceState {
-  style: StylePack; colors: ColorPack; motion: AppearancePacks['motion']; groups: MotionValues;
+  style: StylePack; colors: ColorPack; motion: AppearancePacks['motion']; groups: MotionValues; elements: MotionElements;
   selection: { style: string; colors: ReturnType<typeof resolveColors>; motion: ReturnType<typeof resolveMotion> }; errors: string[];
 }
 export function createAppearanceLoader() {
@@ -30,12 +30,19 @@ export function createAppearanceLoader() {
       const groupChoices = Object.fromEntries(motionGroups.map(group => [group, String(values[groupKey(group)] ?? 'auto')]));
       const motionSelection = resolveMotion(String(values.appearanceMotion ?? 'auto'), groupChoices, style, values.appearanceAutoSuggest !== false, reducedMotion);
       const motion = load('motion', motionSelection.common.id, motions, 'smooth');
+      const elements: MotionElements = {};
+      const options = { speed: Number(values.motionSpeed ?? 1), lowPower: typeof navigator !== 'undefined' && navigator.hardwareConcurrency <= 4 };
       const groups = Object.fromEntries(motionGroups.map(group => {
         const choice = motionSelection.groups[group].id;
-        const parameters = choice === motionSelection.common.id ? motion.groups[group] : choice === 'custom' ? load('motion', choice, motions, 'smooth').groups[group] : (motions[choice] ?? motions.smooth!).groups[group];
-        return [group, effectiveMotion(group, parameters, { speed: Math.max(.5, Math.min(2, Number(values.motionSpeed ?? 1))), lowPower: typeof navigator !== 'undefined' && navigator.hardwareConcurrency <= 4, off: choice === 'off' })];
+        const pack = choice === motionSelection.common.id ? motion : choice === 'custom' ? load('motion', choice, motions, 'smooth') : motions[choice] ?? motions.smooth!;
+        const groupOptions = { ...options, off: choice === 'off' };
+        for (const [id, patch] of Object.entries(pack.elements ?? {})) {
+          const element = id as MotionElement;
+          if (motionElements[element] === group) elements[element] = effectiveMotion(group, { ...pack.groups[group], ...patch }, groupOptions);
+        }
+        return [group, effectiveMotion(group, pack.groups[group], groupOptions)];
       })) as MotionValues;
-      return { style, colors: colorPack, motion, groups, selection: { style: styleId, colors: colorSelection, motion: motionSelection }, errors };
+      return { style, colors: colorPack, motion, groups, elements, selection: { style: styleId, colors: colorSelection, motion: motionSelection }, errors };
     },
   };
 }
@@ -43,6 +50,29 @@ export function styleVariables(style: StylePack): Record<string, string> {
   return Object.fromEntries(Object.entries(styleTokens).map(([key, definition]) => [definition.css, String(style.tokens[key as keyof typeof styleTokens]) + ('unit' in definition ? definition.unit : '')]));
 }
 export function colorVariables(pack: ColorPack): Record<string, string> { return Object.fromEntries(Object.entries(pack.palette).map(([role, color]) => [`--palette-${role}`, color])); }
+/** Scope element overrides to the same CSS/data tokens that the shared runtime consumes. */
+export function motionElement(node: HTMLElement | SVGElement, initial: { id: MotionElement; parameters?: MotionParameters }) {
+  let clear: (() => void) | undefined;
+  function update({ id, parameters }: typeof initial) {
+    clear?.();
+    node.dataset.motionElement = id;
+    if (!parameters) return;
+    const group = motionElements[id];
+    node.style.setProperty(`--motion-${group}-duration`, `${parameters.duration}ms`);
+    node.style.setProperty(`--motion-${group}-easing`, easingToCss(parameters.easing, parameters));
+    node.setAttribute(`data-motion-${group}`, parameters.effect);
+    if (group === 'waveform') node.setAttribute('data-motion-waveform-progress', parameters.progress ?? 'smooth');
+    clear = () => {
+      node.style.removeProperty(`--motion-${group}-duration`);
+      node.style.removeProperty(`--motion-${group}-easing`);
+      node.removeAttribute(`data-motion-${group}`);
+      if (group === 'waveform') node.removeAttribute('data-motion-waveform-progress');
+      clear = undefined;
+    };
+  }
+  update(initial);
+  return { update, destroy() { clear?.(); delete node.dataset.motionElement; } };
+}
 const registered = new Set<string>();
 const applied = new WeakMap<HTMLElement, string>();
 export function registerPaletteProperties(pack: ColorPack) {
@@ -59,20 +89,28 @@ export function registerPaletteProperties(pack: ColorPack) {
   }
 }
 export function applyAppearance(state: AppearanceState, fontScale = 1, target: HTMLElement = document.documentElement) {
-  const fingerprint = JSON.stringify({ style: state.style, colors: state.colors, groups: state.groups, selection: state.selection, fontScale });
+  const fingerprint = JSON.stringify({ style: state.style, colors: state.colors, groups: state.groups, elements: state.elements, selection: state.selection, fontScale });
   if (applied.get(target) === fingerprint) return false;
   applied.set(target, fingerprint);
   registerPaletteProperties(colors.mono!);
   // Interpolating inherited palette properties invalidates every descendant on
   // every frame. Backgrounds crossfade as two static compositor layers instead.
-  target.style.transition = Object.values(styleTokens).filter(definition => definition.css.startsWith('--radius-') || definition.css.startsWith('--opacity-')).map(definition => `${definition.css} ${state.groups.general.duration}ms ${easingToCss(state.groups.general.easing)}`).join(', ');
+  const generalEasing = easingToCss(state.groups.general.easing, state.groups.general);
+  target.style.transition = Object.values(styleTokens).filter(definition => definition.css.startsWith('--radius-') || definition.css.startsWith('--opacity-')).map(definition => `${definition.css} ${state.groups.general.duration}ms ${generalEasing}`).join(', ');
   for (const [key, value] of Object.entries({ ...styleVariables(state.style), ...colorVariables(state.colors) })) if (target.style.getPropertyValue(key) !== value) target.style.setProperty(key, value);
   for (const group of motionGroups) {
     const parameters = state.groups[group];
     target.style.setProperty(`--motion-${group}-duration`, `${parameters.duration}ms`);
-    target.style.setProperty(`--motion-${group}-easing`, easingToCss(parameters.easing));
+    target.style.setProperty(`--motion-${group}-easing`, easingToCss(parameters.easing, parameters));
     target.setAttribute(`data-motion-${group}`, parameters.effect);
   }
+  // Shared by native buttons, including controls contributed by plugins.
+  const button = state.elements.button ?? state.groups.general;
+  const press = button.duration === 0 || ['none', 'fade'].includes(button.effect) ? 'none'
+    : button.effect === 'slide' ? 'translateY(var(--space-1))' : 'scale(var(--transform-press))';
+  target.style.setProperty('--motion-button-press', press);
+  target.style.setProperty('--motion-button-duration', `${button.duration}ms`);
+  target.style.setProperty('--motion-button-easing', easingToCss(button.easing, button));
   target.setAttribute('data-motion-waveform-progress', state.groups.waveform.progress ?? 'smooth');
   target.setAttribute('data-color-scheme', state.colors.scheme); target.style.colorScheme = state.colors.scheme;
   target.setAttribute('data-style', state.selection.style); target.setAttribute('data-colors', state.selection.colors.id);

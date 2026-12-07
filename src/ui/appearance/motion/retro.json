@@ -33,5 +33,13 @@
       "easing": "steps(6)",
       "progress": "stepped"
     }
+  },
+  "elements": {
+    "route": {
+      "effect": "crt"
+    },
+    "volumePopover": {
+      "effect": "fade"
+    }
   }
 }

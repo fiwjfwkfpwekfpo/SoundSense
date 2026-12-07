@@ -1,5 +1,8 @@
+import { gestureSpring } from './drag';
+import { sampleSpring, springConfig, springProgress } from './spring';
 import type { TransitionConfig } from 'svelte/transition';
-import type { Easing, MotionGroup, MotionParameters } from '../schema';
+import { motionElements } from '../schema';
+import type { MotionElement, Easing, MotionGroup, MotionParameters } from '../schema';
 
 export interface MotionOptions { group: MotionGroup; key?: unknown; enabled?: boolean; effect?: string; duration?: number }
 interface RuntimeMotion { effect: string; duration: number; easing: string; progress: 'smooth' | 'stepped' }
@@ -7,7 +10,17 @@ const curves = {
   standard: [.24, .64, .28, 1], emphasized: [.18, .82, .24, 1], spring: [.25, 1.18, .42, 1],
 } as const;
 
-export function easingToCss(easing: Easing): string {
+// CSS transitions and Web Animations sample the same spring as Svelte's ticks.
+// Older Android WebViews still accept the original cubic fallback below.
+const supportsLinearStops = typeof CSS !== 'undefined' && CSS.supports?.('animation-timing-function', 'linear(0, 1)');
+
+export function easingToCss(easing: Easing, group?: MotionParameters): string {
+  if (easing === 'spring' && supportsLinearStops) {
+    const duration = group?.duration || 330;
+    const config = springConfig(duration, group?.spring);
+    const stops = Array.from({ length: 41 }, (_, i) => Number(springProgress(i / 40, duration, config).toFixed(5)));
+    return `linear(${stops.join(', ')})`;
+  }
   if (Array.isArray(easing)) return `cubic-bezier(${easing.join(',')})`;
   if (easing === 'linear' || /^steps\((?:[2-9]|1[0-2])\)$/.test(easing)) return easing;
   return `cubic-bezier(${curves[easing as keyof typeof curves]?.join(',') ?? curves.standard.join(',')})`;
@@ -15,7 +28,7 @@ export function easingToCss(easing: Easing): string {
 
 export function effectiveMotion(group: MotionGroup, parameters: MotionParameters, options: { speed: number; lowPower: boolean; off?: boolean }): MotionParameters {
   const speed = Number.isFinite(options.speed) ? Math.max(.5, Math.min(2, options.speed)) : 1;
-  return { ...parameters, effect: options.lowPower && ['blur', 'goo'].includes(parameters.effect) ? parameters.effect === 'goo' ? 'stack' : 'fade' : parameters.effect,
+  return { ...parameters, ...(parameters.spring ? { spring: { ...parameters.spring, response: parameters.spring.response / speed } } : {}), effect: options.lowPower && ['blur', 'goo'].includes(parameters.effect) ? parameters.effect === 'goo' ? 'stack' : 'fade' : parameters.effect,
     duration: options.off || parameters.effect === 'none' && group !== 'waveform' ? 0 : parameters.duration / speed };
 }
 
@@ -35,7 +48,15 @@ function cubicBezier(points: readonly number[]): (t: number) => number {
   };
 }
 
-function easingFunction(css: string): (t: number) => number {
+export function motionEasing(css: string): (t: number) => number {
+  if (css.startsWith('linear(')) {
+    const stops = css.slice(7, -1).split(',').map(Number);
+    return t => {
+      const index = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+      const left = Math.floor(index);
+      return stops[left]! + (stops[Math.ceil(index)]! - stops[left]!) * (index - left);
+    };
+  }
   const steps = /^steps\((\d+)(?:,\s*(?:end|jump-end))?\)$/.exec(css);
   if (steps) return t => t === 1 ? 1 : Math.floor(t * Number(steps[1])) / Number(steps[1]);
   const bezier = /^cubic-bezier\(([^)]+)\)$/.exec(css);
@@ -47,10 +68,13 @@ export function readMotion(node: Element, group: MotionGroup, effect?: string): 
   // The loader writes resolved motion tokens inline. Reading them directly avoids
   // synchronous style/layout flushes while a new title and artwork are mounting.
   const root = document.documentElement;
-  const style = (node.closest(`[style*="--motion-${group}-duration"]`) as HTMLElement | null)?.style ?? root.style;
+  const scoped = node.closest<HTMLElement>('[data-motion-element]');
+  const boundary = scoped && motionElements[scoped.dataset.motionElement as MotionElement] === group;
+  const owner = boundary ? scoped.hasAttribute(`data-motion-${group}`) ? scoped : root
+    : node.closest<HTMLElement>(`[data-motion-${group}]`) ?? root;
+  const style = boundary ? owner.style : (node.closest<HTMLElement>(`[style*="--motion-${group}-duration"]`)?.style ?? root.style);
   const duration = style.getPropertyValue(`--motion-${group}-duration`).trim() || root.style.getPropertyValue(`--motion-${group}-duration`).trim();
-  const owner = node.closest(`[data-motion-${group}]`) ?? document.documentElement;
-  let selected = effect ?? owner.getAttribute(`data-motion-${group}`) ?? 'none';
+  let selected = (node === scoped && owner === scoped ? owner.getAttribute(`data-motion-${group}`) : effect) ?? owner.getAttribute(`data-motion-${group}`) ?? 'none';
   if (selected === 'blur' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) selected = 'fade';
   return {
     effect: selected,
@@ -105,9 +129,20 @@ function shellRect(node: Element): DOMRect {
   return shell.rect;
 }
 let miniParts: { art?: DOMRect; text?: DOMRect; progress?: DOMRect } = {};
+let miniRelease: { velocity: number; parameters: MotionParameters } | undefined;
+function measureMini(node: HTMLElement) {
+  const rect = node.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  lastMiniRect = rect;
+  miniParts = { art: node.querySelector('.art')?.getBoundingClientRect(), text: node.querySelector('.text')?.getBoundingClientRect(), progress: node.querySelector('.progress')?.getBoundingClientRect() };
+}
+export function miniPlayerRelease(node: HTMLElement, velocity: number, parameters: MotionParameters) {
+  measureMini(node);
+  miniRelease = { velocity, parameters };
+}
 /** Keep the mini-player origin even while its dock is removed by navigation. */
 export function rememberMiniPlayer(node: HTMLElement) {
-  const remember = () => { const rect = node.getBoundingClientRect(); if (rect.width && rect.height) { lastMiniRect = rect; miniParts = { art: node.querySelector('.art')?.getBoundingClientRect(), text: node.querySelector('.text')?.getBoundingClientRect(), progress: node.querySelector('.progress')?.getBoundingClientRect() }; } };
+  const remember = () => { miniRelease = undefined; measureMini(node); };
   remember(); node.addEventListener('pointerdown', remember, { capture: true, passive: true });
   node.addEventListener('click', remember, { capture: true });
   const observer = new ResizeObserver(remember); observer.observe(node);
@@ -137,7 +172,7 @@ function sharedElements(player: HTMLElement, direction: 'in' | 'out') {
   return { update(t: number) {
     if (removed) return;
     for (const { clone, from, to } of pairs) clone.style.transform = `translate(${(from.left - to.left) * (1 - t)}px,${(from.top - to.top) * (1 - t)}px) scale(${from.width / to.width + (1 - from.width / to.width) * t},${from.height / to.height + (1 - from.height / to.height) * t})`;
-    if (direction === 'in' ? t >= 1 : t <= 0) { clearTimeout(timeout); cleanup(); }
+    if (t === (direction === 'in' ? 1 : 0)) { clearTimeout(timeout); cleanup(); }
   } };
 }
 
@@ -176,18 +211,6 @@ export function cascade(node: HTMLElement) {
   return { destroy() { animation.cancel(); } };
 }
 
-export function playPause(node: SVGPathElement, playing: boolean) {
-  const a = [[7,4],[13.5,8],[13.5,16],[7,20],[13.5,8],[20,12],[20,12],[13.5,16]], b = [[6,5],[10,5],[10,19],[6,19],[14,5],[18,5],[18,19],[14,19]];
-  let current = (playing ? b : a).map(point => [...point]), cancel = () => {};
-  const render = (points: number[][]) => node.setAttribute('d', `M${points[0]}L${points[1]}L${points[2]}L${points[3]}ZM${points[4]}L${points[5]}L${points[6]}L${points[7]}Z`);
-  render(current);
-  return { update(next: boolean) { cancel(); const target = next ? b : a; const from = current;
-    const duration = readMotion(node, 'general').duration;
-    if (!generalEffect('play-morph') || !duration) { current = target.map(point => [...point]); render(current); return; }
-    cancel = tween(duration, readMotion(node, 'general').easing, value => { current = from.map((point, i) => point.map((n, j) => n + (target[i]![j]! - n) * value)); render(current); });
-  }, destroy() { cancel(); } };
-}
-
 function effectCss(node: Element, group: MotionGroup, effect: string): (t: number) => string {
   // Computed style is read only by effects that compose with an existing transform:
   // reading it for every transition forced a style pass of each freshly mounted node.
@@ -198,6 +221,7 @@ function effectCss(node: Element, group: MotionGroup, effect: string): (t: numbe
     const style = (node as HTMLElement).style, x = style?.getPropertyValue('--route-x').trim() || '50%', y = style?.getPropertyValue('--route-y').trim() || '100%';
     return t => `clip-path:circle(${Math.max(0, t) * 160}% at ${x} ${y});opacity:1`;
   }
+  if (effect === 'depth' && node.hasAttribute('data-route')) return t => `transform:translateX(${(1 - t) * 14}px);opacity:${t}`;
   if (effect === 'depth') return t => `transform:translateX(${(1 - t) * 4}%) scale(${.94 + .06 * t});opacity:${Math.max(0, t)}`;
   if (effect === 'crt') return t => `transform:scale(${t < .5 ? Math.max(.001, t * 2) : 1},${t < .5 ? .008 : .008 + (t - .5) * 1.984});opacity:${t > .01 ? 1 : 0}`;
   if (effect === 'drop') return t => `transform-origin:bottom;transform:translateY(${(1 - t) * 60}px) scale(${.25 + .75 * t},${.5 + .5 * t});opacity:${Math.max(0, t)}`;
@@ -212,7 +236,7 @@ function effectCss(node: Element, group: MotionGroup, effect: string): (t: numbe
       const dx = from.x + from.width / 2 - to.x - to.width / 2;
       const dy = from.y + from.height / 2 - to.y - to.height / 2;
       const sx = from.width / to.width; const sy = from.height / to.height;
-      const base = baseOf(); return t => `transform-origin:center;transform:translate3d(${dx * (1 - t)}px,${dy * (1 - t)}px,0) scale(${sx + (1 - sx) * t},${sy + (1 - sy) * t}) ${base};opacity:${.25 + .75 * t}`;
+      const base = baseOf(); return t => `transform-origin:center;transform:translate3d(${dx * (1 - t)}px,${dy * (1 - t)}px,0) scale(${Math.max(.001, sx + (1 - sx) * t)},${Math.max(.001, sy + (1 - sy) * t)}) ${base};opacity:${.25 + .75 * t}`;
     }
   }
   if (effect === 'slide-up' && group === 'player') { const base = baseOf(); return t => `transform:translate3d(0,${(1 - t) * 32}%,0) ${base};opacity:${t}`; }
@@ -234,8 +258,10 @@ export function motionTransition(node: Element, options: MotionOptions): (contex
 
 const transitionAria = new WeakMap<Element, string | null>();
 function buildTransition(node: Element, options: MotionOptions, context: { direction: 'in' | 'out' }): TransitionConfig {
-  if (options.enabled === false) return { duration: 0 };
+  if (options.enabled === false || context.direction === 'out' && node.hasAttribute('data-drag-dismissed')) return { duration: 0 };
   const selected = readMotion(node, options.group, options.effect);
+  const released = options.group === 'player' && context.direction === 'in' ? miniRelease : undefined;
+  if (released) miniRelease = undefined;
   if (selected.duration && options.duration !== undefined) selected.duration = options.duration;
   if (selected.effect === 'none' || !selected.duration) return { duration: 0 };
   if (!transitionAria.has(node)) transitionAria.set(node, node.getAttribute('aria-hidden'));
@@ -246,12 +272,21 @@ function buildTransition(node: Element, options: MotionOptions, context: { direc
   }
   const outgoing = context.direction === 'out' && (options.group === 'title' || options.group === 'cover' || node.hasAttribute('data-route'));
   node.toggleAttribute('data-motion-overlay', outgoing);
+  let easing = motionEasing(selected.easing);
+  if (released && selected.effect !== 'fade' && lastMiniRect) {
+    const to = shellRect(node);
+    const distance = Math.max(1, lastMiniRect.y + lastMiniRect.height / 2 - to.y - to.height / 2);
+    const velocity = -released.velocity / distance;
+    const config = gestureSpring(released.parameters);
+    if (!config.response) return { duration: 0 };
+    easing = t => t === 0 || t === 1 ? t : sampleSpring(0, velocity, 1, t * selected.duration / 1000, config).value;
+  }
   if (selected.effect === 'shared' && options.group === 'player' && node instanceof HTMLElement) {
     const cleanup = sharedElements(node, context.direction);
-    return { duration: selected.duration, easing: easingFunction(selected.easing), tick(t) { cleanup.update(t); }, css: t => `opacity:${.3 + .7 * t}` };
+    return { duration: selected.duration, easing, tick(t) { cleanup.update(t); }, css: t => `opacity:${.3 + .7 * t}` };
   }
   if (selected.effect === 'split-flap') {
-    return { duration: selected.duration, easing: easingFunction(selected.easing), css: t => `transform:perspective(400px) rotateX(${(1 - t) * 48}deg);opacity:${t}` };
+    return { duration: selected.duration, easing, css: t => `transform:perspective(400px) rotateX(${(1 - t) * 48}deg);opacity:${t}` };
   }
   if (selected.effect === 'decipher') {
     const text = node.querySelector<HTMLElement>('[data-title-text]');
@@ -267,7 +302,7 @@ function buildTransition(node: Element, options: MotionOptions, context: { direc
       const count = Math.max(2, [...(content.textContent ?? '')].length);
       const before = { transform: node.style.transform, opacity: node.style.opacity, overflow: node.style.overflow, origin: node.style.transformOrigin,
         innerTransform: content.style.transform, innerOrigin: content.style.transformOrigin };
-      return { duration: selected.duration, easing: easingFunction(selected.easing),
+      return { duration: selected.duration, easing,
         tick(t) {
           const progress = Math.max(0, Math.min(1, Math.ceil(t * count) / count));
           node.style.overflow = 'hidden'; node.style.transformOrigin = 'left'; content.style.transformOrigin = 'left';
@@ -279,11 +314,11 @@ function buildTransition(node: Element, options: MotionOptions, context: { direc
     }
   }
   const css = effectCss(node, options.group, selected.effect);
-  return { duration: selected.duration, easing: easingFunction(selected.easing), css };
+  return { duration: selected.duration, easing, css };
 }
 
 function tween(duration: number, easing: string, update: (value: number) => void, finish: () => void = () => {}): () => void {
-  let frame = 0; let start: number | undefined; const curve = easingFunction(easing);
+  let frame = 0; let start: number | undefined; const curve = motionEasing(easing);
   const next = (now: number) => {
     start ??= now;
     const fraction = Math.min(1, (now - start) / duration);
@@ -369,7 +404,7 @@ export function waveformChange(node: HTMLElement, initial: { key: string; motion
       if (!changed || !motion.duration || motion.effect === 'none') return;
       const start = motion.effect === 'grow' ? 'scaleY(.25)' : motion.effect === 'sweep' ? 'scaleX(.85)' : 'scaleY(.82)';
       const active = animation = node.animate([{ transform: start, opacity: 0 }, { transform: 'none', opacity: 1 }],
-        { duration: motion.duration, easing: easingToCss(motion.easing) });
+        { duration: motion.duration, easing: easingToCss(motion.easing, motion) });
       progress('0.000');
       active.onfinish = () => { if (active === animation) progress('1.000'); };
     },

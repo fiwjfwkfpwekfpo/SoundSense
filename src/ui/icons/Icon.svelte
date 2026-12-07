@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { playPause, generalEffect } from '../appearance/motion/runtime';
+  import { useModel } from '../context.svelte';
+  import { motionElement } from '../appearance/loader';
   import { untrack } from 'svelte';
   export type IconName = 'home' | 'heart' | 'search' | 'settings' | 'bell' | 'chevron-right' | 'chevron-left' | 'chevron-down' | 'more' | 'more-vertical' | 'play' | 'pause' | 'next' | 'previous' | 'shuffle' | 'repeat' | 'repeat-one' | 'lyrics' | 'queue' | 'plus' | 'download' | 'artist' | 'share' | 'close' | 'check' | 'sort' | 'clock' | 'music' | 'folder' | 'sliders' | 'grip' | 'up' | 'down' | 'sun' | 'moon' | 'arrow-up-right' | 'library' | 'volume' | 'window-minimize' | 'window-maximize' | 'window-restore';
   let { name, size = 'm', filled = false }: { name: IconName; size?: 's' | 'm' | 'l'; filled?: boolean } = $props();
+  const ui = useModel();
+  let likeMotion = $derived(ui.appearance.elements.like ?? ui.appearance.groups.general);
   let spark = $state(false); let sparkVersion = $state(0); let previous = untrack(() => filled);
-  $effect(() => { spark = false; if (name === 'heart' && filled && !previous && generalEffect('like-sparks')) { spark = true; sparkVersion = untrack(() => sparkVersion) + 1; const timer = setTimeout(() => spark = false, 650); previous = filled; return () => clearTimeout(timer); } previous = filled; });
+  $effect(() => { spark = false; if (name === 'heart' && filled && !previous && likeMotion.duration && ['fluid','like-sparks'].includes(likeMotion.effect) && !matchMedia('(prefers-reduced-motion: reduce)').matches) { spark = true; sparkVersion = untrack(() => sparkVersion) + 1; const timer = setTimeout(() => spark = false, likeMotion.duration); previous = filled; return () => clearTimeout(timer); } previous = filled; });
   const paths: Partial<Record<IconName, string>> = {
     home: 'm3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
     heart: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z',
@@ -34,14 +37,21 @@
   };
 </script>
 <svg class:small={size === 's'} class:large={size === 'l'} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  {#if name === 'play' || name === 'pause'}<path use:playPause={name === 'pause'} fill="currentColor" stroke="none" />
+  {#if name === 'play' || name === 'pause'}<g class="transport" class:playing={name === 'pause'} use:motionElement={{id:'playPause',parameters:ui.appearance.elements.playPause}} fill="currentColor" stroke="none"><path class="triangle" d="M7 4 20 12 7 20Z" /><path class="bars" d="M6 5H10V19H6ZM14 5H18V19H14Z" /></g>
   {:else if name === 'more' || name === 'more-vertical'}
     <g transform={name === 'more-vertical' ? 'rotate(90 12 12)' : undefined} fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="20" cy="12" r="2" /></g>
+  {:else if name === 'heart'}<g class="heart" class:filled use:motionElement={{id:'like',parameters:ui.appearance.elements.like}}><path d={paths.heart} /><path class="heart-fill" d={paths.heart} fill="currentColor" /></g>
   {:else}<path d={paths[name]} fill={filled ? 'currentColor' : 'none'} />{/if}
   {#key sparkVersion}{#if spark}<g class="sparks" stroke="currentColor" stroke-width="1.5">{#each Array(8) as _, i}<path d="M12 0v-3" style:transform={`rotate(${i * 45}deg)`} />{/each}</g>{/if}{/key}
 </svg>
 <style>
-  svg:has(.sparks) > path { transform-origin: 12px 12px; animation: heart-pop var(--motion-general-duration) var(--motion-general-easing); }
+  .transport path, .heart-fill { transform-origin: 12px 12px; transition: transform var(--motion-general-duration) var(--motion-general-easing), opacity var(--motion-general-duration) var(--motion-general-easing); }
+  .transport .bars, .transport.playing .triangle, .heart-fill { opacity: 0; transform: scale(.8); }
+  .transport .triangle, .transport.playing .bars, .heart.filled .heart-fill { opacity: 1; transform: scale(1); }
+  .transport:global([data-motion-general="play-morph"]) .bars, .transport:global([data-motion-general="fluid"]) .bars { transform: translateX(2px) scaleX(.55); }
+  .transport.playing:global([data-motion-general="play-morph"]) .bars, .transport.playing:global([data-motion-general="fluid"]) .bars { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .transport path, .heart-fill { transition: none; } }
+  svg:has(.sparks) > .heart { transform-origin: 12px 12px; animation: heart-pop var(--motion-general-duration) var(--motion-general-easing); }
   @keyframes heart-pop { 0% { transform: scale(.55); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
   .sparks { transform-origin: 12px 12px; animation: sparks var(--motion-general-duration) var(--motion-general-easing) both; }
   .sparks path { transform-origin: 12px 12px; }

@@ -1,14 +1,41 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
   import { useModel } from '../context.svelte';
+  import { motionElement } from '../appearance/loader';
   import { motionTransition } from '../appearance/motion/runtime';
+  import { dismissDrag, pointerSpeed } from '../appearance/motion/drag';
   import Icon from '../icons/Icon.svelte';
   /** `dialog`: a centred card (short choice lists) instead of a bottom sheet. */
-  let { title, children, dialog = false, panel = false }: { title: string; children: Snippet; dialog?: boolean; panel?: boolean } = $props();
+  let { title, children, dialog = false, panel = false, menu = false }: { title: string; children: Snippet; dialog?: boolean; panel?: boolean; menu?: boolean } = $props();
   const ui = useModel();
   let element: HTMLElement;
-  let startY: number | null = null;
+  let elementId = $derived(dialog ? 'dialog' as const : menu ? 'menu' as const : 'sheet' as const);
+  const drag = dismissDrag(() => element, () => ui.appearance.elements[elementId] ?? ui.appearance.groups.general, () => ui.nav.dismissSheet());
+  let gesture: { id: number; y: number; speed: ReturnType<typeof pointerSpeed> } | undefined;
+  let suppressClick = false;
+  function down(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    drag.begin();
+    gesture = { id: event.pointerId, y: event.clientY, speed: pointerSpeed(event.clientY, event.timeStamp) };
+    suppressClick = false;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+  function move(event: PointerEvent) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const dy = event.clientY - gesture.y;
+    if (Math.abs(dy) > 5) suppressClick = true;
+    drag.move(dy, gesture.speed.move(event.clientY, event.timeStamp));
+  }
+  function release(event: PointerEvent) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const dy = event.clientY - gesture.y, speed = gesture.speed.release(event.timeStamp);
+    const commit = event.type === 'pointerup' && (dy > 45 || dy > 16 && speed > 650);
+    suppressClick ||= commit;
+    gesture = undefined;
+    drag.release(commit, speed);
+  }
+  onDestroy(drag.stop);
   onMount(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element.focus();
@@ -24,7 +51,7 @@
     }
   }
 </script>
-<div class="sheet-layer" class:dialog class:panel><button class="scrim" data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: 'fade' }} aria-label={ui.t('nav.close')} tabindex="-1" onclick={() => ui.nav.dismissSheet()}></button><div bind:this={element} class="sheet" data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: dialog ? 'scale' : undefined }} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>{#if !dialog}<button class="handle-area" aria-label={ui.t("sheet.dismiss")} onclick={() => ui.nav.dismissSheet()} onpointerdown={event => { startY = event.clientY; event.currentTarget.setPointerCapture(event.pointerId); }} onpointerup={event => { if (startY !== null && event.clientY - startY > 45) ui.nav.dismissSheet(); startY = null; }}><span></span></button>{/if}<header><h2>{title}</h2><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.dismissSheet()}><Icon name="close" size="s" /></button></header><div class="sheet-body">{@render children()}</div></div></div>
+<div class="sheet-layer" class:dialog class:panel><button class="scrim" data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: 'fade' }} aria-label={ui.t('nav.close')} tabindex="-1" onclick={() => ui.nav.dismissSheet()}></button><div bind:this={element} class="sheet" use:motionElement={{id:elementId, parameters:ui.appearance.elements[elementId]}} data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: dialog ? 'scale' : undefined }} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>{#if !dialog}<button class="handle-area" aria-label={ui.t("sheet.dismiss")} onclick={event => { if (!suppressClick || !event.detail) ui.nav.dismissSheet(); }} onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release}><span></span></button>{/if}<header><h2>{title}</h2><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.dismissSheet()}><Icon name="close" size="s" /></button></header><div class="sheet-body">{@render children()}</div></div></div>
 <style>
   .sheet-layer { position: absolute; inset: 0; z-index: var(--z-overlay); display: flex; align-items: end; }
   .scrim { position: absolute; inset: 0; background: var(--color-scrim); }

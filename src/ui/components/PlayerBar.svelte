@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { motionElement } from '../appearance/loader';
   import { useModel } from '../context.svelte';
-  import { waveformProgress } from '../appearance/motion/runtime';
+  import { motionTransition, waveformProgress } from '../appearance/motion/runtime';
   import Cover from './Cover.svelte';
   import Icon from '../icons/Icon.svelte';
   import VolumeControl from './VolumeControl.svelte';
@@ -31,11 +32,11 @@
 {#if ui.track && ui.player}
 {#snippet timeline(track: NonNullable<typeof ui.track>)}
   <div class="time"><span>{formatTime(shown)}</span>
-    <div class="track" class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(track.duration)} aria-valuenow={Math.round(shown)}
+    <div class="track" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(track.duration)} aria-valuenow={Math.round(shown)}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel}
       onkeydown={event => { if (event.key === 'ArrowRight') ui.api.player.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.api.player.seek(Math.max(0, ui.position - 5)); }}>
-      <span class="played" use:waveformProgress={{ position: shown / (track.duration || 1), steps: 400 }}><i></i></span>
-      <span class="knob" style:left={`${(shown / (track.duration || 1)) * 100}%`}></span></div>
+      <span class="played" use:waveformProgress={{ position: shown / (track.duration || 1), instant: dragging, steps: 400 }}><i></i></span>
+      <span class="marker" style:transform={`translateX(${(shown / (track.duration || 1)) * 100}%)`}><i class="knob"></i></span></div>
     <span>{formatTime(track.duration)}</span></div>
 {/snippet}
 <div class="bar" role="group" aria-label={ui.t('player.title')} data-testid="player-bar">
@@ -43,8 +44,8 @@
   <div class="strip">{@render timeline(ui.track)}</div>
   <div class="row">
   <div class="now">
-    <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}><Cover artwork={ui.track.artwork} animate={false} /></button>
-    <button class="text" onclick={() => ui.nav.open('player')}><strong>{ui.track.title}</strong><span>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}</span></button>
+    <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}</button>
+    <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}</small></span></span>{/key}</button>
     <button class="icon-button" aria-pressed={ui.track.liked} aria-label={ui.t(ui.track.liked ? 'track.unlike' : 'track.like')} onclick={() => ui.track && ui.like(ui.track)}><Icon name="heart" filled={ui.track.liked} size="s" /></button>
   </div>
   <div class="center">
@@ -72,8 +73,10 @@
   .now { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
   .art { width: calc(var(--mini-height) - var(--space-2)); height: calc(var(--mini-height) - var(--space-2)); flex-shrink: 0; border-radius: var(--radius-s, var(--radius-m)); overflow: hidden; }
   .text { display: grid; min-width: 0; text-align: start; }
-  .text strong, .text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .text span { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
+  .art-motion { display: block; width: 100%; height: 100%; }
+  .title-motion, .title-inner { display: grid; min-width: 0; }
+  .text strong, .text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .text small { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
   .center { display: grid; gap: var(--space-1); justify-items: center; min-width: 0; }
   .transport { display: flex; align-items: center; gap: var(--space-1); }
   .center { min-width: 0; }
@@ -87,6 +90,7 @@
   .played { position: absolute; left: 0; width: 100%; height: calc(var(--space-1) * .75); border-radius: var(--radius-full); overflow: hidden; transform-origin: left; }
   .played i { display: block; height: 100%; width: 100%; background: var(--color-text); transform-origin: left; }
   .track:hover .played i, .track.dragging .played i { background: var(--color-accent); }
+  .marker { position: absolute; inset: 0; pointer-events: none; }
   .knob { position: absolute; top: 50%; width: var(--space-3); height: var(--space-3); margin-left: calc(var(--space-3) / -2); border-radius: var(--radius-full); background: var(--color-text); transform: translateY(-50%) scale(0); transition: transform var(--motion-general-duration) var(--motion-general-easing); pointer-events: none; }
   .track:hover .knob, .track.dragging .knob { transform: translateY(-50%) scale(1); }
   .side { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); min-width: 0; }

@@ -40,6 +40,28 @@ test('system reduced motion yields to manual presets and group overrides', async
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-motion-title', 'split-flap');
 });
 
+test('a saved element spring survives preset switching and leaves its group unchanged', async ({ page }) => {
+  await goTab(page, 'Настройки');
+  await page.getByRole('button', { name: 'Анимации', exact: true }).click();
+  await page.getByRole('option', { name: 'Свой', exact: true }).click();
+  const group = page.getByRole('region', { name: 'Общие переходы', exact: true });
+  await group.getByRole('button', { name: 'Настроить элемент' }).click();
+  await page.getByRole('option', { name: 'Громкость', exact: true }).click();
+  await group.locator('#easing-general').fill('spring'); await group.locator('#easing-general').press('Tab');
+  await group.locator('#response-general').focus(); await page.keyboard.press('ArrowRight');
+  const json = page.locator('#json-motion');
+  const saved = JSON.parse(await json.inputValue());
+  expect(saved.elements.volumePopover.easing).toBe('spring');
+  expect(saved.elements.volumePopover.spring.response).toBeGreaterThan(0);
+  expect(saved.groups.general.easing).toBe('emphasized');
+  await page.getByRole('button', { name: 'К пресетам', exact: true }).click();
+  await page.getByRole('option', { name: 'Ретро', exact: true }).click();
+  await page.getByRole('option', { name: 'Свой', exact: true }).click();
+  expect(JSON.parse(await json.inputValue()).elements.volumePopover).toEqual(saved.elements.volumePopover);
+  await group.getByRole('button', { name: 'Использовать параметры группы' }).click();
+  expect(JSON.parse(await json.inputValue()).elements.volumePopover).toBeUndefined();
+});
+
 test('artwork extraction remains stable across tracks and palette round trips', async ({ page }) => {
   await goTab(page, 'Настройки'); await chooseAppearance(page, 'Цвета', 'Обложка');
   await expect(page.locator('html')).toHaveAttribute('data-artwork-sampled', 'true');

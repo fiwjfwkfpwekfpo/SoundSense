@@ -96,9 +96,10 @@ test('rapid full-player and mini-player gestures cancel cleanly under CPU 4x wit
   await expect(artwork.locator('.outgoing')).toHaveCount(0);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 220, y: 400 }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 190, y: 400 }] });
-  await expect(artwork.locator('.current')).toHaveAttribute('style', /translateX\(-30px\)/);
+  const offset = () => artwork.locator('.current').evaluate(node => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41);
+  await expect.poll(offset).toBeLessThan(-5);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-  await expect(artwork.locator('.current')).toHaveAttribute('style', /translateX\(0px\)/);
+  await expect.poll(offset).toBeCloseTo(0, 0);
   await page.getByTestId('player').getByRole('button', { name: 'Свернуть плеер', exact: true }).click();
   const box = (await page.getByTestId('mini-player').boundingBox())!;
   for (let index = 0; index < 4; index++) {

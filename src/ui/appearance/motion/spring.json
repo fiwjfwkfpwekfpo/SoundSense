@@ -4,34 +4,58 @@
   "groups": {
     "general": {
       "effect": "scale",
-      "duration": 210,
-      "easing": "spring"
+      "duration": 330,
+      "easing": "spring",
+      "spring": {
+        "response": 0.168,
+        "damping": 0.58
+      }
     },
     "player": {
       "effect": "expand",
-      "duration": 310,
-      "easing": "spring"
+      "duration": 420,
+      "easing": "spring",
+      "spring": {
+        "response": 0.214,
+        "damping": 0.58
+      }
     },
     "title": {
       "effect": "slide-up",
-      "duration": 205,
-      "easing": "spring"
+      "duration": 290,
+      "easing": "spring",
+      "spring": {
+        "response": 0.148,
+        "damping": 0.66
+      }
     },
     "cover": {
       "effect": "zoom",
-      "duration": 275,
-      "easing": "spring"
+      "duration": 350,
+      "easing": "spring",
+      "spring": {
+        "response": 0.179,
+        "damping": 0.58
+      }
     },
     "lyrics": {
       "effect": "scale",
-      "duration": 215,
-      "easing": "spring"
+      "duration": 295,
+      "easing": "spring",
+      "spring": {
+        "response": 0.15,
+        "damping": 0.66
+      }
     },
     "waveform": {
       "effect": "sweep",
-      "duration": 245,
+      "duration": 315,
       "easing": "spring",
-      "progress": "smooth"
+      "progress": "smooth",
+      "spring": {
+        "response": 0.161,
+        "damping": 0.58
+      }
     }
   }
 }

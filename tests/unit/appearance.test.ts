@@ -122,6 +122,24 @@ describe('motion validator and registry', () => {
   it.each(['ease', 'steps(1)', 'steps(13)', 'steps(2.5)', 'steps(02)', 'cubic-bezier(0,0,1,1)', 'url(x)', [0, 0, 1], [-.1, 0, 1, 1], [0, -2.01, 1, 1], [0, 0, 1.1, 1], [0, 0, 1, Infinity]])('rejects arbitrary/out-of-range easing %j', easing => expect(() => parseEasing(easing)).toThrow());
 });
 
+describe('per-element motion overrides', () => {
+  const custom = { version: 1, name: 'Elements', groups: { general: { duration: 300, easing: 'spring', spring: { response: .4, damping: .6 } } }, elements: { volumePopover: { effect: 'scale', duration: 120 } } };
+  it('keeps element JSON sparse and validates patches against their group', () => {
+    expect(parseMotionPack(custom).elements).toEqual(custom.elements);
+    for (const elements of [{ other: {} }, { volumePopover: { effect: 'split-flap' } }, { sheet: { spring: { response: -1, damping: .5 } } }])
+      expect(() => parseMotionPack({ ...custom, elements })).toThrow();
+  });
+  it('inherits spring tokens, scales once and respects separately selected group presets', () => {
+    const loader = createAppearanceLoader(), settings = { appearanceMotion: 'custom', appearanceMotionCustom: JSON.stringify(custom), motionSpeed: 2 };
+    const customState = loader.resolve(settings);
+    expect(customState.groups.general.duration).toBe(150);
+    expect(customState.elements.volumePopover).toEqual({ effect: 'scale', duration: 60, easing: 'spring', spring: { response: .2, damping: .6 } });
+    expect(loader.resolve({ ...settings, motionGeneral: 'off' }).elements.volumePopover).toBeUndefined();
+    expect(loader.resolve({ ...settings, appearanceMotion: 'minimal', motionGeneral: 'custom' }).elements.volumePopover).toEqual(customState.elements.volumePopover);
+    expect(loader.resolve({ ...settings, appearanceMotion: 'retro' }).elements.route?.effect).toBe('crt');
+  });
+});
+
 describe('built-in presets and combinations', () => {
   it('validates every source preset', () => {
     for (const pack of Object.values(styles)) expect(parseStylePack(pack)).toEqual(pack);

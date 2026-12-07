@@ -1,5 +1,5 @@
-import { appearanceSchema, colorIds, motionGroups, motionIds, paletteRoles, styleTokens } from './schema';
-import type { AppearanceAxis, AppearancePacks, ColorPack, Easing, MotionGroup, MotionPack, MotionParameters, StylePack } from './schema';
+import { appearanceSchema, colorIds, motionElements, motionGroups, motionIds, paletteRoles, styleTokens } from './schema';
+import type { AppearanceAxis, AppearancePacks, ColorPack, Easing, MotionElement, MotionGroup, MotionPack, MotionParameters, StylePack } from './schema';
 
 function object(input: unknown, path: string): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.getPrototypeOf(input) !== Object.prototype && Object.getPrototypeOf(input) !== null) throw new Error(`${path}: expected a plain object`);
@@ -47,20 +47,41 @@ export function parseEasing(input: unknown): Easing {
 }
 export function parseMotionGroup(input: unknown, group: MotionGroup): MotionParameters {
   const value = object(input, `pack.groups.${group}`);
-  fields(value, group === 'waveform' ? ['effect', 'duration', 'easing', 'progress'] : ['effect', 'duration', 'easing'], `pack.groups.${group}`);
+  fields(value, group === 'waveform' ? ['effect', 'duration', 'easing', 'spring', 'progress'] : ['effect', 'duration', 'easing', 'spring'], `pack.groups.${group}`);
   const defaults = appearanceSchema.motion.defaults.groups[group];
   const result = { ...defaults, ...value };
   const definition = appearanceSchema.motion.groups[group];
   if (!definition.effects.includes(result.effect as never)) throw new Error(`pack.groups.${group}.effect: unsupported effect`);
   if (typeof result.duration !== 'number' || !Number.isFinite(result.duration) || result.duration < 0 || result.duration > definition.maxDuration) throw new Error(`pack.groups.${group}.duration: expected 0–${definition.maxDuration}ms`);
   result.easing = parseEasing(result.easing);
+  if (value.spring !== undefined) {
+    const path = `pack.groups.${group}.spring`;
+    const spring = object(value.spring, path);
+    fields(spring, ['response', 'damping'], path);
+    if (typeof spring.response !== 'number' || !Number.isFinite(spring.response) || spring.response < .05 || spring.response > 1) throw new Error(`${path}.response: expected 0.05–1 seconds`);
+    if (typeof spring.damping !== 'number' || !Number.isFinite(spring.damping) || spring.damping < .1 || spring.damping > 1) throw new Error(`${path}.damping: expected 0.1–1`);
+    result.spring = { response: spring.response, damping: spring.damping };
+  }
   if (group === 'waveform' && !['smooth', 'stepped'].includes(String(result.progress))) throw new Error('pack.groups.waveform.progress: expected smooth or stepped');
   return result as MotionParameters;
 }
 export function parseMotionPack(input: unknown): MotionPack {
   const value = envelope(input, appearanceSchema.motion.fields);
   const groups = object(value.groups, 'pack.groups'); fields(groups, motionGroups, 'pack.groups');
-  return { version: 1, name: value.name as string, groups: Object.fromEntries(motionGroups.map(group => [group, parseMotionGroup(groups[group] ?? {}, group)])) as MotionPack['groups'] };
+  const pack: MotionPack = { version: 1, name: value.name as string, groups: Object.fromEntries(motionGroups.map(group => [group, parseMotionGroup(groups[group] ?? {}, group)])) as MotionPack['groups'] };
+  if (value.elements !== undefined) {
+    const elements = object(value.elements, 'pack.elements');
+    fields(elements, Object.keys(motionElements), 'pack.elements');
+    pack.elements = {};
+    for (const [id, input] of Object.entries(elements)) {
+      const element = id as MotionElement, group = motionElements[element];
+      const patch = object(input, `pack.elements.${id}`);
+      const validated = parseMotionGroup({ ...pack.groups[group], ...patch }, group);
+      // Persist only the explicit fields so later edits to the group still flow down.
+      pack.elements[element] = Object.fromEntries(Object.keys(patch).map(key => [key, validated[key as keyof MotionParameters]]));
+    }
+  }
+  return pack;
 }
 export function parsePack<A extends AppearanceAxis>(axis: A, input: unknown): AppearancePacks[A] {
   return (axis === 'style' ? parseStylePack(input) : axis === 'colors' ? parseColorPack(input) : parseMotionPack(input)) as AppearancePacks[A];

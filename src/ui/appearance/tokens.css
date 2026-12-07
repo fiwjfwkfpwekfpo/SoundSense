@@ -66,8 +66,8 @@ input, select, textarea { min-width: 0; accent-color: var(--color-accent); }
 input::placeholder, textarea::placeholder { color: var(--color-text-muted); opacity: var(--opacity-full); }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: var(--line-height-heading); }
-button { transition: transform var(--motion-general-duration) var(--motion-general-easing), opacity var(--motion-general-duration) var(--motion-general-easing); }
-button:active:not(:disabled) { transform: scale(var(--transform-press)); }
+button { transition: transform var(--motion-button-duration) var(--motion-button-easing), opacity var(--motion-button-duration) var(--motion-button-easing); }
+button:active:not(:disabled) { transform: var(--motion-button-press); }
 svg { display: block; flex-shrink: 0; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--touch-size); height: var(--touch-size); min-width: var(--touch-size); min-height: var(--touch-size); border-radius: var(--radius-full); }
 .icon-button.surface { background: var(--color-surface-2); }

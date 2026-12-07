@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { motionElement } from '../appearance/loader';
   import Dock from '../components/Dock.svelte';
   import { isDesktop } from '../../platform/desktop';
   import { tick, untrack } from 'svelte';
@@ -60,7 +61,7 @@
   /** Index of the last line that has started (binary search). */
   function locate(lines: readonly { time: number }[], position: number) {
     let low = 0, high = lines.length - 1, found = -1;
-    while (low <= high) { const middle = (low + high) >> 1; if (lines[middle]!.time <= position + .05) { found = middle; low = middle + 1; } else high = middle - 1; }
+    while (low <= high) { const middle = (low + high) >> 1; if (lines[middle]!.time <= position + .001) { found = middle; low = middle + 1; } else high = middle - 1; }
     return found;
   }
   let active = $state(-1);
@@ -86,6 +87,10 @@
   // The active line follows the audio clock with its own timer. Small backwards
   // corrections of the clock (native reports arrive late) never move it back to the
   // previous line; only a real seek does.
+  function seekLine(index: number, time: number) {
+    held = undefined; anchor = undefined; active = index;
+    ui.api.player.seek(time);
+  }
   let lineTimer: ReturnType<typeof setTimeout> | undefined;
   function follow() {
     clearTimeout(lineTimer);
@@ -158,7 +163,7 @@
   {#if !embedded}<header><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
   {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line}<p class:gap={!line.text}>{line.text || '\u00a0'}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
-  {:else if lyrics}<div class="lyrics-scroll" bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => ui.api.player.seek(line.time)}>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if failed}<button class="retry text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{/if}{/if}
+  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if failed}<button class="retry text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{/if}{/if}
 {#if !embedded}<Dock nav={!sideNav} />{/if}</section>
 <style>
   .plain-text p { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); color: var(--color-text); padding: 0 calc(var(--space-6) + var(--inset-left)); margin: 0 0 var(--space-1); }
@@ -179,8 +184,8 @@
   .lyrics-body { position: relative; display: flow-root; }
   .lines { display: flex; flex-direction: column; gap: var(--space-5); }
   .lines button { position: relative; min-height: var(--touch-size); font-size: calc(var(--font-size-lyrics) * var(--font-scale)); font-weight: var(--font-weight-bold); line-height: var(--lyrics-line-height); letter-spacing: var(--letter-spacing-heading); text-align: start; color: var(--color-text); opacity: var(--opacity-muted); transform-origin: left center; }
-  .lines button.animated { transition-property: transform, opacity, filter; transition-duration: var(--motion-lyrics-duration); transition-timing-function: var(--motion-lyrics-easing); }
-  .lines button.animated.near { filter: blur(var(--lyrics-near-blur, 0px)); }
+  .lines button.animated { transition-property: transform, opacity; transition-duration: var(--motion-lyrics-duration); transition-timing-function: var(--motion-lyrics-easing); }
+  .lines button.animated.near { opacity: var(--lyrics-near-opacity, var(--opacity-muted)); }
   .lines button.active { opacity: 1; }
   .lines button.animated.active { transform: translateY(var(--lyrics-rise, 0px)) scale(var(--lyrics-scale, 1)); }
   .syllable { position: relative; display: inline-block; color: var(--color-text-muted); }

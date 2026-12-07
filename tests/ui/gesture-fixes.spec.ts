@@ -21,3 +21,33 @@ test('released player artwork keeps its swipe position without snapping to the c
   expect(Math.abs(after - before.x)).toBeLessThan(35);
   await expect(art.locator('.outgoing')).toHaveCount(0); await expect(page.getByRole('navigation')).toHaveCount(0);
 });
+
+test('sheet follows the handle, settles a small drag, and can be grabbed again', async ({page}) => {
+  await ready(page);
+  await openPlayer(page);
+  await page.getByRole('button', {name:'Меню плеера'}).click();
+  const sheet = page.getByRole('dialog'), handle = sheet.locator('.handle-area');
+  await handle.click({trial:true});
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 12, {steps:3});
+  await expect(sheet).toHaveAttribute('data-dragging-down','');
+  await page.mouse.up();
+  await expect(sheet).not.toHaveAttribute('data-dragging-down','');
+  await expect(sheet).toBeVisible();
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 80, {steps:6}); await page.mouse.up();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('player')).toBeVisible();
+});
+
+test('returning a partial player drag preserves the overlay and respects reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await ready(page); await openPlayer(page);
+  const player = page.getByTestId('player'), art = await page.getByTestId('track-artwork').boundingBox();
+  const x = art!.x + art!.width / 2, y = art!.y + art!.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x,y + 25,{steps:3});
+  await expect(player).toHaveAttribute('data-dragging-down','');
+  await page.mouse.up();
+  expect(await player.evaluate(node => (node as HTMLElement).style.translate)).toBe('');
+  await expect(player).toBeVisible();
+});

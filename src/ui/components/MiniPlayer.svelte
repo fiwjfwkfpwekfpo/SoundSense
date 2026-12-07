@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { motionElement } from '../appearance/loader';
   import VolumeControl from './VolumeControl.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import { isDesktop } from '../../platform/desktop';
-  import { swapCard, cancelCardSwap } from '../appearance/motion/card-swipe';
+  import { pointerSpeed } from '../appearance/motion/drag';
+  import { onDestroy } from 'svelte';
+  import { cardSwipe } from '../appearance/motion/card-swipe';
   import { useModel } from '../context.svelte';
-  import { miniDrop, rememberMiniPlayer } from '../appearance/motion/runtime';
+  import { motionTransition, miniDrop, rememberMiniPlayer, miniPlayerRelease } from '../appearance/motion/runtime';
   import Cover from './Cover.svelte';
   import Icon from '../icons/Icon.svelte';
   import { loadArtwork } from '../../platform/artwork';
@@ -14,44 +17,53 @@
   $effect(() => { if (!resolving) { loading = false; return; } const timer = setTimeout(() => loading = true, 150); return () => clearTimeout(timer); });
   $effect(() => { for (const offset of [-1, 1]) { const id = ui.player?.queue[(ui.player?.currentIndex ?? 0) + offset]?.trackId, url = id && ui.api.library.getTrack(id)?.artwork.url; if (url) void loadArtwork(url).catch(() => {}); } });
   let card = $state<HTMLDivElement>();
-  let gesture: { x: number; y: number; axis: 'pending' | 'x' | 'y' } | null = null;
+  const swipe = cardSwipe(() => card, () => ui.appearance.elements.player ?? ui.appearance.groups.player);
+  onDestroy(swipe.destroy);
+  let gesture: { id: number; x: number; y: number; origin: {x:number; y:number}; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis: 'pending' | 'x' | 'y' } | null = null;
   let suppressClick = false;
   function down(event: PointerEvent) {
-    if (card) cancelCardSwap(card);
-    suppressClick = false; gesture = { x: event.clientX, y: event.clientY, axis: 'pending' };
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('[role="slider"],input')) return;
+    suppressClick = false;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: swipe.grab(), vx: pointerSpeed(event.clientX,event.timeStamp), vy: pointerSpeed(event.clientY,event.timeStamp), axis: 'pending' };
   }
   function move(event: PointerEvent) {
-    if (!gesture || !card) return;
+    if (!gesture || event.pointerId !== gesture.id || !card) return;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     // A swipe up to open the player often drifts sideways: horizontal needs a clearly horizontal start.
     if (gesture.axis === 'pending' && Math.max(Math.abs(dx), Math.abs(dy)) > 10) {
       gesture.axis = Math.abs(dx) > Math.abs(dy) * 2 ? 'x' : 'y'; suppressClick = true; card.setPointerCapture(event.pointerId);
     }
     if (gesture.axis === 'x' && dy < -24 && Math.abs(dy) > Math.abs(dx) * .8) gesture.axis = 'y';
-    if (gesture.axis === 'x') card.style.transform = `translateX(${dx}px)`;
-    else if (gesture.axis === 'y') card.style.transform = `translateY(${Math.max(-45, Math.min(25, dy * .4))}px)`;
+    const vx = gesture.vx.move(event.clientX,event.timeStamp), vy = gesture.vy.move(event.clientY,event.timeStamp);
+    if (gesture.axis === 'x') swipe.moveX(gesture.origin.x + dx, vx);
+    else if (gesture.axis === 'y') swipe.moveY(gesture.origin.y + Math.max(-45, Math.min(25, dy * .4)), vy * .4);
   }
-  async function up(event: PointerEvent) {
-    if (!gesture || !card) return;
-    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y, axis = gesture.axis; gesture = null;
-    if (axis !== 'pending' && dy < -48 && Math.abs(dy) > Math.abs(dx) * .8) { suppressClick = true; card.style.transform = ''; ui.nav.open('player'); return; }
-    if (axis === 'x' && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  function up(event: PointerEvent) {
+    if (!gesture || event.pointerId !== gesture.id || !card) return;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y, axis = gesture.axis;
+    const vx = gesture.vx.release(event.timeStamp), vy = gesture.vy.release(event.timeStamp);
+    gesture = null;
+    if (event.type === 'pointerup' && axis === 'y' && dy < -48 && Math.abs(dy) > Math.abs(dx) * .8) {
       suppressClick = true;
-      await swapCard(card, dx < 0 ? 1 : -1, dx, () => { const before = ui.track?.id; if (dx < 0) ui.api.player.next(); else ui.api.player.previous(false); return before !== ui.track?.id; });
-    } else {
-      const transform = card.style.transform; card.style.transform = '';
-      if (transform) card.animate([{ transform }, { transform: 'none' }], { duration: 130, easing: 'ease-out' });
+      miniPlayerRelease(card, vy * .4, ui.appearance.elements.player ?? ui.appearance.groups.player);
+      swipe.moveX(0); swipe.moveY(0); ui.nav.open('player'); return;
     }
+    if (event.type === 'pointerup' && axis === 'x' && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      suppressClick = true;
+      swipe.swap(dx < 0 ? 1 : -1, vx, () => {
+        const before = ui.track?.id;
+        if (dx < 0) ui.api.player.next(); else ui.api.player.previous(false);
+        return before !== ui.track?.id;
+      });
+    } else swipe.settle(axis === 'x' ? vx : 0, axis === 'y' ? vy * .4 : 0);
   }
-  function cancel() { gesture = null; if (card) card.style.transform = ''; }
-
   // Desktop, narrow window: the volume lives here (a phone has its own keys).
   const desktopVolume = isDesktop() && !!ui.api.audioSettings;
 </script>
 {#if ui.track && ui.player}
-  <div class="mini-viewport" use:miniDrop role="group" aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}><div bind:this={card} class="mini" use:rememberMiniPlayer role="group" aria-label={ui.t('player.title')} data-testid="mini-player" onclickcapture={event => { if (suppressClick && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); } }}>
+  <div class="mini-viewport" use:miniDrop role="group" aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><div bind:this={card} class="mini" use:rememberMiniPlayer role="group" aria-label={ui.t('player.title')} data-testid="mini-player" onclickcapture={event => { if (suppressClick && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); } }}>
     <button class="info" aria-label={ui.t('player.open')} title={ui.t('player.swipeHint')} onclick={event => { if (event.detail === 0 || !suppressClick) ui.nav.open('player'); }}>
-      <span class="art"><Cover artwork={ui.track.artwork} animate={false} /></span><span class="text"><span class="title-motion"><span class="title-content"><strong aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}</span></span></span></span>
+      <span class="art"><Cover artwork={ui.track.artwork} animate={false} /></span><span class="text">{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-content" data-motion-content><strong data-title-text data-title={ui.track.title} aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}</span></span></span>{/key}</span>
     </button>
     <button class="icon-button" aria-label={ui.t(ui.player.playing ? 'player.pause' : 'player.play')} onclick={() => ui.api.player.toggle()}><Icon name={ui.player.playing ? 'pause' : 'play'} size="s" /></button>
     <button class="icon-button" aria-pressed={ui.track.liked} aria-label={ui.t(ui.track.liked ? 'track.unlike' : 'track.like')} onclick={() => ui.track && ui.like(ui.track)}><Icon name="heart" filled={ui.track.liked} size="s" /></button>

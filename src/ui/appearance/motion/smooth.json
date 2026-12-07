@@ -33,5 +33,19 @@
       "easing": "standard",
       "progress": "smooth"
     }
+  },
+  "elements": {
+    "tab": {
+      "effect": "liquid-tabs"
+    },
+    "like": {
+      "effect": "like-sparks"
+    },
+    "playPause": {
+      "effect": "play-morph"
+    },
+    "volumePopover": {
+      "effect": "scale"
+    }
   }
 }

@@ -4,12 +4,13 @@
   import Button from '../components/Button.svelte';
   import Select from '../components/Select.svelte';
   import Icon from '../icons/Icon.svelte';
+  import MotionGroupEditor from './MotionGroupEditor.svelte';
   import AppearancePreview from './AppearancePreview.svelte';
   import { colors, motions, styles } from './presets';
   import { baseKey, choiceKey, customKey, groupKey } from './loader';
-  import { appearanceSchema, motionGroups, motionRegistry, paletteRoles, styleTokens } from './schema';
-  import type { AppearanceAxis, AppearancePacks, MotionGroup, StyleToken } from './schema';
-  import { parsePack, parseEasing } from './validate';
+  import { appearanceSchema, motionGroups, paletteRoles, styleTokens } from './schema';
+  import type { AppearanceAxis, MotionGroup, StyleToken } from './schema';
+  import { parsePack } from './validate';
   import { runPreview } from './motion/runtime';
   let { axis: requestedAxis }: { axis: AppearanceAxis } = $props();
   // Select callbacks outlive this panel while its nested sheet is mounted.
@@ -32,7 +33,17 @@
     return () => host.removeEventListener('scroll', remember);
   });
   function choose(id: string) {
-    if (id === 'custom') { edit(); return; }
+    if (id === 'custom') {
+      const saved = ui.settings.values[customKey(axis)];
+      if (axis === 'motion' && typeof saved === 'string' && saved) {
+        try {
+          const restored = parsePack('motion', JSON.parse(saved));
+          ui.settings.set(choiceKey(axis), id);
+          editor.editing = true; editor.draft = JSON.stringify(restored, null, 2); editor.error = '';
+        } catch { editor.error = ui.t('appearance.invalid'); }
+      } else edit();
+      return;
+    }
     ui.settings.set(choiceKey(axis), id); editor.editing = false; editor.error = '';
   }
   function edit() {
@@ -63,10 +74,6 @@
     catch { editor.error = ui.t('appearance.exportFailed'); }
   }
   function preview(node: HTMLElement, group: MotionGroup) { previewNodes[group] = node; return { destroy() { delete previewNodes[group]; } }; }
-  function motionEdit(group: MotionGroup, field: string, value: unknown) { const current = ui.appearance.motion.groups[group]; change('groups', group, { ...current, [field]: value }); }
-  function editEasing(group: MotionGroup, text: string) {
-    try { motionEdit(group, 'easing', parseEasing(text.startsWith('[') ? JSON.parse(text) : text)); } catch { editor.error = ui.t('appearance.invalidEasing'); }
-  }
   function cardKey(event: KeyboardEvent) {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
@@ -90,7 +97,7 @@
     {#if axis !== 'style'}<div class="provenance"><span>{ui.t(`appearance.source.${axis === 'colors' ? ui.appearance.selection.colors.source : ui.appearance.selection.motion.common.source}`)}</span><button onclick={() => ui.settings.set(choiceKey(axis), 'auto')}>{ui.t('appearance.restore')}</button></div>{/if}
     {#if axis === 'motion'}
       <label class="speed" for="motion-speed"><span>{ui.t('appearance.speed')}<output>{Number(ui.settings.values.motionSpeed).toFixed(1)}×</output></span><input id="motion-speed" type="range" min={appearanceSchema.speed.min} max={appearanceSchema.speed.max} step={appearanceSchema.speed.step} value={Number(ui.settings.values.motionSpeed)} oninput={event => ui.settings.set('motionSpeed', Number(event.currentTarget.value))} /></label>
-      {#each motionGroups as group}<section class="motion-group"><div class="group-heading"><h3>{ui.t(`appearance.group.${group}`)}</h3><button class="play-preview icon-button" aria-label={ui.t('appearance.previewGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => { const node = previewNodes[group]; if (node) runPreview(node, group); }}><Icon name="play" size="s" /></button></div><Select label={ui.t('appearance.groupPreset', { group: ui.t(`appearance.group.${group}`) })} value={String(ui.settings.values[groupKey(group)])} options={[{ value: 'auto', label: ui.t('appearance.inherit') }, ...Object.keys(motions).map(id => ({ value: id, label: ui.t(`appearance.motion.${id}`) }))]} onchange={value => ui.settings.set(groupKey(group), value)} /><small>{ui.t(`appearance.source.${ui.appearance.selection.motion.groups[group].source}`)} · {ui.t(`appearance.effectName.${ui.appearance.groups[group].effect}`)}</small>{#if ui.settings.values[groupKey(group)] !== 'auto'}<button class="restore-group" aria-label={ui.t('appearance.restoreGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => ui.settings.set(groupKey(group), 'auto')}>{ui.t('appearance.inherit')}</button>{/if}<div class="preview-stage"><div class="motion-sample" data-motion-group={group} use:preview={group}>{#if group === 'waveform'}<div class="sample-wave">{#each [12, 22, 34, 18, 42, 28, 44, 20, 30, 38, 16, 24] as size}<i style:height={`${size}px`}></i>{/each}</div>{:else if group === 'cover'}<div class="sample-cover"></div>{:else if group === 'lyrics'}<strong>{ui.t('appearance.sampleLyrics')}</strong>{:else if group === 'player'}<div class="sample-player"><i></i><span>▶</span></div>{:else}<strong>{ui.track?.title ?? ui.t('appearance.sampleTitle')}</strong>{/if}</div></div></section>{/each}
+      {#each motionGroups as group}<section class="motion-group"><div class="group-heading"><h3>{ui.t(`appearance.group.${group}`)}</h3><button class="play-preview icon-button" aria-label={ui.t('appearance.previewGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => { const node = previewNodes[group]; if (node) runPreview(node, group); }}><Icon name="play" size="s" /></button></div><Select label={ui.t('appearance.groupPreset', { group: ui.t(`appearance.group.${group}`) })} value={String(ui.settings.values[groupKey(group)])} options={[{ value: 'auto', label: ui.t('appearance.inherit') }, ...Object.keys(motions).map(id => ({ value: id, label: ui.t(`appearance.motion.${id}`) })), ...(ui.settings.values[customKey('motion')] ? [{ value: 'custom', label: ui.t('appearance.custom') }] : [])]} onchange={value => ui.settings.set(groupKey(group), value)} /><small>{ui.t(`appearance.source.${ui.appearance.selection.motion.groups[group].source}`)} · {ui.t(`appearance.effectName.${ui.appearance.groups[group].effect}`)}</small>{#if ui.settings.values[groupKey(group)] !== 'auto'}<button class="restore-group" aria-label={ui.t('appearance.restoreGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => ui.settings.set(groupKey(group), 'auto')}>{ui.t('appearance.inherit')}</button>{/if}<div class="preview-stage"><div class="motion-sample" data-motion-group={group} use:preview={group}>{#if group === 'waveform'}<div class="sample-wave">{#each [12, 22, 34, 18, 42, 28, 44, 20, 30, 38, 16, 24] as size}<i style:height={`${size}px`}></i>{/each}</div>{:else if group === 'cover'}<div class="sample-cover"></div>{:else if group === 'lyrics'}<strong>{ui.t('appearance.sampleLyrics')}</strong>{:else if group === 'player'}<div class="sample-player"><i></i><span>▶</span></div>{:else}<strong>{ui.track?.title ?? ui.t('appearance.sampleTitle')}</strong>{/if}</div></div></section>{/each}
     {/if}
     <div class="tools"><Button variant="secondary" onclick={edit}>{ui.t('appearance.edit')}</Button><Button variant="secondary" onclick={exportPack}>{ui.t('appearance.export')}</Button></div>
   {:else}
@@ -102,7 +109,9 @@
     {:else if axis === 'style'}
       {#each editableStyle as key}{@const definition = styleTokens[key]}<label class="token" for={`token-${key}`}><span>{ui.t(`appearance.token.${key}`)}{#if definition.type === 'number'}<output>{ui.appearance.style.tokens[key]}</output>{/if}</span>{#if definition.type === 'font'}<input id={`token-${key}`} type="text" value={String(ui.appearance.style.tokens[key])} onchange={event => change('tokens', key, event.currentTarget.value)} />{:else}<input id={`token-${key}`} type="range" min={definition.min} max={definition.max} step={definition.step ?? (definition.max <= 2 ? .01 : 1)} value={Number(ui.appearance.style.tokens[key])} oninput={event => change('tokens', key, Number(event.currentTarget.value))} />{/if}</label>{/each}
     {:else}
-      {#each motionGroups as group}{@const current = ui.appearance.motion.groups[group]}<section class="motion-edit"><h3>{ui.t(`appearance.group.${group}`)}</h3><Select label={ui.t('appearance.effect', { group: ui.t(`appearance.group.${group}`) })} value={current.effect} options={motionRegistry[group].effects.map(value => ({ value, label: ui.t(`appearance.effectName.${value}`) }))} onchange={value => motionEdit(group, 'effect', value)} /><label class="token" for={`duration-${group}`}><span>{ui.t('appearance.duration')}<output>{current.duration} {ui.t('appearance.ms')}</output></span><input id={`duration-${group}`} type="range" min="0" max={motionRegistry[group].maxDuration} step="10" value={current.duration} oninput={event => motionEdit(group, 'duration', Number(event.currentTarget.value))} /></label><label class="token" for={`easing-${group}`}><span>{ui.t('appearance.easing')}</span><input id={`easing-${group}`} value={typeof current.easing === 'string' ? current.easing : JSON.stringify(current.easing)} onchange={event => editEasing(group, event.currentTarget.value)} /></label>{#if group === 'waveform'}<Select label={ui.t('appearance.progress')} value={current.progress ?? 'smooth'} options={['smooth', 'stepped'].map(value => ({ value, label: ui.t(`appearance.progress.${value}`) }))} onchange={value => motionEdit(group, 'progress', value)} />{/if}</section>{/each}
+      {#each motionGroups as group}
+        <MotionGroupEditor {group} pack={ui.appearance.motion} onedit={apply} onerror={() => editor.error = ui.t('appearance.invalidEasing')} />
+      {/each}
     {/if}
     <div class="tools"><Button variant="secondary" onclick={reset}>{ui.t('appearance.reset')}</Button><Button variant="secondary" onclick={exportPack}>{ui.t('appearance.export')}</Button></div>
     <label class="json-label" for={`json-${axis}`}>{ui.t('appearance.json')}</label><textarea id={`json-${axis}`} class="json" spellcheck="false" value={editor.draft} oninput={event => { editor.draft = event.currentTarget.value; try { apply(JSON.parse(editor.draft), true); } catch { editor.error = ui.t('appearance.invalid'); } }}></textarea>
@@ -137,7 +146,7 @@
   .token output, .speed output { color: var(--color-text-muted); }
   .token input { width: 100%; font-size: var(--font-size-xs); }
   input[type='range'] { width: 100%; margin: 0; padding: 0; }
-  .motion-group, .motion-edit { border-top: var(--border-width) solid var(--color-border); padding-block: var(--space-3); }
+  .motion-group { border-top: var(--border-width) solid var(--color-border); padding-block: var(--space-3); }
   h3 { font-size: var(--font-size-m); }
   .restore-group { display: block; color: var(--color-text-muted); text-decoration: underline; font-size: var(--font-size-xs); border-radius: var(--radius-s); }
   .motion-group small { color: var(--color-text-muted); font-size: var(--font-size-xs); }

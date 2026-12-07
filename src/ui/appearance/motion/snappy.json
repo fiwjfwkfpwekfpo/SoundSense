@@ -33,5 +33,16 @@
       "easing": "emphasized",
       "progress": "smooth"
     }
+  },
+  "elements": {
+    "tab": {
+      "effect": "tab-circle"
+    },
+    "volumePopover": {
+      "effect": "fade"
+    },
+    "button": {
+      "effect": "scale"
+    }
   }
 }

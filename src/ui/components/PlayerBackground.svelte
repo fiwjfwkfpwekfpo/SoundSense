@@ -31,7 +31,7 @@
     activeTransitionId = changedTrack ? change!.id : -1;
     void tick().then(() => {
       if (disposed || run !== generation || !oldLayer) return;
-      const fade = oldLayer.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: easingToCss(group.easing), fill: 'forwards' }); animation = fade;
+      const fade = oldLayer.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing: easingToCss(group.easing, group), fill: 'forwards' }); animation = fade;
       void fade.finished.then(async () => { if (!disposed && run === generation) { outgoing = undefined; activeTransitionId = -1; await tick(); if (!disposed && run === generation) { fade.cancel(); animation = undefined; } } }).catch(() => {});
     });
   });
