@@ -1,5 +1,11 @@
 # Изменения SoundSense для Android
 
+## 1.5.5 — 8 декабря 2026
+
+- Исправлена смена трека свайпом по обложке. <!-- en: Fixed changing tracks by swiping the cover. -->
+- Исправлено сворачивание плеера свайпом вниз. <!-- en: Fixed collapsing the player with a downward swipe. -->
+- Исправлено соединение между устройствами при синхронизации. <!-- en: Fixed the connection between devices during sync. -->
+
 ## 1.5.4 — 8 декабря 2026
 
 - Добавлена синхронизация порядка «Мне нравится» между устройствами. <!-- en: Added syncing the order of Liked between devices. -->

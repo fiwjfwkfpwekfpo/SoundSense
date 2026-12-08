@@ -207,8 +207,6 @@
   .main-scroll { position: absolute; z-index: var(--z-content); inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .main-scroll::-webkit-scrollbar { display: none; }
   .dock-host.covered { visibility: hidden; }
-  .device:has(:global(.player[data-dragging-down])) .dock-host.covered { visibility: visible; }
-  .device:has(:global(.player[data-dragging-down])) .main-scroll { content-visibility: visible; }
   .device { --side-nav-width: 0px; }
   /* Frameless desktop window: everything starts under the app's own title bar. */
   .device.framed { --inset-top: var(--titlebar-height); }

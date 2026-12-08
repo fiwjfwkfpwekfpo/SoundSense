@@ -11,6 +11,7 @@ async function openPlugins(page: import('@playwright/test').Page) {
   const plugins = page.getByRole('switch', { name: 'Включить плагины', exact: true });
   await plugins.click();
   await expect(plugins).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Применить и перезапустить интерфейс' }).click();
   await page.getByRole('button', { name: /^Плагины/ }).click();
 }
 

@@ -1,19 +1,27 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "android": {
     "ru": [
-      "Добавлена синхронизация порядка «Мне нравится» между устройствами."
+      "Исправлена смена трека свайпом по обложке.",
+      "Исправлено сворачивание плеера свайпом вниз.",
+      "Исправлено соединение между устройствами при синхронизации."
     ],
     "en": [
-      "Added syncing the order of Liked between devices."
+      "Fixed changing tracks by swiping the cover.",
+      "Fixed collapsing the player with a downward swipe.",
+      "Fixed the connection between devices during sync."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлена синхронизация порядка «Мне нравится» между устройствами."
+      "Исправлена смена трека свайпом по обложке.",
+      "Исправлено сворачивание плеера свайпом вниз.",
+      "Исправлено соединение между устройствами при синхронизации."
     ],
     "en": [
-      "Added syncing the order of Liked between devices."
+      "Fixed changing tracks by swiping the cover.",
+      "Fixed collapsing the player with a downward swipe.",
+      "Fixed the connection between devices during sync."
     ]
   }
 }

@@ -226,7 +226,7 @@ if (!dry) {
   try { refreshReleases(makeGithub(), { tags: [`v${version}`] }); } catch (error) { console.log(`Release page not updated: ${error.message}. Run: node scripts/release/github-release.mjs v${version}`); }
 
   step(`Publish to the ${BRANCH} branch`);
-  const work = mkdtempSync(join(root, '.release/releases-'));
+  const work = mkdtempSync(join(BUILDS, 'releases-'));
   try {
     run('git', ['init', '-q', '-b', BRANCH], { cwd: work });
     run('git', ['remote', 'add', 'origin', REMOTE], { cwd: work });

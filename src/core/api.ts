@@ -53,6 +53,8 @@ export interface PlayerApi {
   play(trackIds: readonly string[], index?: number): void;
   toggle(): void;
   next(): void;
+  /** The track a manual next or previous action would select, before media preparation. */
+  adjacentTrackId(direction: 1 | -1): string | undefined;
   /** false always selects the previous entry instead of restarting the current one. */
   previous(restartIfPlayed?: boolean): void;
   skipTo(entryId: string): void;

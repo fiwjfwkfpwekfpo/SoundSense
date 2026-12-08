@@ -149,30 +149,53 @@ export function rememberMiniPlayer(node: HTMLElement) {
   return { destroy() { remember(); observer.disconnect(); node.removeEventListener('pointerdown', remember, true); node.removeEventListener('click', remember, true); } };
 }
 
+const artworkReleases = new WeakSet<Element>();
+export function playerArtworkRelease(player: HTMLElement) {
+  artworkReleases.add(player);
+}
+
 /** Actual artwork, title and wave travel between their own mini/full rectangles. */
-function sharedElements(player: HTMLElement, direction: 'in' | 'out') {
+function sharedElements(player: HTMLElement, direction: 'in' | 'out', dragged: boolean, all: boolean) {
+  const dockCover = dragged ? player.closest('.device')?.querySelector<HTMLElement>('[data-testid="mini-player"] .art, [data-testid="player-bar"] .art') : undefined;
+  if (dragged && !dockCover && !all) return;
+  const fullCover = player.querySelector<HTMLElement>(dockCover ? '.art-stack .current' : '.art-stack');
   const layer = document.createElement('div'); layer.setAttribute('aria-hidden', 'true'); layer.className = 'shared-flight';
   layer.style.cssText = 'position:fixed;inset:0;z-index:100;pointer-events:none;';
   const pairs: { clone: HTMLElement; target: HTMLElement; from: DOMRect; to: DOMRect; opacity: string }[] = [];
-  for (const [selector, from] of [['.art-stack', miniParts.art], ['.track-info', miniParts.text], ['.waveform', miniParts.progress]] as const) {
-    const target = player.querySelector<HTMLElement>(selector); if (!target || !from?.width) continue;
+  const parts: [HTMLElement | null, DOMRect | undefined][] = [[fullCover, dockCover?.getBoundingClientRect() ?? miniParts.art]];
+  if (all) parts.push([player.querySelector('.track-info'), miniParts.text], [player.querySelector('.waveform'), miniParts.progress]);
+  for (const [target, from] of parts) {
+    if (!target || !from?.width) continue;
     const to = target.getBoundingClientRect(); if (!to.width || !to.height) continue;
     const clone = target.cloneNode(true) as HTMLElement;
     clone.removeAttribute('data-testid'); clone.querySelectorAll('[data-testid]').forEach(node => node.removeAttribute('data-testid'));
     clone.style.cssText = `position:absolute;left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px;transform-origin:0 0;margin:0;pointer-events:none;`;
+    if (dockCover && target === fullCover) clone.style.borderRadius = getComputedStyle(target).borderRadius;
     layer.append(clone); pairs.push({ clone, target, from, to, opacity: target.style.opacity }); target.style.opacity = '0';
-    if (selector === '.waveform') {
+    if (target.classList.contains('waveform')) {
       const sourceCanvases = target.querySelectorAll('canvas'), clones = clone.querySelectorAll('canvas');
       sourceCanvases.forEach((canvas, index) => { const copy = clones[index]; if (copy) { copy.width = canvas.width; copy.height = canvas.height; copy.getContext('2d')?.drawImage(canvas, 0, 0); } });
     }
   }
+  if (!pairs.length) return;
+  const dockOpacity = dockCover?.style.opacity;
+  if (dockCover) dockCover.style.opacity = '0';
   player.ownerDocument.body.append(layer); let removed = false;
-  const cleanup = () => { if (removed) return; removed = true; pairs.forEach(pair => pair.target.style.opacity = pair.opacity); layer.remove(); };
+  const cleanup = () => {
+    if (removed) return;
+    removed = true;
+    clearTimeout(timeout);
+    player.removeEventListener('introstart', cleanup);
+    pairs.forEach(pair => pair.target.style.opacity = pair.opacity);
+    if (dockCover && dockOpacity !== undefined) dockCover.style.opacity = dockOpacity;
+    layer.remove();
+  };
   const timeout = setTimeout(cleanup, 2200);
+  if (direction === 'out') player.addEventListener('introstart', cleanup, { once: true });
   return { update(t: number) {
     if (removed) return;
     for (const { clone, from, to } of pairs) clone.style.transform = `translate(${(from.left - to.left) * (1 - t)}px,${(from.top - to.top) * (1 - t)}px) scale(${from.width / to.width + (1 - from.width / to.width) * t},${from.height / to.height + (1 - from.height / to.height) * t})`;
-    if (t === (direction === 'in' ? 1 : 0)) { clearTimeout(timeout); cleanup(); }
+    if (t === (direction === 'in' ? 1 : 0)) cleanup();
   } };
 }
 
@@ -260,6 +283,7 @@ const transitionAria = new WeakMap<Element, string | null>();
 function buildTransition(node: Element, options: MotionOptions, context: { direction: 'in' | 'out' }): TransitionConfig {
   if (options.enabled === false || context.direction === 'out' && node.hasAttribute('data-drag-dismissed')) return { duration: 0 };
   const selected = readMotion(node, options.group, options.effect);
+  const dragged = context.direction === 'out' && artworkReleases.delete(node);
   const released = options.group === 'player' && context.direction === 'in' ? miniRelease : undefined;
   if (released) miniRelease = undefined;
   if (selected.duration && options.duration !== undefined) selected.duration = options.duration;
@@ -281,9 +305,13 @@ function buildTransition(node: Element, options: MotionOptions, context: { direc
     if (!config.response) return { duration: 0 };
     easing = t => t === 0 || t === 1 ? t : sampleSpring(0, velocity, 1, t * selected.duration / 1000, config).value;
   }
-  if (selected.effect === 'shared' && options.group === 'player' && node instanceof HTMLElement) {
-    const cleanup = sharedElements(node, context.direction);
-    return { duration: selected.duration, easing, tick(t) { cleanup.update(t); }, css: t => `opacity:${.3 + .7 * t}` };
+  if (options.group === 'player' && node instanceof HTMLElement && (selected.effect === 'shared' || dragged)) {
+    const shared = selected.effect === 'shared';
+    const flight = sharedElements(node, context.direction, dragged, shared);
+    if (flight || shared) {
+      const css = shared ? (t: number) => `opacity:${.3 + .7 * t}` : effectCss(node, options.group, selected.effect);
+      return { duration: selected.duration, easing, tick: flight?.update, css };
+    }
   }
   if (selected.effect === 'split-flap') {
     return { duration: selected.duration, easing, css: t => `transform:perspective(400px) rotateX(${(1 - t) * 48}deg);opacity:${t}` };

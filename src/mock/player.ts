@@ -145,6 +145,10 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
   const initialTrack = library.getTrack(state.trackId ?? ''); if (initialTrack) void audio.prepare(activeSlot, initialTrack);
   void buffer();
   return {
+    adjacentTrackId(direction) {
+      const index = direction === 1 ? nextIndex() : state.currentIndex - 1;
+      return index === null ? undefined : state.queue[index]?.trackId;
+    },
     getSnapshot: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     play(ids, index = 0) {

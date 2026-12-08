@@ -59,7 +59,6 @@ export class UiModel {
   offlineState = $state.raw<import('../core/library/offline').OfflineState>();
   cachedTracks = $derived(new Set(this.offlineState?.entries.filter(entry => entry.state === 'complete' && entry.manual === false).map(entry => entry.id)));
   pendingMatch = $state<{ index: number; kind: 'uncertain' | 'missing' } | null>(null);
-  coverRelease = $state({ transitionId: -1, offset: 0, velocity: 0 });
   scrollElement = $state<HTMLElement>();
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private subscriptions: (() => void)[];

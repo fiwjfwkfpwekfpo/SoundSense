@@ -406,6 +406,10 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       const clock = running ? audio.clock?.(active) : undefined, duration = library.getTrack(state.trackId ?? '')?.duration ?? Infinity;
       return { position: Math.min(duration, clock && !clock.buffering ? clock.position : state.position), rate: clock?.rate ?? 1, playing: running && !!clock && !clock.buffering && !clock.ended };
     },
+    adjacentTrackId(direction) {
+      const index = direction === 1 ? nextIndex() : state.currentIndex - 1;
+      return index === null ? undefined : state.queue[index]?.trackId;
+    },
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     play(ids, index = 0) { const queue = ids.filter(id => library.getTrack(id)).map(entry); if (!queue.length) return; originalOrder = null; unplayable.clear(); state = { ...state, queue, shuffle: false }; void change(Math.max(0, Math.min(queue.length - 1, index)), true); },
     toggle() {

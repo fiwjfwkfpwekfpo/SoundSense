@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { createSpring } from '../appearance/motion/spring';
-  import { dismissDrag, gestureSpring, pointerSpeed } from '../appearance/motion/drag';
+  import { gestureSpring, pointerSpeed } from '../appearance/motion/drag';
   import LyricsScreen from './Lyrics.svelte';
   import { layout } from '../layout.svelte';
   import { useModel } from '../context.svelte';
   import { motionElement } from '../appearance/loader';
-  import { motionTransition } from '../appearance/motion/runtime';
+  import { motionTransition, playerArtworkRelease } from '../appearance/motion/runtime';
   import type { Waveform as WaveformData } from '../../core/types';
   import TrackArtwork from '../components/library/TrackArtwork.svelte';
   import PlayerBackground from '../components/player/PlayerBackground.svelte';
@@ -44,7 +44,7 @@
   const seek = (fraction: number) => ui.api.player.seek(fraction * (ui.track?.duration ?? 0));
   /*
    * Gestures on the player: left/right switches tracks (the cover follows the finger),
-   * down collapses the player (the whole sheet follows the finger and slides away),
+   * down collapses the player from the dragged cover,
    * up opens the lyrics.
    */
   let playerElement: HTMLElement;
@@ -52,15 +52,14 @@
   let dragX = $state(0), dragY = $state(0);
   const x = createSpring(0, value => dragX = value);
   const y = createSpring(0, value => dragY = value);
-  const panel = dismissDrag(() => playerElement, () => ui.appearance.elements.player ?? ui.appearance.groups.player, () => ui.nav.collapse());
   let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y' } | undefined;
   let wide = $derived(layout.wide);
   function down(event: PointerEvent) {
-    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
+    if (!ui.track || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
     if (event.pointerType === 'mouse') event.preventDefault();
     const held = artworkView?.grabSwipe();
-    if (held) x.set(held.offset, held.velocity);
-    x.stop(); y.stop(); panel.begin();
+    if (held !== undefined) x.set(held);
+    x.stop(); y.stop();
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offsetX: x.value, offsetY: y.value,
       vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp) };
     playerElement.setPointerCapture(event.pointerId);
@@ -71,10 +70,7 @@
     const vx = gesture.vx.move(event.clientX, event.timeStamp), vy = gesture.vy.move(event.clientY, event.timeStamp);
     gesture.axis ??= Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) ? 'y' : undefined;
     if (gesture.axis === 'x') x.set(gesture.offsetX + Math.max(-220, Math.min(220, dx)), vx);
-    else if (gesture.axis === 'y') {
-      panel.move(dy, vy);
-      y.set(Math.min(0, Math.max(-160, gesture.offsetY + dy * .8)), vy * .8);
-    }
+    else if (gesture.axis === 'y') y.set(Math.max(-160, Math.min(160, gesture.offsetY + dy * .8)), vy * .8);
   }
   function up(event: PointerEvent) {
     if (!gesture || event.pointerId !== gesture.id) return;
@@ -83,22 +79,25 @@
     const horizontal = vx.release(event.timeStamp), vertical = vy.release(event.timeStamp);
     const released = event.type === 'pointerup';
     gesture = undefined;
-    const collapse = released && axis === 'y' && (dy > 120 || dy > 40 && vertical > 700);
-    panel.release(collapse, axis === 'y' ? vertical : 0);
+    if (released && axis === 'y' && (dy > 120 || dy > 40 && vertical > 700)) {
+      playerArtworkRelease(playerElement);
+      ui.nav.collapse();
+      return;
+    }
     const config = gestureSpring(ui.appearance.elements.cover ?? ui.appearance.groups.cover);
-    y.to(0, config, axis === 'y' && y.value < 0 ? vertical * .8 : 0);
+    y.to(0, config, axis === 'y' ? vertical * .8 : 0);
     if (released && axis === 'x' && Math.abs(dx) >= 64) {
-      const before = ui.track?.id;
-      if (dx < 0) ui.api.player.next(); else ui.api.player.previous(false);
-      if (ui.track?.id !== before) {
-        ui.coverRelease = { transitionId: ui.player?.transition?.id ?? -1, offset: x.value, velocity: horizontal };
-        x.set(0); return;
-      }
+      const direction = dx < 0 ? 1 : -1;
+      const adjacent = ui.api.player.adjacentTrackId(direction);
+      const target = adjacent && ui.api.library.getTrack(adjacent);
+      const swapping = target && target.id !== ui.track?.id && artworkView?.releaseSwipe(target, direction, x.value, horizontal);
+      if (direction === 1) ui.api.player.next(); else ui.api.player.previous(false);
+      if (swapping) { x.set(0); return; }
     }
     x.to(0, config, axis === 'x' ? horizontal : 0);
     if (released && axis === 'y' && !wide && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
   }
-  onDestroy(() => { x.stop(); y.stop(); panel.stop(); });
+  onDestroy(() => { x.stop(); y.stop(); });
 </script>
 <section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} title={ui.t('player.swipeHint')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
   {#if ui.track && ui.player}
