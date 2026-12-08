@@ -29,6 +29,7 @@ export function registerProviders(extensions: Extensions, library: LibraryApi & 
         }
         if (!ownsSource) {
           if (track.sources.some(source => source.kind === 'local')) return null;
+          if (service.canSearchForPlayback && !await service.canSearchForPlayback()) return null;
           const candidates = (await service.search!(`${track.artist.name} ${track.title}`, signal)).tracks;
           signal?.throwIfAborted();
           const metadata = { title: track.title, artist: track.artist.name, duration: track.duration }, identity = recordingIdentity(metadata);

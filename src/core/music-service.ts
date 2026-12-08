@@ -12,6 +12,7 @@ export interface MusicService {
   getTrack(id: string, signal?: AbortSignal): Promise<Track>;
   inspect(link?: MusicLink, signal?: AbortSignal): Promise<readonly ImportChoice[]>;
   collection(link: MusicLink, signal?: AbortSignal): Promise<ImportCollection>;
+  canSearchForPlayback?(): Promise<boolean>;
   stream?(track: Track, signal?: AbortSignal): Promise<(AudioStream & { source: TrackSource }) | null>;
 }
 

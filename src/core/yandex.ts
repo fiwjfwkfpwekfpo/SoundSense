@@ -174,7 +174,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     } catch (error) {
       signal?.throwIfAborted(); legacyFailure = error;
       const reason = playbackFailureReason(error);
-      if (['network', 'timeout', 'region'].includes(reason)) throw error;
+      if (['network', 'timeout', 'region', 'preview'].includes(reason)) throw error;
       if (['YA_TICKET_FIELDS', 'YA_TICKET_FORMAT', 'YA_VARIANTS_FORMAT'].includes(String((error as { code?: unknown }).code))) legacyBrokenAt = Date.now();
       diagnostics?.record('yandex', 'stream.legacy.unavailable', { trackId: track.id, reason, ...errorDetails(error) });
     }
@@ -215,6 +215,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     return result.synced || result.plain ? result : null;
   }
   return { account, inspect, collection, search, getTrack, stream, lyrics,
+    canSearchForPlayback: async () => !!(await token()),
     loadLiveCovers: () => import('./yandex-live-covers').then(module => module.createYandexLiveCovers((path, signal) => api(path, signal, undefined, 'required'))),
   };
 }

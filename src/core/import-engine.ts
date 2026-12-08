@@ -47,7 +47,8 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
       for (const track of library.getSnapshot().tracks) if (!track.sources.some(source => source.kind === 'local')) { const key = keyFor(track); if (key) identities.set(key, [...identities.get(key) ?? [], track]); }
       const accept = (original: ImportTrack, track: Track) => {
         const key = keyFor(track), candidates = key && !track.sources.some(source => source.kind === 'local') ? identities.get(key) ?? [] : [];
-        const same = candidates.find(candidate => candidate.id === track.id || candidate.duration > 0 && track.duration > 0 && Math.abs(candidate.duration - track.duration) <= 1);
+        const same = candidates.find(candidate => candidate.id === track.id)
+          ?? candidates.find(candidate => candidate.duration > 0 && track.duration > 0 && Math.abs(candidate.duration - track.duration) <= 1);
         if (same) {
           const sources = [...new Map([...same.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()];
           track = { ...same, sources };

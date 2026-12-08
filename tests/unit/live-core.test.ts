@@ -212,3 +212,45 @@ describe('public chart parsers', () => {
   });
   it('reads the real Yandex chart response shape and fails visibly on schema changes', () => { expect(parseYandexChart({ result: { chart: { tracks: [{ track: { id: '1', title: 'Song', durationMs: 100000, artists: [{ id: '2', name: 'Artist' }], coverUri: 'avatars.yandex.net/%%' } }] } } })[0]).toMatchObject({ duration: 100, artist: { name: 'Artist' }, artwork: { url: 'https://avatars.yandex.net/400x400' } }); expect(() => parseYandexChart({})).toThrow('schema'); });
 });
+
+it.each(['ya', 'sc', 'yt', 'ytm', 'spotify', 'apple', 'deezer'])('keeps the exact %s recording in likes across reimport, cache changes and restart', async source => {
+  const store = memory(), library = createLibrary(store);
+  const item: Track = { ...track(), id: source + '-1', sources: [{ kind: source, externalId: '1' }] };
+  const duplicate = { ...item, id: source + '-2', sources: [{ kind: source, externalId: '2' }] };
+  library.addTracks([duplicate, item]);
+  const imports = createImports(library, createEnvironment(), services);
+  imports.start({ source, destination: 'liked', title: 'Likes', collections: [{ id: 'list', title: 'List', tracks: [{ id: item.id, title: item.title, artist: item.artist.name, track: item }] }] });
+  await vi.waitFor(() => expect(imports.getSnapshot()?.phase).toBe('done'));
+  library.setDownloaded(item.id, true);
+  library.recordPlay(item.id);
+  library.addTracks([{ ...item, liked: false }]);
+  library.setDownloaded(item.id, false);
+  library.dispose();
+  const restored = createLibrary(store);
+  expect(restored.getPlaylistTracks('liked').map(track => track.id)).toEqual([item.id]);
+  restored.setLiked(item.id, false); restored.dispose();
+  const reopened = createLibrary(store);
+  expect(reopened.getPlaylistTracks('liked')).toEqual([]);
+  imports.dispose(); reopened.dispose();
+});
+it('restores liked order independently of when each track entered the library', () => {
+  const store = memory(), library = createLibrary(store);
+  const old = { ...track(), addedAt: 1 }, recent = { ...track('content://recent'), addedAt: 2 };
+  library.addTracks([recent, old]); library.setLiked(recent.id, true); library.setLiked(old.id, true);
+  expect(library.getPlaylistTracks('liked').map(track => track.id)).toEqual([old.id, recent.id]);
+  library.dispose();
+  const restored = createLibrary(store);
+  expect(restored.getPlaylistTracks('liked').map(track => track.id)).toEqual([old.id, recent.id]);
+  restored.dispose();
+});
+it('writes likes to persistent storage before a delayed library save', () => {
+  const store = { ...memory(), flush: vi.fn(async () => {}) };
+  const library = createLibrary(store), song = track();
+  library.addTracks([song]); library.setLiked(song.id, true);
+  expect(store.flush).toHaveBeenCalledWith(['ss_library_v2']);
+  const reopened = createLibrary(store);
+  expect(reopened.getTrack(song.id)?.liked).toBe(true);
+  library.applyRemote?.({ liked: { add: [], remove: [song.id] } });
+  expect(createLibrary(store).getTrack(song.id)?.liked).toBe(false);
+  library.dispose(); reopened.dispose();
+});

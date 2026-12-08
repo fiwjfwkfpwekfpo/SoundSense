@@ -1,23 +1,23 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "android": {
     "ru": [
-      "Изменения настроек плагинов и диагностики можно применить одним перезапуском.",
-      "Исправлен выбор способа перевода для уже открытых песен и обработка длинных текстов."
+      "При сворачивании приложения изменения библиотеки сразу передаются в хранилище Android.",
+      "При повторном импорте точный ID трека имеет приоритет. Улучшен переход к другому источнику без аккаунта Яндекса или при доступности только превью."
     ],
     "en": [
-      "Apply plugin and diagnostics settings together with one restart.",
-      "Fixed provider changes for previously translated songs and translation of longer lyrics."
+      "Pending library changes are written to Android storage when the app is backgrounded.",
+      "Reimport prefers the exact track ID. Improved source fallback when signed out of Yandex or when only previews are available."
     ]
   },
   "desktop": {
     "ru": [
-      "Изменения настроек плагинов и диагностики можно применить одним перезапуском.",
-      "Исправлен выбор способа перевода для уже открытых песен и обработка длинных текстов."
+      "Кнопки перевода и тайминга текста доступны в широком окне плеера. При запросе перевода виден статус.",
+      "При повторном импорте точный ID трека имеет приоритет. Улучшен переход к другому источнику без аккаунта Яндекса или при доступности только превью."
     ],
     "en": [
-      "Apply plugin and diagnostics settings together with one restart.",
-      "Fixed provider changes for previously translated songs and translation of longer lyrics."
+      "Fixed lyrics translation and timing controls in the wide player and added a translation loading status.",
+      "Reimport prefers the exact track ID. Improved source fallback when signed out of Yandex or when only previews are available."
     ]
   }
 }

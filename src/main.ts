@@ -245,7 +245,14 @@ async function start() {
       window.dispatchEvent(new Event('app:storage-error'));
     }
   };
-  window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  async function persistBeforeBackground() {
+    flush();
+    try { await storage?.flush?.(); }
+    catch { window.dispatchEvent(new Event('app:storage-error')); }
+  }
+  const onHidden = () => { if (document.hidden) void persistBeforeBackground(); };
+  window.addEventListener('pagehide', persistBeforeBackground);
+  document.addEventListener('visibilitychange', onHidden);
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
   api.lyricsTools = createLyricsTools(createHttp(), storage);
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
@@ -277,9 +284,9 @@ async function start() {
     void bindNativeInsets().then(dispose => window.addEventListener('pagehide', dispose, { once: true }));
     updateSystemBars(); window.addEventListener('app:appearance', updateSystemBars);
     void NativeApp.addListener('backButton', () => window.dispatchEvent(new Event('app:back')));
-    window.addEventListener('app:root-back', () => { void NativeApp.minimizeApp(); });
+    window.addEventListener('app:root-back', () => { void persistBeforeBackground().then(() => NativeApp.minimizeApp()); });
   }
-  if (import.meta.hot) import.meta.hot.dispose(() => { flush(); clearTimeout(updateCheckTimer); clearInterval(updateCheckInterval); document.removeEventListener('visibilitychange', checkOnResume); api.updates?.cancel(); unbindMedia(); unsubscribeFeatures(); api.plugins?.dispose(); disposePlatform(); api.player.dispose(); api.audioSettings?.dispose(); api.offline?.dispose(); api.imports.dispose(); api.environment.dispose(); unbindEvents(); unregisterProviders(); unregisterUi(); });
+  if (import.meta.hot) import.meta.hot.dispose(() => { flush(); window.removeEventListener('pagehide', persistBeforeBackground); document.removeEventListener('visibilitychange', onHidden); clearTimeout(updateCheckTimer); clearInterval(updateCheckInterval); document.removeEventListener('visibilitychange', checkOnResume); api.updates?.cancel(); unbindMedia(); unsubscribeFeatures(); api.plugins?.dispose(); disposePlatform(); api.player.dispose(); api.audioSettings?.dispose(); api.offline?.dispose(); api.imports.dispose(); api.environment.dispose(); unbindEvents(); unregisterProviders(); unregisterUi(); });
 }
 
 void start();

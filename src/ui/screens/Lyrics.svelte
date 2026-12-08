@@ -190,6 +190,7 @@
       {#each [-1, 1] as step}<button aria-label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={() => pressedAt = performance.now()} onpointercancel={() => pressedAt = 0} onclick={event => { adjust(offset + step * (event.detail && pressedAt && performance.now() - pressedAt >= 450 ? .5 : .1)); pressedAt = 0; }}>{step < 0 ? '−' : '+'}</button>{/each}
       <output>{offset.toFixed(1)} {ui.t('lyrics.seconds')}</output><button onclick={() => adjust(0)}>{ui.t('lyrics.reset')}</button>
     {/if}
+    {#if bilingual && !translated.length && !translationFailed}<span role="status">{ui.t('lyrics.translating')}</span>{/if}
     {#if translationFailed}<span role="status">{ui.t('lyrics.noTranslation')}</span><button onclick={() => translationRetry++}>{ui.t('state.retry')}</button>{/if}
   </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
@@ -204,7 +205,7 @@
   .tools button { min-height: var(--touch-size); padding-inline: var(--space-2); }
   .plain-text p { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); color: var(--color-text); padding: 0 calc(var(--space-6) + var(--inset-left)); margin: 0 0 var(--space-1); }
   .plain-text p.gap { margin-bottom: var(--space-3); }
-  .lyrics.embedded { position: relative; inset: auto; height: 100%; background: transparent; padding-top: 0; --dock-height: 0px; }
+  .lyrics.embedded { position: relative; inset: auto; height: 100%; background: transparent; --dock-height: 0px; }
   .lyrics.embedded .lyrics-scroll { scrollbar-width: none; padding-top: 30vh; padding-bottom: 40vh; }
   .lyrics.embedded .lyrics-scroll::-webkit-scrollbar { display: none; }
   .lyrics { position: absolute; inset: 0; display: flex; flex-direction: column; z-index: var(--z-player); background: var(--color-bg); padding-top: var(--inset-top); }

@@ -4,7 +4,7 @@ import type { LibrarySnapshot, Track, TrackSort, Waveform } from './types';
 export const LIBRARY_STORAGE_KEY = 'ss_library_v2', LIBRARY_META_KEY = 'ss_library_meta_v1';
 const idle = (callback: () => void): void => { const request = (globalThis as { requestIdleCallback?: (fn: () => void, options: { timeout: number }) => number }).requestIdleCallback; if (request) request(callback, { timeout: 2000 }); else callback(); };
 const fingerprintSeed = (id: string) => { let hash = 0; for (let index = 0; index < id.length; index++) hash = (hash * 31 + id.charCodeAt(index)) | 0; return Math.abs(hash) % 1000; };
-export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>): LibraryApi & SearchApi & { flush(): void; dispose(): void } {
+export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & { flush?(keys: readonly string[]): Promise<void> }): LibraryApi & SearchApi & { flush(): void; dispose(): void } {
   let snapshot: LibrarySnapshot = { tracks: [], playlists: [{ id: 'liked', title: '', titleKey: 'nav.liked', trackIds: [], artwork: { seed: 0, variant: 'ribbon' }, kind: 'liked' }], recommendations: [], history: [] };
   let recent: string[] = [], plays: Record<string, number> = {};
   try {
@@ -13,7 +13,10 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>): L
       const tracks: Track[] = saved.tracks.filter((track: Track) => track && typeof track.id === 'string' && typeof track.title === 'string' && typeof track.artist?.name === 'string' && Number.isFinite(track.duration) && track.duration >= 0 && Array.isArray(track.sources) && track.sources.length && (track.duration > 0 || !track.sources.some(source => source.kind === 'local')) && track.artwork);
       const ids = new Set(tracks.map(track => track.id));
       const playlists = saved.playlists.filter((playlist: { id?: string; trackIds?: unknown }) => playlist && typeof playlist.id === 'string' && Array.isArray(playlist.trackIds));
-      snapshot = { tracks, playlists: [snapshot.playlists[0]!, ...playlists.filter((playlist: { id: string }) => playlist.id !== 'liked')].map(playlist => ({ ...playlist, trackIds: playlist.id === 'liked' ? tracks.filter(track => track.liked).map(track => track.id) : playlist.trackIds.filter((id: string) => ids.has(id)) })), recommendations: [], history: Array.isArray(saved.history) ? saved.history.filter((id: string) => ids.has(id)) : [] };
+      const likedIds = new Set(tracks.filter(track => track.liked).map(track => track.id));
+      const savedOrder: string[] = playlists.find((playlist: { id: string }) => playlist.id === 'liked')?.trackIds ?? [];
+      const likedOrder = [...new Set([...savedOrder.filter(id => likedIds.has(id)), ...likedIds])];
+      snapshot = { tracks, playlists: [snapshot.playlists[0]!, ...playlists.filter((playlist: { id: string }) => playlist.id !== 'liked')].map(playlist => ({ ...playlist, trackIds: playlist.id === 'liked' ? likedOrder : playlist.trackIds.filter((id: string) => ids.has(id)) })), recommendations: [], history: Array.isArray(saved.history) ? saved.history.filter((id: string) => ids.has(id)) : [] };
       recent = Array.isArray(saved.recent) ? saved.recent.filter((q: unknown) => typeof q === 'string').slice(0, 6) : [];
       // History and recent searches change on every track; they live in a small key.
       const meta = JSON.parse(storage?.getItem(LIBRARY_META_KEY) ?? 'null');
@@ -41,18 +44,28 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>): L
     saveTimer = setTimeout(() => idle(() => { saveTimer = undefined; try { flush(); } catch { /* Retry at the next mutation or explicit flush. */ } }), main ? 1200 : 2500);
   }
   function emit(reindex = true, main = true) { if (reindex) byId = new Map(snapshot.tracks.map(track => [track.id, track])); save(main); for (const listener of listeners) listener(snapshot); }
+  function commitLikes() {
+    // The WebView can be suspended before either the library or bridge debounce fires.
+    try {
+      flush();
+      void storage?.flush?.([LIBRARY_STORAGE_KEY]).catch(() => save());
+    } catch { save(); }
+  }
   return {
     getSnapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     getTrack: id => byId.get(id),
     getPlaylistTracks(id, query = '', sort: TrackSort = 'added') {
       const needle = query.trim().toLocaleLowerCase();
-      return (snapshot.playlists.find(playlist => playlist.id === id)?.trackIds ?? []).flatMap(id => { const track = byId.get(id); return track && (!needle || `${track.title} ${track.artist.name}`.toLocaleLowerCase().includes(needle)) ? [track] : []; })
-        .sort((a, b) => sort === 'added' ? b.addedAt - a.addedAt : sort === 'duration' ? a.duration - b.duration : sort === 'title' ? a.title.localeCompare(b.title) : a.artist.name.localeCompare(b.artist.name));
+      const tracks = (snapshot.playlists.find(playlist => playlist.id === id)?.trackIds ?? []).flatMap(id => { const track = byId.get(id); return track && (!needle || `${track.title} ${track.artist.name}`.toLocaleLowerCase().includes(needle)) ? [track] : []; });
+      if (id === 'liked' && sort === 'added') return tracks;
+      return tracks.sort((a, b) => sort === 'added' ? b.addedAt - a.addedAt : sort === 'duration' ? a.duration - b.duration : sort === 'title' ? a.title.localeCompare(b.title) : a.artist.name.localeCompare(b.artist.name));
     },
     setLiked(id, liked) {
-      if (!byId.has(id)) return;
+      const existing = byId.get(id);
+      if (!existing || existing.liked === liked) return;
       snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? { ...track, liked } : track), playlists: snapshot.playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: liked ? [...new Set([id, ...playlist.trackIds])] : playlist.trackIds.filter(item => item !== id) } : playlist) }; emit();
+      commitLikes();
     },
     addToPlaylist(playlistId, trackId) {
       if (!byId.has(trackId)) return;
@@ -60,9 +73,11 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>): L
       snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: [...new Set([...playlist.trackIds, trackId])] } : playlist) }; emit(false);
     },
     addToPlaylistBatch(playlistId, trackIds) {
-      const ids = trackIds.filter(id => byId.has(id));
+      const ids = [...new Set(trackIds.filter(id => byId.has(id)))];
+      const previousLikes = new Set(playlistId === 'liked' ? snapshot.playlists.find(playlist => playlist.id === playlistId)?.trackIds : []);
       if (playlistId === 'liked') { const selected = new Set(ids); snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => selected.has(track.id) ? { ...track, liked: true } : track) }; }
-      snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: [...new Set([...playlist.trackIds, ...ids])] } : playlist) }; emit(playlistId === 'liked');
+      snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: playlistId === 'liked' ? [...ids.filter(id => !previousLikes.has(id)), ...playlist.trackIds] : [...new Set([...playlist.trackIds, ...ids])] } : playlist) }; emit(playlistId === 'liked');
+      if (playlistId === 'liked') commitLikes();
     },
     createPlaylist(title) {
       const id = `playlist-${++sequence}`;
@@ -118,6 +133,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>): L
       }
       if (changes.history) history = changes.history.filter(id => known.has(id)).slice(0, 100);
       snapshot = { ...snapshot, tracks, playlists, history }; emit(true, true); save(false);
+      if (changes.liked) commitLikes();
     },
     async resolvePlayback(id) { const source = byId.get(id)?.sources.find(source => source.kind === 'local'); return { source: source ?? null, ...(source ? { uri: source.externalId } : {}) }; },
     async getWaveform(id) { return waves.get(id) ?? null; },

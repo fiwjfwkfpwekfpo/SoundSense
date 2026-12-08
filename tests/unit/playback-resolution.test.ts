@@ -4,6 +4,7 @@ import { createLibrary } from '../../src/core/library';
 import { registerProviders } from '../../src/core/providers';
 import { catalogueTrack } from '../../src/core/music-service';
 import { sameRecording, samePlaybackRecording } from '../../src/core/matching';
+import { createYandex } from '../../src/core/yandex';
 import { HttpFailure } from '../../src/core/http';
 import { PlaybackFailure } from '../../src/core/audio-engine';
 import type { CoreEvents } from '../../src/core/events';
@@ -45,4 +46,35 @@ it('actually resolves that full fallback through the built-in source registry', 
   const dispose = registerProviders(runtime, library, { start() {} }, [{ id: 'ytm', inspect: async () => [], collection: async () => ({ id: 'test', title: '', tracks: [] }), getTrack: async () => candidate, search: async () => ({ tracks: [candidate], artists: [], playlists: [] }), stream }], { text: async () => '{}' });
   try { expect((await runtime.sources.resolve(original)).uri).toBe('https://audio.test/full.m4a'); expect(stream).toHaveBeenCalledOnce(); }
   finally { dispose(); library.dispose(); }
+});
+
+it.each(['signed out', 'preview only'])('uses a matching full source when Yandex is %s and keeps the original like', async mode => {
+  const runtime = createExtensions(), library = createLibrary();
+  library.addTracks([original]); library.setLiked(original.id, true);
+  const text = vi.fn(async () => JSON.stringify({ result: [{ codec: 'mp3', preview: true }] }));
+  const ya = createYandex({ text }, async () => mode === 'signed out' ? undefined : 'test-token');
+  const alt = catalogueTrack('sc', { id: 'alternate', title: original.title, artist: original.artist.name, duration: original.duration });
+  const dispose = registerProviders(runtime, library, { start() {} }, [{ id: 'ya', ...ya }, {
+    id: 'sc', inspect: async () => [], collection: async () => ({ id: '', title: '', tracks: [] }),
+    getTrack: async () => alt, search: async () => ({ tracks: [alt], artists: [], playlists: [] }),
+    stream: async () => ({ source: alt.sources[0]!, uri: 'https://audio.test/full.mp3' }),
+  }], { text });
+  try {
+    expect(await runtime.sources.resolve(original)).toMatchObject({ switchedFrom: 'ya', source: alt.sources[0] });
+    expect(text).toHaveBeenCalledTimes(mode === 'signed out' ? 0 : 1);
+    expect(library.getPlaylistTracks('liked').map(item => item.id)).toEqual([original.id]);
+  } finally { dispose(); library.dispose(); }
+});
+it('skips Yandex catalogue matching for playback while signed out but keeps public search available', async () => {
+  const runtime = createExtensions(), library = createLibrary();
+  const text = vi.fn(async () => JSON.stringify({ result: { tracks: { results: [] } } }));
+  const ya = createYandex({ text }, async () => undefined);
+  const dispose = registerProviders(runtime, library, { start() {} }, [{ id: 'ya', ...ya }], { text });
+  try {
+    const track = catalogueTrack('apple', { id: '42', artist: 'Irma', title: 'I Know', duration: 181 });
+    expect((await runtime.sources.resolve(track)).source).toBeNull();
+    expect(text).not.toHaveBeenCalled();
+    await ya.search('Irma I Know');
+    expect(text).toHaveBeenCalledOnce();
+  } finally { dispose(); library.dispose(); }
 });
