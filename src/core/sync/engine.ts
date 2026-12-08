@@ -99,7 +99,7 @@ export function createSync(options: Options): SyncApi {
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   const persist = () => { clearTimeout(persistTimer); persistTimer = setTimeout(() => { try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Kept in memory. */ } }, 500); };
   const listeners = new Set<(state: SyncState) => void>();
-  const peers = new Map<string, { connection: SyncConnection; authed: boolean; nonce: string; remote?: string; outgoing: boolean; seen: number; since: number; pinged: number }>();
+  const peers = new Map<string, { connection: SyncConnection; authed: boolean; nonce: string; remote?: string; outgoing: boolean; seen: number; since: number; pinged: number; answered: number }>();
   /** Per device: how many dials failed in a row and when the next one is allowed. */
   const dialing = new Map<string, { fails: number; next: number; busy: boolean }>();
   const presence = new Map<string, NowPlaying>();
@@ -222,10 +222,16 @@ export function createSync(options: Options): SyncApi {
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
       const {m,v} = entry;
-      if (!Array.isArray(m) || typeof m[0] !== 'number' || !remoteWins(meta[key], m)) continue;
+      if (!Array.isArray(m) || typeof m[0] !== 'number') continue;
+      // A like both devices hold keeps its earliest time, whichever stamp is newer: the devices agree in one exchange.
+      if (collection === 'likes' && !isGone(m) && typeof v === 'number' && Number.isFinite(v) && v > 1) {
+        const local = options.library.getTrack(key);
+        if (local?.liked && v < (local.likedAt ?? Infinity)) { likeTimes[key] = v; if (!add.includes(key)) add.push(key); }
+      }
+      if (!remoteWins(meta[key], m)) continue;
       // Only removals a user made by hand are adopted; unmarked tombstones (older versions, lost data) are ignored.
       if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) { ignored++; continue; }
-      if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') { (isGone(m) ? remove : add).push(key); if (typeof v === 'number' && Number.isFinite(v) && v > 1) likeTimes[key] = v; } }
+      if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') { if (isGone(m)) remove.push(key); else if (!add.includes(key)) add.push(key); if (typeof v === 'number' && Number.isFinite(v) && v > 1) likeTimes[key] = v; } }
       if (collection === 'playlists') {
         if (isGone(m)) removed.push(key);
         else { const value = v as { title?: unknown; trackIds?: unknown }; if (typeof value?.title !== 'string' || !Array.isArray(value.trackIds)) continue; upsert.push({ id: key, title: value.title.slice(0, 160), trackIds: value.trackIds.filter((id): id is string => typeof id === 'string' && known(id)) }); }
@@ -249,7 +255,9 @@ export function createSync(options: Options): SyncApi {
     try {
       if (collection === 'settings') { if (Object.keys(settings).length) options.settings.setMany(settings); }
       else if (changes.liked || changes.playlists || changes.history && fingerprint(changes.history) !== fingerprint(options.library.getSnapshot().history.filter(id => syncable(options.library.getTrack(id))))) options.library.applyRemote?.(changes);
-      restamp(); // Adopted stamps already match: nothing is restamped as a local edit.
+      // Adopted stamps already match. What differs (an earlier like time kept here) is a local edit: send it back.
+      const edited = restamp(), connections = authed().map(peer => peer.connection);
+      if (connections.length) for (const [name, keys] of Object.entries(edited)) if (keys?.length) sendItems(connections, name as Collection, keys);
     } finally { applying = false; }
     saved.lastSync = now(); persist(); publish();
   }
@@ -269,17 +277,19 @@ export function createSync(options: Options): SyncApi {
       const smaller = saved.device.id < peer.remote ? saved.device.id : peer.remote;
       const keep = (value: { outgoing: boolean }) => (value.outgoing ? saved.device.id : peer.remote) === smaller;
       for (const [other, value] of peers) if (other !== key && value.remote === peer.remote && value.authed) {
-        if (keep(value) && !keep(peer)) { peer.connection.close(); peers.delete(key); return; }
+        // An older link the other side dials around is broken for it: take the new one. Rule by id only for simultaneous dials.
+        const stale = now() - value.since > HANDSHAKE * 2;
+        if (!stale && keep(value) && !keep(peer)) { peer.connection.close(); peers.delete(key); return; }
         value.connection.close(); peers.delete(other);
       }
-      peer.authed = true; dialing.delete(peer.remote); publish();
+      peer.authed = true; peer.answered = now(); dialing.delete(peer.remote); publish();
       peer.connection.send({ t: 'digest', members: saved.members, hashes: hashes() });
       const playing = enabled('playing') && options.nowPlaying?.(); if (playing && syncable(playing.track)) peer.connection.send({ t: 'now', ...playing, track: portable(playing.track), at: now() });
       return;
     }
     if (!peer.authed) return;
     if (message.t === 'ping') { peer.connection.send({ t: 'pong' }); return; }
-    if (message.t === 'pong') return;
+    if (message.t === 'pong') { peer.answered = now(); return; }
     if (message.t === 'digest') {
       mergeMembers(message.members);
       const theirs = (message.hashes ?? {}) as Record<string, string>;
@@ -302,7 +312,7 @@ export function createSync(options: Options): SyncApi {
     if (!saved.group) { connection.close(); return; }
     const key = `${connection.peer}#${hex(4)}`, nonce = hex(16);
     const time = now();
-    peers.set(key, { connection, authed: false, nonce, outgoing, seen: time, since: time, pinged: time });
+    peers.set(key, { connection, authed: false, nonce, outgoing, seen: time, since: time, pinged: time, answered: time });
     // Messages are handled one after another: checking a proof is async, and the digest that
     // follows it must not be looked at before the connection counts as trusted.
     let queue = Promise.resolve();
@@ -329,7 +339,8 @@ export function createSync(options: Options): SyncApi {
   function watch() {
     const time = now(); let dropped = false;
     for (const [key, peer] of peers) {
-      if (time - peer.seen > DEAD || (!peer.authed && time - peer.since > HANDSHAKE)) {
+      // A link can break one way: messages still arrive, but ours are lost. Only answers to our pings prove it works.
+      if (time - peer.seen > DEAD || peer.authed && time - peer.answered > DEAD + PING || (!peer.authed && time - peer.since > HANDSHAKE)) {
         peers.delete(key); if (peer.remote) presence.delete(peer.remote); dropped = true;
         options.diagnostics?.record('sync', peer.authed ? 'peer.silent' : 'handshake.timeout', {}, 'warn');
         try { peer.connection.close(); } catch { /* Already gone. */ }
