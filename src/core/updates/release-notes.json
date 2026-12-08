@@ -1,27 +1,19 @@
 {
-  "version": "1.5.3",
+  "version": "1.5.4",
   "android": {
     "ru": [
-      "Исправлен порядок в «Мне нравится»: последний лайк теперь первый.",
-      "Исправлена обложка «Мне нравится» в библиотеке.",
-      "Исправлено снятие лайков при синхронизации без участия пользователя."
+      "Добавлена синхронизация порядка «Мне нравится» между устройствами."
     ],
     "en": [
-      "Fixed the order of Liked: the latest like comes first.",
-      "Fixed the Liked cover in the library.",
-      "Fixed sync removing likes the user did not remove."
+      "Added syncing the order of Liked between devices."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлен порядок в «Мне нравится»: последний лайк теперь первый.",
-      "Исправлена обложка «Мне нравится» в библиотеке.",
-      "Исправлено снятие лайков при синхронизации без участия пользователя."
+      "Добавлена синхронизация порядка «Мне нравится» между устройствами."
     ],
     "en": [
-      "Fixed the order of Liked: the latest like comes first.",
-      "Fixed the Liked cover in the library.",
-      "Fixed sync removing likes the user did not remove."
+      "Added syncing the order of Liked between devices."
     ]
   }
 }

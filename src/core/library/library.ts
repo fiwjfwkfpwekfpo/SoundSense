@@ -149,7 +149,10 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       if (changes.liked) {
         const add = changes.liked.add.filter(id => known.has(id)), remove = new Set(changes.liked.remove), adding = new Set(add);
         const time = Date.now(), at = changes.liked.at ?? {};
-        tracks = tracks.map(track => adding.has(track.id) && !track.liked ? { ...track, liked: true, likedAt: at[track.id] ?? time } : remove.has(track.id) && track.liked ? { ...track, liked: false, likedAt: undefined } : track);
+        // A like both devices hold keeps its earliest time: a like is as old as when it was first made.
+        tracks = tracks.map(track => adding.has(track.id) && !track.liked ? { ...track, liked: true, likedAt: at[track.id] ?? time }
+          : adding.has(track.id) && at[track.id] !== undefined && at[track.id]! < (track.likedAt ?? Infinity) ? { ...track, likedAt: at[track.id] }
+          : remove.has(track.id) && track.liked ? { ...track, liked: false, likedAt: undefined } : track);
         playlists = playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: likedOrder(tracks) } : playlist);
       }
       if (changes.playlists) {

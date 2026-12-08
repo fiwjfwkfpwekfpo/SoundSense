@@ -12,7 +12,7 @@ async function filesFor(entries: string[]) {
 
 test('debug and plugins load independently from the single production build', async ({ page, request }) => {
   const metadata = await (await request.get('/release.json')).json();
-  expect(metadata).toEqual({ appId: 'app.soundsense', version: '1.5.3', versionCode: 475 });
+  expect(metadata).toEqual({ appId: 'app.soundsense', version: '1.5.4', versionCode: 485 });
   const debugFiles = await filesFor(debugEntries), pluginFiles = await filesFor(pluginEntries);
   const localRequests = new Set<string>(), catalogRequests: string[] = [], errors: string[] = [];
   page.on('request', request => {

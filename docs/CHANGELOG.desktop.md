@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.5.4 — 8 декабря 2026
+
+- Добавлена синхронизация порядка «Мне нравится» между устройствами. <!-- en: Added syncing the order of Liked between devices. -->
+
 ## 1.5.3 — 8 декабря 2026
 
 - Исправлен порядок в «Мне нравится»: последний лайк теперь первый. <!-- en: Fixed the order of Liked: the latest like comes first. -->

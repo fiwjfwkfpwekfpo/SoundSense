@@ -123,7 +123,8 @@ export function createSync(options: Options): SyncApi {
   // ---------- local values ----------
   function values(collection: Collection): Map<string, unknown> {
     const library = options.library.getSnapshot();
-    if (collection === 'likes') return new Map(library.tracks.filter(track => track.liked && syncable(track)).map(track => [track.id, 1]));
+    // The value of a like is when it was made, so every device orders "Liked" the same way.
+    if (collection === 'likes') return new Map(library.tracks.filter(track => track.liked && syncable(track)).map(track => [track.id, track.likedAt ?? 1]));
     if (collection === 'playlists') return new Map(library.playlists.filter(playlist => playlist.kind === 'playlist').map(playlist => [playlist.id, { title: playlist.title, trackIds: playlist.trackIds.filter(id => syncable(options.library.getTrack(id))) }]));
     if (collection === 'history') return new Map(library.history.filter(id => syncable(options.library.getTrack(id))).map(id => [id, 1]));
     const settings = options.settings.getSnapshot();
@@ -216,6 +217,7 @@ export function createSync(options: Options): SyncApi {
     const known = (id: string) => !!options.library.getTrack(id) || valid.has(id);
     const changes: RemoteChanges = { tracks: [...valid.values()], deviceOnly: id => !syncable(options.library.getTrack(id)) };
     let ignored = 0;
+    const likeTimes: Record<string, number> = {};
     const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {};
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
@@ -223,7 +225,7 @@ export function createSync(options: Options): SyncApi {
       if (!Array.isArray(m) || typeof m[0] !== 'number' || !remoteWins(meta[key], m)) continue;
       // Only removals a user made by hand are adopted; unmarked tombstones (older versions, lost data) are ignored.
       if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) { ignored++; continue; }
-      if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') (isGone(m) ? remove : add).push(key); }
+      if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') { (isGone(m) ? remove : add).push(key); if (typeof v === 'number' && Number.isFinite(v) && v > 1) likeTimes[key] = v; } }
       if (collection === 'playlists') {
         if (isGone(m)) removed.push(key);
         else { const value = v as { title?: unknown; trackIds?: unknown }; if (typeof value?.title !== 'string' || !Array.isArray(value.trackIds)) continue; upsert.push({ id: key, title: value.title.slice(0, 160), trackIds: value.trackIds.filter((id): id is string => typeof id === 'string' && known(id)) }); }
@@ -240,7 +242,7 @@ export function createSync(options: Options): SyncApi {
       remove.length = 0;
     }
     saved.meta[collection] = meta;
-    if (collection === 'likes' && (add.length || remove.length)) changes.liked = { add: add.sort((a, b) => (meta[b]?.[0] ?? 0) - (meta[a]?.[0] ?? 0)), remove, at: Object.fromEntries(add.flatMap(key => (meta[key]?.[0] ?? 0) > 1 ? [[key, meta[key]![0]]] : [])) };
+    if (collection === 'likes' && (add.length || remove.length)) changes.liked = { add: add.sort((a, b) => (meta[b]?.[0] ?? 0) - (meta[a]?.[0] ?? 0)), remove, at: Object.fromEntries(add.flatMap(key => likeTimes[key] ? [[key, likeTimes[key]]] : (meta[key]?.[0] ?? 0) > 1 ? [[key, meta[key]![0]]] : [])) };
     if (collection === 'playlists' && (upsert.length || removed.length)) changes.playlists = { upsert, remove: removed };
     if (collection === 'history') changes.history = Object.entries(meta).filter(([key, value]) => !isGone(value) && known(key)).sort((a, b) => b[1][0] - a[1][0]).map(([key]) => key).slice(0, 100);
     applying = true;

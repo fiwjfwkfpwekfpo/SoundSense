@@ -124,6 +124,22 @@ describe('device sync', () => {
     expect(phone.settings.getSnapshot().fontSize).toBe(120);
   });
 
+  it('carries like times, so both devices order Liked the same and keep the earliest time', async () => {
+    const net = network();
+    const pc = device('PC', net, [track('1'), track('2')]), phone = device('Phone', net, [track('1')]);
+    pc.library.setLiked('1', true); pc.library.setLiked('2', true);
+    vi.advanceTimersByTime(60_000); phone.library.setLiked('1', true);
+    const early = pc.library.getTrack('1')!.likedAt!;
+    await pc.sync.showCode(); await settle(100);
+    const linking = pc.sync.getSnapshot().linking;
+    if (!linking || !('code' in linking)) throw new Error('no code');
+    const joined = phone.sync.join(linking.code); await settle(); await joined; await settle();
+    expect(phone.library.getTrack('1')?.likedAt).toBe(early);
+    expect(phone.library.getTrack('2')?.likedAt).toBe(pc.library.getTrack('2')?.likedAt);
+    const order = (value: typeof pc) => value.library.getSnapshot().playlists.find(list => list.id === 'liked')!.trackIds;
+    expect(order(phone)).toEqual(order(pc));
+  });
+
   it('spreads only likes the user removed; a like lost any other way comes back', async () => {
     const net = network();
     const pc = device('PC', net, [track('1'), track('2')]), phone = device('Phone', net);
