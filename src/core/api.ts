@@ -103,6 +103,7 @@ export interface ImportApi {
 export interface PlaybackPowerState { unrestricted: boolean; powerSave: boolean }
 export interface PlaybackPowerApi { getStatus(): Promise<PlaybackPowerState>; request(): Promise<void>; subscribe(listener: (value: PlaybackPowerState) => void): () => void }
 export interface AppApi {
+  restartInterface?(): Promise<void>;
   shareLinks?: ReturnType<typeof import('./share').createShareLinks>;
   exportTrack?(track: Track, send: boolean): Promise<unknown>;
   clearLyricsCache?(): void;

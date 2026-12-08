@@ -12,7 +12,7 @@ async function filesFor(entries: string[]) {
 
 test('debug and plugins load independently from the single production build', async ({ page, request }) => {
   const metadata = await (await request.get('/release.json')).json();
-  expect(metadata).toEqual({ appId: 'app.soundsense', version: '1.5.0', versionCode: 445 });
+  expect(metadata).toEqual({ appId: 'app.soundsense', version: '1.5.1', versionCode: 455 });
   const debugFiles = await filesFor(debugEntries), pluginFiles = await filesFor(pluginEntries);
   const localRequests = new Set<string>(), catalogRequests: string[] = [], errors: string[] = [];
   page.on('request', request => {
@@ -51,6 +51,7 @@ test('debug and plugins load independently from the single production build', as
   expect(page.workers()).toHaveLength(0);
 
   await debug.click();
+  await page.getByRole('button', { name: 'Применить и перезапустить интерфейс' }).click();
   await expect(diagnostics).toBeVisible();
   expect(debugFiles.every(file => localRequests.has(file))).toBe(true);
   expect(pluginFiles.filter(file => localRequests.has(file))).toEqual([]);
@@ -64,10 +65,12 @@ test('debug and plugins load independently from the single production build', as
   await settingsTab(page, 'Дебаг');
   localRequests.clear();
   await debug.click();
+  await page.getByRole('button', { name: 'Применить и перезапустить интерфейс' }).click();
   await expect(debug).toHaveAttribute('aria-checked', 'false');
   await expect(diagnostics).toHaveCount(0);
   await settingsTab(page, 'Приложение');
   await pluginToggle.click();
+  await page.getByRole('button', { name: 'Применить и перезапустить интерфейс' }).click();
   await expect(plugins).toBeVisible();
   await expect.poll(() => pluginFiles.every(file => localRequests.has(file))).toBe(true);
   expect(debugFiles.filter(file => localRequests.has(file))).toEqual([]);

@@ -27,11 +27,13 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
     offset(lyrics: Lyrics) { return read(id(lyrics))?.offset ?? 0; },
     setOffset(lyrics: Lyrics, offset: number) { save(id(lyrics), { offset, at: Date.now() }); },
     async translate(lyrics: Lyrics, target: string, order: unknown, signal: AbortSignal) {
-      const k = id(lyrics, target), original = lyrics.lines.map(line => line.text), signature = JSON.stringify(original);
+      signal.throwIfAborted();
+      const methods = methodsInOrder(order);
+      const k = id(lyrics, [target, ...methods].join(',')), original = lyrics.lines.map(line => line.text), signature = JSON.stringify(original);
       const cached = read(k);
       if (cached?.original === signature && cached.lines) return cached.lines;
       const lines = original.filter(text => text.trim());
-      for (const method of methodsInOrder(order)) {
+      for (const method of methods) {
         signal.throwIfAborted();
         const request = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
         try {
@@ -90,7 +92,6 @@ export function batchLines(lines: string[], limit: number, separatorBytes = 1) {
     const bytes = new TextEncoder().encode(line).length;
     if (bytes > limit) throw Error('Line too long');
     if (size && size + separatorBytes + bytes > limit) { batches.push([]); size = 0; }
-    if (batches.length > 2) throw Error('Text too long');
     batches[batches.length - 1]!.push(line);
     size += bytes + (size ? separatorBytes : 0);
   }

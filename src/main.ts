@@ -231,18 +231,20 @@ async function start() {
     if (before.debugTools !== values.debugTools || before.debugWebView !== values.debugWebView) {
       nativeDebugChange = nativeDebugChange.then(() => applyNativeDebugSettings(values)).catch(() => { window.dispatchEvent(new Event('app:storage-error')); });
     }
-    if (before.plugins === values.plugins && before.debugTools === values.debugTools) return;
-    if (values.plugins !== true) api.plugins?.dispose();
+  });
+  api.restartInterface = async () => {
     if (restartQueued) return;
     restartQueued = true;
-    // Debug instrumentation and the plugin host are wired into the composition root.
-    void (async () => {
+    try {
       flush();
       await storage?.flush?.();
       await nativeDebugChange;
       location.reload();
-    })().catch(() => { restartQueued = false; window.dispatchEvent(new Event('app:storage-error')); });
-  });
+    } catch {
+      restartQueued = false;
+      window.dispatchEvent(new Event('app:storage-error'));
+    }
+  };
   window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
   api.lyricsTools = createLyricsTools(createHttp(), storage);

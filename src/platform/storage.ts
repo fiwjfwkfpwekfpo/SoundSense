@@ -28,10 +28,13 @@ export async function createStorage(): Promise<AppStorage | undefined> {
     const saved = await native.read();
     if (Object.keys(saved).length) for (const [key, value] of Object.entries(saved)) values.set(key, value);
     else await Promise.all([...values].map(([key, value]) => native.write({ key, value })));
-    // Keep WebView's view consistent for diagnostics and migration from older builds.
-    // (Desktop skips it: Chromium's 10 MB localStorage quota would reject a large library.)
-    if (browser && !desktop) for (const [key, value] of values) browser.setItem(key, value);
   } catch { return browser; }
+  // AtomicFile remains authoritative even if the WebView mirror runs out of space.
+  if (browser && !desktop) {
+    for (const [key, value] of values) {
+      try { browser.setItem(key, value); } catch { /* Optional migration mirror. */ }
+    }
+  }
   const failed = () => { window.dispatchEvent(new Event('app:storage-error')); };
   /*
    * Every bridge message is parsed on the Android UI thread. Writing the whole library

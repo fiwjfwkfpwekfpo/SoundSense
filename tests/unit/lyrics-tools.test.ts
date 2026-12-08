@@ -2,9 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { batchLines, createLyricsTools } from '../../src/core/lyrics-tools';
 import { toLyrics } from '../../src/core/lyrics';
 
-it('splits only at line boundaries within two requests', () => {
+it('splits only at line boundaries within each request limit', () => {
   expect(batchLines(['a', 'bc', 'ки'], 4)).toEqual([['a','bc'], ['ки']]);
-  expect(() => batchLines(['ab','cd','ef'], 2)).toThrow();
+  expect(batchLines(['ab','cd','ef'], 2)).toEqual([['ab'], ['cd'], ['ef']]);
+  expect(() => batchLines(['abc'], 2)).toThrow();
 });
 it('falls back after misaligned lines and caches the aligned result', async () => {
   const lyrics = toLyrics('track', { plain: 'one\n\ntwo' }, 'p')!;
@@ -41,4 +42,15 @@ it('restores cached translations and offsets and expires them after thirty days'
     await second.translate(lyrics,'ru','google',new AbortController().signal);
     expect(text).toHaveBeenCalledTimes(2);
   } finally { vi.useRealTimers(); }
+});
+
+it('honours a new provider order for a previously translated track', async () => {
+  const lyrics = toLyrics('track', { plain: 'Good night' }, 'p')!;
+  const text = vi.fn().mockResolvedValueOnce('[[["Доброй ночи"]]]')
+    .mockResolvedValueOnce(JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'Спокойной ночи' } }));
+  const tools = createLyricsTools({ text });
+  const signal = new AbortController().signal;
+  await tools.translate(lyrics, 'ru', 'google', signal);
+  expect(await tools.translate(lyrics, 'ru', 'mymemory', signal)).toEqual(['Спокойной ночи']);
+  expect(text.mock.calls[1]?.[0]).toContain('api.mymemory.translated.net');
 });

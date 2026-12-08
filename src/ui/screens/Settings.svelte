@@ -57,11 +57,11 @@
     [list[index], list[target]] = [list[target]!, list[index]!]; saveLyrics(list);
   }
   function toggleSetting(key: string) {
-    if (key === 'debugTools' || key === 'plugins') rememberTab();
     ui.settings.set(key, !ui.settings.values[key]);
   }
-  function rememberTab() {
+  function restartInterface() {
     try { sessionStorage.setItem('ss_settings_after_reload', tab); } catch { /* Optional navigation state. */ }
+    void ui.api.restartInterface?.();
   }
   function toggleLyrics(index: number) { saveLyrics(lyricsProviders.map((item, i) => ({ id: item.provider.id, enabled: i === index ? !item.enabled : item.enabled }))); }
   const providerName = (key: string) => { const text = ui.t(key); return text.replace(/^(?:Текст|Lyrics):\s*/, ''); };
@@ -104,6 +104,9 @@
       </div>
     {/each}
   </div></section>{/each}
+  {#if (tab === 'app' || tab === 'debug') && ui.api.restartInterface && (Boolean(ui.settings.values.debugTools) !== Boolean(ui.api.diagnostics) || Boolean(ui.settings.values.plugins) !== Boolean(ui.api.plugins))}
+    <Button onclick={restartInterface}>{ui.t('settings.restartInterface')}</Button>
+  {/if}
   {#if tab === 'sound' && ui.api.capabilities?.soundProcessing !== false}<section class="settings-section"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('settings.soundPresets')}<small class="setting-hint">{ui.t('settings.soundHint')}</small></span></div><Button variant="secondary" onclick={() => ui.nav.sheet({ kind: 'sound' })}>{ui.t('settings.open')}</Button></div></div></section>{/if}
   {#if tab === 'sync'}<SyncSection />{/if}
   {#if pluginSettings && tab !== 'debug'}{#await pluginSettings then { default: PluginSettings }}<PluginSettings {tab} />{/await}{/if}
@@ -116,7 +119,7 @@
     <button class="link-row" onclick={() => ui.nav.go({ name: 'updates' })}><Icon name="download" size="s" /><span>{ui.t(ui.updateState?.phase === 'available' ? 'update.availableMenu' : 'update.title')}</span><Icon name="chevron-right" size="s" /></button>
     <button class="link-row" onclick={() => ui.nav.go({ name: 'import' })}><Icon name="plus" size="s" /><span>{ui.t('import.title')}</span><Icon name="chevron-right" size="s" /></button>
     {#if ui.api.plugins}<button class="link-row" onclick={() => ui.nav.go({ name: 'plugins' })}><Icon name="sliders" size="s" /><span>{ui.t('plugins.title')}<span class="new-badge beta-badge">{ui.t('settings.beta')}</span>{#if isNew('screen.plugins')}<span class="new-badge">{ui.t('settings.new')}</span>{/if}</span><Icon name="chevron-right" size="s" /></button>{/if}
-    <button class="link-row danger" onclick={() => { if (ui.settings.values.debugTools || ui.settings.values.plugins) rememberTab(); ui.settings.reset(); ui.notify('settings.resetDone'); }}><Icon name="close" size="s" /><span>{ui.t('settings.reset')}</span></button>
+    <button class="link-row danger" onclick={() => { ui.settings.reset(); ui.notify('settings.resetDone'); }}><Icon name="close" size="s" /><span>{ui.t('settings.reset')}</span></button>
   </div>
   {#if import.meta.env.DEV && developer}<Select label={ui.t('dev.title')} value={ui.environment?.scenario ?? 'normal'} options={scenarios.map(value => ({ value, label: ui.t(value.startsWith('import-') ? `import.error.${value.slice(7)}.title` : `dev.${value}`) }))} onchange={value => ui.api.environment.setScenario(value)} />{/if}
   <footer><button onclick={() => { if (import.meta.env.DEV && ++taps >= 5) developer = !developer; }}>{ui.t('app.name')}</button><span>{APP_VERSION}</span></footer>

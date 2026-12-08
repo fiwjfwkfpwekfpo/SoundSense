@@ -1,33 +1,23 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "android": {
     "ru": [
-      "Добавлен перевод текста песни.",
-      "Добавлен сдвиг тайминга текста.",
-      "Добавлено сохранение трека в файл.",
-      "Добавлены ссылки на трек в других сервисах.",
-      "Исправлены кнопки на экране блокировки."
+      "Изменения настроек плагинов и диагностики можно применить одним перезапуском.",
+      "Исправлен выбор способа перевода для уже открытых песен и обработка длинных текстов."
     ],
     "en": [
-      "Added lyrics translation.",
-      "Added lyrics timing adjustments.",
-      "Added audio file export.",
-      "Added track links to other music services.",
-      "Fixed lock screen playback controls."
+      "Apply plugin and diagnostics settings together with one restart.",
+      "Fixed provider changes for previously translated songs and translation of longer lyrics."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлен перевод текста песни.",
-      "Добавлен сдвиг тайминга текста.",
-      "Добавлено сохранение трека в файл.",
-      "Добавлены ссылки на трек в других сервисах."
+      "Изменения настроек плагинов и диагностики можно применить одним перезапуском.",
+      "Исправлен выбор способа перевода для уже открытых песен и обработка длинных текстов."
     ],
     "en": [
-      "Added lyrics translation.",
-      "Added lyrics timing adjustments.",
-      "Added audio file export.",
-      "Added track links to other music services."
+      "Apply plugin and diagnostics settings together with one restart.",
+      "Fixed provider changes for previously translated songs and translation of longer lyrics."
     ]
   }
 }

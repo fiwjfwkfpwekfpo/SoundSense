@@ -13,6 +13,17 @@ describe('Android state persistence', () => {
     vi.stubGlobal('window', { localStorage }); native.read.mockResolvedValue({ ss_library_v2: 'committed' });
     const storage = await createStorage(); expect(storage?.getItem('ss_library_v2')).toBe('committed'); expect(localStorage.getItem('ss_library_v2')).toBe('committed');
   });
+  it('keeps native settings authoritative when the WebView mirror is full', async () => {
+    const localStorage = memory([['ss_settings_v1', 'old']]);
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('QuotaExceededError'); });
+    vi.stubGlobal('window', { localStorage });
+    native.read.mockResolvedValue({ ss_settings_v1: 'saved' });
+    const storage = (await createStorage())!;
+    expect(storage.getItem('ss_settings_v1')).toBe('saved');
+    storage.setItem('ss_settings_v1', 'updated');
+    await storage.flush!();
+    expect(native.write).toHaveBeenCalledWith({ key: 'ss_settings_v1', value: 'updated' });
+  });
   it('migrates existing 0.2 WebView state before initializing the core', async () => {
     vi.stubGlobal('window', { localStorage: memory([['ss_library_v2', 'library'], ['other', 'unrelated']]) }); native.read.mockResolvedValue({});
     const storage = await createStorage(); expect(native.write).toHaveBeenCalledExactlyOnceWith({ key: 'ss_library_v2', value: 'library' }); expect(storage?.getItem('other')).toBeNull();
