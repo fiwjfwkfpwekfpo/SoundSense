@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
-  import Button from '../components/Button.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
+  import Button from '../components/common/Button.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { PluginNode, PluginScreen } from '../../core/plugins/types';
   /** A plugin's own screen: its data drawn with the app's components, style and colours. */

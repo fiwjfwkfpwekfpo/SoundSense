@@ -2,12 +2,12 @@
   import { flyToMini } from '../appearance/motion/runtime';
   import type { TrackSort } from '../../core/types';
   import { useModel } from '../context.svelte';
-  import Cover from '../components/Cover.svelte';
-  import TrackRow from '../components/TrackRow.svelte';
-  import Button from '../components/Button.svelte';
-  import Select from '../components/Select.svelte';
-  import VirtualList from '../components/VirtualList.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
+  import Cover from '../components/library/Cover.svelte';
+  import TrackRow from '../components/library/TrackRow.svelte';
+  import Button from '../components/common/Button.svelte';
+  import Select from '../components/common/Select.svelte';
+  import VirtualList from '../components/library/VirtualList.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
   let { id }: { id: string } = $props();

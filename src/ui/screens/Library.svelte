@@ -1,13 +1,13 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
-  import Button from '../components/Button.svelte';
-  import PlaylistCard from '../components/PlaylistCard.svelte';
-  import TrackRow from '../components/TrackRow.svelte';
-  import VirtualList from '../components/VirtualList.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
+  import Button from '../components/common/Button.svelte';
+  import PlaylistCard from '../components/library/PlaylistCard.svelte';
+  import TrackRow from '../components/library/TrackRow.svelte';
+  import VirtualList from '../components/library/VirtualList.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
   import Icon from '../icons/Icon.svelte';
-  import Cover from '../components/Cover.svelte';
-  import AlbumCard from '../components/AlbumCard.svelte';
+  import Cover from '../components/library/Cover.svelte';
+  import AlbumCard from '../components/library/AlbumCard.svelte';
   import { albums, artists, isLocal } from '../library-groups';
   const ui = useModel();
   let { tab }: { tab?: 'playlists' | 'history' | 'downloaded' | 'local' } = $props();

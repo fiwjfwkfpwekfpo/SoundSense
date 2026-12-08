@@ -1,12 +1,12 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
-  import TrackRow from '../components/TrackRow.svelte';
-  import VirtualList from '../components/VirtualList.svelte';
-  import Cover from '../components/Cover.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
-  import Button from '../components/Button.svelte';
+  import TrackRow from '../components/library/TrackRow.svelte';
+  import VirtualList from '../components/library/VirtualList.svelte';
+  import Cover from '../components/library/Cover.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
+  import Button from '../components/common/Button.svelte';
   import Icon from '../icons/Icon.svelte';
-  import AlbumCard from '../components/AlbumCard.svelte';
+  import AlbumCard from '../components/library/AlbumCard.svelte';
   import { albumOrder, albums } from '../library-groups';
   const ui = useModel();
   let { id, artist = false, album = false }: { id: string; artist?: boolean; album?: boolean } = $props();

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
-  import Button from '../components/Button.svelte';
-  import Select from '../components/Select.svelte';
+  import Button from '../components/common/Button.svelte';
+  import Select from '../components/common/Select.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { PluginPermission, PluginState } from '../../core/plugins/types';
   import type { CatalogEntry } from '../../core/plugins/catalog';

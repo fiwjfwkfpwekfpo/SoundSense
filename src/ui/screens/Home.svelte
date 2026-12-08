@@ -1,11 +1,11 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
-  import Button from '../components/Button.svelte';
-  import Cover from '../components/Cover.svelte';
-  import PlaylistCard from '../components/PlaylistCard.svelte';
-  import Charts from '../components/Charts.svelte';
-  import ForYou from '../components/ForYou.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
+  import Button from '../components/common/Button.svelte';
+  import Cover from '../components/library/Cover.svelte';
+  import PlaylistCard from '../components/library/PlaylistCard.svelte';
+  import Charts from './home/Charts.svelte';
+  import ForYou from './home/ForYou.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
   let resume = $derived(ui.track);

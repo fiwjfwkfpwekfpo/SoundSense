@@ -2,15 +2,15 @@
   import { isNew, noteFeatures } from '../new-badges';
   import { useModel } from '../context.svelte';
   import { scenarios } from '../../core/environment';
-  import Button from '../components/Button.svelte';
-  import Select from '../components/Select.svelte';
+  import Button from '../components/common/Button.svelte';
+  import Select from '../components/common/Select.svelte';
   import { motion } from '../appearance/motion/runtime';
   import AppearanceControl from '../appearance/AppearanceControl.svelte';
   import { APP_VERSION } from '../../core/updates/version';
   import { onMount } from 'svelte';
   import type { PlaybackPowerState } from '../../core/api';
-  import YandexAccount from '../components/YandexAccount.svelte';
-  import SyncSection from '../components/SyncSection.svelte';
+  import YandexAccount from '../components/accounts/YandexAccount.svelte';
+  import SyncSection from '../settings/SyncSection.svelte';
   import Icon from '../icons/Icon.svelte';
   import type { IconName } from '../icons/Icon.svelte';
   import type { PluginSettingTab } from '../../core/plugins/types';
@@ -24,7 +24,7 @@
     ui.settings.set('translationOrder', next.join(','));
   }
   type SettingsTab = PluginSettingTab | 'debug';
-  const pluginSettings = ui.api.plugins ? import('../components/PluginSettings.svelte') : undefined;
+  const pluginSettings = ui.api.plugins ? import('../settings/PluginSettings.svelte') : undefined;
   let developer = $state(false); let taps = 0;
   // Tabs: each built-in settings section belongs to one tab; plugins pick a tab for their settings.
   const tabs: { id: SettingsTab; icon: IconName }[] = [

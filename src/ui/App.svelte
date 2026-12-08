@@ -10,8 +10,8 @@
   import { motionTransition } from './appearance/motion/runtime';
   import Import from './screens/Import.svelte';
   import Onboarding from './screens/Onboarding.svelte';
-  import PaletteSpread from './components/PaletteSpread.svelte';
-  import ScreenState from './components/ScreenState.svelte';
+  import PaletteSpread from './appearance/PaletteSpread.svelte';
+  import ScreenState from './components/common/ScreenState.svelte';
   import Home from './screens/Home.svelte';
   import Playlist from './screens/Playlist.svelte';
   import Search from './screens/Search.svelte';
@@ -22,13 +22,13 @@
   import Player from './screens/Player.svelte';
   import Queue from './screens/Queue.svelte';
   import Lyrics from './screens/Lyrics.svelte';
-  import Dock from './components/Dock.svelte';
-  import SideNav from './components/SideNav.svelte';
-  import TitleBar from './components/TitleBar.svelte';
+  import Dock from './components/navigation/Dock.svelte';
+  import SideNav from './components/navigation/SideNav.svelte';
+  import TitleBar from './components/navigation/TitleBar.svelte';
   import { desktop } from '../platform/desktop';
   import { isDesktop } from '../platform/desktop';
   import { layout } from './layout.svelte';
-  import ActionSheets from './components/ActionSheets.svelte';
+  import ActionSheets from './components/common/ActionSheets.svelte';
   import { closeWindow } from './window-close';
   import { bindHorizontalScroll } from './hscroll';
   let { api, debug }: { api: AppApi; debug?: DebugTools } = $props();

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { useModel } from '../context.svelte';
-  import Button from '../components/Button.svelte';
-  import Select from '../components/Select.svelte';
+  import Button from '../components/common/Button.svelte';
+  import Select from '../components/common/Select.svelte';
   import Icon from '../icons/Icon.svelte';
   import MotionGroupEditor from './MotionGroupEditor.svelte';
   import AppearancePreview from './AppearancePreview.svelte';

@@ -2,7 +2,7 @@
   import type { ColorPack, StylePack } from './schema';
   import { colorVariables, styleVariables } from './loader';
   import { translate } from '../i18n';
-  import Cover from '../components/Cover.svelte';
+  import Cover from '../components/library/Cover.svelte';
   import Icon from '../icons/Icon.svelte';
   let { style, colors, title = 'SoundSense', trackLabel = '', locale = 'ru' }: { style: StylePack; colors: ColorPack; title?: string; trackLabel?: string; locale?: string } = $props();
   let variables = $derived(Object.entries({ ...styleVariables(style), ...colorVariables(colors) }).map(([key, value]) => `${key}:${value}`).join(';'));

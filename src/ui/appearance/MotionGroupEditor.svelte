@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
   import Icon from '../icons/Icon.svelte';
-  import Select from '../components/Select.svelte';
+  import Select from '../components/common/Select.svelte';
   import { motionElement } from './loader';
   import { effectiveMotion, runPreview } from './motion/runtime';
   import { springConfig } from './motion/spring';

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { motionElement } from '../appearance/loader';
-  import Dock from '../components/Dock.svelte';
+  import Dock from '../components/navigation/Dock.svelte';
   import { isDesktop } from '../../platform/desktop';
   import { tick, untrack } from 'svelte';
   import { useModel } from '../context.svelte';
   import { debugHooks } from '../../core/debug-hooks';
   import { followLyricsScroll, lyricsMotion, motionTransition } from '../appearance/motion/runtime';
   import type { Lyrics, LyricsLine } from '../../core/types';
-  import EmptyState from '../components/EmptyState.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
   // Embedded: the right column of the wide desktop player (no header, no own dock or transition).

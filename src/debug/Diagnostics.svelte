@@ -3,7 +3,7 @@
   import { useModel } from '../ui/context.svelte';
   import type { DiagnosticEntry } from '../core/diagnostics';
   import { errorDetails } from '../core/diagnostics';
-  import Button from '../ui/components/Button.svelte';
+  import Button from '../ui/components/common/Button.svelte';
   import Icon from '../ui/icons/Icon.svelte';
   const ui = useModel();
   let entries = $state.raw<readonly DiagnosticEntry[]>(ui.api.diagnostics?.getSnapshot() ?? []), busy = $state(false);

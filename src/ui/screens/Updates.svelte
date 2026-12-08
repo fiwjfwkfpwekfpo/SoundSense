@@ -3,7 +3,7 @@
   import { APP_VERSION } from '../../core/updates/version';
   import { REPOSITORY_URL } from '../../core/repository';
   import releaseNotes from '../../core/updates/release-notes.json';
-  import Button from '../components/Button.svelte';
+  import Button from '../components/common/Button.svelte';
   import Icon from '../icons/Icon.svelte';
   import { isDesktop } from '../../platform/desktop';
   const ui = useModel();

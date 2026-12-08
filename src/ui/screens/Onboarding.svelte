@@ -1,9 +1,9 @@
 <script lang="ts">
-  import PairingQr from '../components/PairingQr.svelte';
+  import PairingQr from '../components/synchronization/PairingQr.svelte';
   import { useModel } from '../context.svelte';
   import { colors } from '../appearance/presets';
   import AppearancePreview from '../appearance/AppearancePreview.svelte';
-  import Button from '../components/Button.svelte';
+  import Button from '../components/common/Button.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
   let step = $state<'colors' | 'home' | 'import' | 'sync'>('colors');

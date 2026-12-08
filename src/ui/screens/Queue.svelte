@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Dock from '../components/Dock.svelte';
+  import Dock from '../components/navigation/Dock.svelte';
   import { useModel } from '../context.svelte';
   import { motionTransition } from '../appearance/motion/runtime';
-  import TrackRow from '../components/TrackRow.svelte';
-  import VirtualList from '../components/VirtualList.svelte';
-  import EmptyState from '../components/EmptyState.svelte';
+  import TrackRow from '../components/library/TrackRow.svelte';
+  import VirtualList from '../components/library/VirtualList.svelte';
+  import EmptyState from '../components/common/EmptyState.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();
   let scroller = $state<HTMLDivElement>();
