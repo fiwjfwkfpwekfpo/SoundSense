@@ -14,6 +14,13 @@
   let selected = $derived(tab);
   let playlists = $derived((ui.library?.playlists ?? []).filter(playlist => playlist.kind !== 'liked'));
   let liked = $derived((ui.library?.tracks ?? []).filter(track => track.liked));
+  // The card shows the top of "Liked" (the latest like), not the first liked track in storage order.
+  let likedCover = $derived.by(() => {
+    const order = ui.library?.playlists.find(playlist => playlist.kind === 'liked')?.trackIds ?? [];
+    const byId = new Map(liked.map(track => [track.id, track]));
+    for (const id of order) { const track = byId.get(id); if (track) return track; }
+    return liked[0];
+  });
   let offline = $derived((ui.library?.tracks ?? []).filter(track => track.downloaded || track.sources.some(source => source.kind === 'local')));
   // Local music, Poweramp-style: albums and artists built from the tags.
   let localTracks = $derived((ui.library?.tracks ?? []).filter(isLocal));
@@ -28,7 +35,7 @@
   {#if !selected}
     <p class="subtitle">{ui.t('library.overviewHint')}</p>
     <button class="liked-card" data-testid="library-liked" onclick={() => ui.nav.go({ name: 'liked' })}>
-      <span class="liked-art">{#if liked[0]}<Cover artwork={liked[0].artwork} />{:else}<Icon name="heart" size="l" />{/if}<span class="heart-badge"><Icon name="heart" size="s" filled /></span></span>
+      <span class="liked-art">{#if likedCover}<Cover artwork={likedCover.artwork} />{:else}<Icon name="heart" size="l" />{/if}<span class="heart-badge"><Icon name="heart" size="s" filled /></span></span>
       <span class="card-copy"><strong>{ui.t('nav.liked')}</strong><span>{ui.count(liked.length)}</span><small>{ui.t('library.likesHint')}</small></span><Icon name="chevron-right" size="s" />
     </button>
     <div class="sections">
