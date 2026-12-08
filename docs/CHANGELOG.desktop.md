@@ -1,5 +1,11 @@
 # Изменения SoundSense для ПК
 
+## 1.5.3 — 8 декабря 2026
+
+- Исправлен порядок в «Мне нравится»: последний лайк теперь первый. <!-- en: Fixed the order of Liked: the latest like comes first. -->
+- Исправлена обложка «Мне нравится» в библиотеке. <!-- en: Fixed the Liked cover in the library. -->
+- Исправлено снятие лайков при синхронизации без участия пользователя. <!-- en: Fixed sync removing likes the user did not remove. -->
+
 ## 1.5.2 — 8 декабря 2026
 
 - Исправлены кнопки перевода и тайминга текста. <!-- en: Fixed translation and lyrics timing controls. -->

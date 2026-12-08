@@ -66,7 +66,6 @@ describe('platform release manifests', () => {
   it('uses the same versioned changelogs as the generated notes in the app', () => {
     const generated = JSON.parse(readFileSync(new URL('../../../../src/core/updates/release-notes.json', import.meta.url), 'utf8'));
     expect(generated).toEqual(readReleaseNotes(generated.version));
-    expect(generated.android.ru).not.toEqual(generated.desktop.ru);
     expect(readPlatformNotes('## 1.0.0\n- Добавлено. <!-- en: Added. -->', '2.0.0')).toEqual({ ru: [], en: [] });
   });
 });

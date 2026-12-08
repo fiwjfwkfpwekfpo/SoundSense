@@ -16,11 +16,14 @@ export type SyncCategory = Collection | 'theme' | 'playing';
 export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','settings','theme','playing'];
 const themeKey = (key:string) => /^(appearance|motion)/.test(key);
 const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings'];
+/** Fingerprint slot of a like tombstone the user made by hand; the only removal other devices adopt. */
+export const USER_REMOVAL = 'u';
+const MASS_REMOVAL = 50;
 const STORAGE_KEY = 'ss_sync_v1', LINK_TTL = 5 * 60_000, KEEP_TOMBSTONES = 120 * 86_400_000, BATCH = 80, REDIAL = 15_000, PING = 15_000, DEAD = 40_000, HANDSHAKE = 10_000, WATCH = 5_000, BACKOFF = 5_000, BACKOFF_MAX = 60_000;
 
 export interface RemoteChanges {
   tracks?: readonly Track[];
-  liked?: { add: readonly string[]; remove: readonly string[] };
+  liked?: { add: readonly string[]; remove: readonly string[]; /** When each added like was made on its device. */ at?: Readonly<Record<string, number>> };
   playlists?: { upsert: readonly { id: string; title: string; trackIds: readonly string[] }[]; remove: readonly string[] };
   history?: readonly string[];
   /** Tracks that exist only on this device (local files) and are never sent. */
@@ -63,7 +66,7 @@ export interface SyncApi {
 interface Member { name: string; kind: SyncDevice['kind']; t: number; del?: boolean }
 interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; cloudProvider?:CloudProvider; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
 interface Options {
-  library: Pick<LibraryApi, 'getSnapshot' | 'subscribe' | 'getTrack'> & { applyRemote?: LibraryApi['applyRemote'] };
+  library: Pick<LibraryApi, 'getSnapshot' | 'subscribe' | 'getTrack'> & { applyRemote?: LibraryApi['applyRemote']; userUnlikes?: LibraryApi['userUnlikes'] };
   settings: Pick<SettingsApi, 'getSnapshot' | 'subscribe' | 'setMany'>;
   /** Setting keys that follow the user across devices (schema `sync: true`). */
   syncedSettings(): readonly string[];
@@ -84,7 +87,7 @@ async function hmac(secret: string, text: string): Promise<string> {
 /** A track is synced unless it exists only as a local file on this device. */
 const syncable = (track: Track | undefined): track is Track => !!track && track.sources.some(source => source.kind !== 'local');
 /** What another device needs to know about a track (no paths, download state or local files). */
-const portable = (track: Track): Track => ({ ...track, sources: track.sources.filter(source => source.kind !== 'local'), liked: false, downloaded: false });
+const portable = (track: Track): Track => ({ ...track, sources: track.sources.filter(source => source.kind !== 'local'), liked: false, likedAt: undefined, downloaded: false });
 type Message = { t: string; [key: string]: unknown };
 
 export function createSync(options: Options): SyncApi {
@@ -127,6 +130,26 @@ export function createSync(options: Options): SyncApi {
     return new Map(options.syncedSettings().filter(key => key in settings).map(key => [key, settings[key]]));
   }
   let lastTop = options.library.getSnapshot().history[0];
+  /*
+   * A like may disappear here for many reasons: the user removed it, a reimport replaced the
+   * track, storage failed to load, a bug. Only the first one may spread to other devices.
+   * Removals the library recorded as the user's own become tombstones marked USER_REMOVAL;
+   * any other disappearance keeps the like in sync and is restored here when the track exists.
+   */
+  function guardLikes(before: Record<string, Stamp>, next: Record<string, Stamp>, time: number) {
+    const manual = options.library.userUnlikes?.() ?? {}, restore: string[] = [];
+    for (const [key, value] of Object.entries(next)) {
+      const old = before[key];
+      if (!isGone(value) || !old || isGone(old)) continue;
+      if (manual[key]) { next[key] = [time, USER_REMOVAL, 1]; continue; }
+      next[key] = old;
+      const track = options.library.getTrack(key);
+      if (track && !track.liked && syncable(track)) restore.push(key);
+    }
+    if (!restore.length) return;
+    options.diagnostics?.record('sync', 'likes.restored', { count: restore.length }, 'warn');
+    if (!applying && options.library.applyRemote) queueMicrotask(() => { if (!disposed) options.library.applyRemote?.({ liked: { add: restore, remove: [] } }); });
+  }
   /** Restamps changed items; returns what changed since the last look, per collection. */
   function restamp(): Partial<Record<Collection, string[]>> {
     const time = now(), changed: Partial<Record<Collection, string[]>> = {};
@@ -141,6 +164,7 @@ export function createSync(options: Options): SyncApi {
         const top = order[0]; if (before && top && top !== lastTop && !applying) next[top] = [time, fingerprint(1)];
         lastTop = top;
       } else next = prune(stamp(before, current, time), time, KEEP_TOMBSTONES);
+      if (collection === 'likes' && before) guardLikes(before, next, time);
       const keys = Object.keys(next).filter(key => !before || before[key]?.[0] !== next[key]![0] || before[key]?.[1] !== next[key]![1]);
       if (keys.length && before) changed[collection] = keys;
       saved.meta[collection] = next;
@@ -191,11 +215,14 @@ export function createSync(options: Options): SyncApi {
     const meta = { ...(saved.meta[collection] ?? {}) }, valid = new Map(tracks.filter(track => track && typeof track.id === 'string' && Array.isArray(track.sources)).map(track => [track.id, track]));
     const known = (id: string) => !!options.library.getTrack(id) || valid.has(id);
     const changes: RemoteChanges = { tracks: [...valid.values()], deviceOnly: id => !syncable(options.library.getTrack(id)) };
+    let ignored = 0;
     const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {};
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
       const {m,v} = entry;
       if (!Array.isArray(m) || typeof m[0] !== 'number' || !remoteWins(meta[key], m)) continue;
+      // Only removals a user made by hand are adopted; unmarked tombstones (older versions, lost data) are ignored.
+      if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) { ignored++; continue; }
       if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') (isGone(m) ? remove : add).push(key); }
       if (collection === 'playlists') {
         if (isGone(m)) removed.push(key);
@@ -204,8 +231,16 @@ export function createSync(options: Options): SyncApi {
       if (collection === 'settings') { if (isGone(m) || !options.syncedSettings().includes(key) || !['string', 'number', 'boolean'].includes(typeof v)) continue; settings[key] = v as SettingValue; }
       meta[key] = m;
     }
+    if (ignored) options.diagnostics?.record('sync', 'likes.unmarkedRemovalIgnored', { count: ignored }, 'warn');
+    // A batch that would wipe a large part of the likes at once is held back, whatever its marks say.
+    const likedNow = collection === 'likes' ? options.library.getSnapshot().tracks.filter(track => track.liked).length : 0;
+    if (collection === 'likes' && remove.length > MASS_REMOVAL && remove.length > likedNow * .2) {
+      options.diagnostics?.record('sync', 'likes.massRemovalBlocked', { count: remove.length, liked: likedNow }, 'warn');
+      for (const key of remove) { if (saved.meta[collection]?.[key]) meta[key] = saved.meta[collection]![key]!; else delete meta[key]; }
+      remove.length = 0;
+    }
     saved.meta[collection] = meta;
-    if (collection === 'likes' && (add.length || remove.length)) changes.liked = { add: add.sort((a, b) => (meta[b]?.[0] ?? 0) - (meta[a]?.[0] ?? 0)), remove };
+    if (collection === 'likes' && (add.length || remove.length)) changes.liked = { add: add.sort((a, b) => (meta[b]?.[0] ?? 0) - (meta[a]?.[0] ?? 0)), remove, at: Object.fromEntries(add.flatMap(key => (meta[key]?.[0] ?? 0) > 1 ? [[key, meta[key]![0]]] : [])) };
     if (collection === 'playlists' && (upsert.length || removed.length)) changes.playlists = { upsert, remove: removed };
     if (collection === 'history') changes.history = Object.entries(meta).filter(([key, value]) => !isGone(value) && known(key)).sort((a, b) => b[1][0] - a[1][0]).map(([key]) => key).slice(0, 100);
     applying = true;

@@ -247,7 +247,7 @@ it('writes likes to persistent storage before a delayed library save', () => {
   const store = { ...memory(), flush: vi.fn(async () => {}) };
   const library = createLibrary(store), song = track();
   library.addTracks([song]); library.setLiked(song.id, true);
-  expect(store.flush).toHaveBeenCalledWith(['ss_library_v2']);
+  expect(store.flush).toHaveBeenCalledWith(['ss_library_v2', 'ss_library_meta_v1']);
   const reopened = createLibrary(store);
   expect(reopened.getTrack(song.id)?.liked).toBe(true);
   library.applyRemote?.({ liked: { add: [], remove: [song.id] } });

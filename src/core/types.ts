@@ -10,6 +10,8 @@ export interface Track {
   id: string; title: string; artist: Artist; duration: number;
   sources: readonly TrackSource[]; explicit: boolean; liked: boolean; playbackHint?: 'protected' | 'preview' | 'unavailable';
   downloaded: boolean; addedAt: number; artwork: Artwork; albumId?: string;
+  /** When the track was liked; "Liked" is ordered by it, newest first. */
+  likedAt?: number;
   /** Album as tagged in the file (local music) or given by the service. */
   album?: { title: string; artist?: string; year?: number };
   /** Position on the album, from tags: track and disc number. */

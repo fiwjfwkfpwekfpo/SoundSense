@@ -29,6 +29,8 @@ export interface LibraryApi {
   setDownloaded(id: string, downloaded: boolean): void;
   setDownloadedBatch?(updates: readonly { id: string; downloaded: boolean }[]): void;
   /** Device sync: applies what another device sent, in one change (src/core/sync). */
+  /** Likes the user removed by hand: track id → time. Only these removals are synced. */
+  userUnlikes?(): Readonly<Record<string, number>>;
   applyRemote?(changes: import('./sync/engine').RemoteChanges): void;
   resolvePlayback(trackId: string): Promise<{ source: import('./types').TrackSource | null; uri?: string; switchedFrom?: import('./types').SourceKind }>;
   getWaveform(trackId: string, signal?: AbortSignal): Promise<Waveform | null>;

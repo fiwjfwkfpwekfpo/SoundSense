@@ -1,29 +1,27 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "android": {
     "ru": [
-      "Исправлено сохранение лайков.",
-      "Исправлен повторный импорт треков.",
-      "Обновлён выбор источника воспроизведения."
+      "Исправлен порядок в «Мне нравится»: последний лайк теперь первый.",
+      "Исправлена обложка «Мне нравится» в библиотеке.",
+      "Исправлено снятие лайков при синхронизации без участия пользователя."
     ],
     "en": [
-      "Fixed saving likes.",
-      "Fixed reimporting tracks.",
-      "Improved playback source selection."
+      "Fixed the order of Liked: the latest like comes first.",
+      "Fixed the Liked cover in the library.",
+      "Fixed sync removing likes the user did not remove."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлены кнопки перевода и тайминга текста.",
-      "Добавлен статус перевода.",
-      "Исправлен повторный импорт треков.",
-      "Обновлён выбор источника воспроизведения."
+      "Исправлен порядок в «Мне нравится»: последний лайк теперь первый.",
+      "Исправлена обложка «Мне нравится» в библиотеке.",
+      "Исправлено снятие лайков при синхронизации без участия пользователя."
     ],
     "en": [
-      "Fixed translation and lyrics timing controls.",
-      "Added a translation status.",
-      "Fixed reimporting tracks.",
-      "Improved playback source selection."
+      "Fixed the order of Liked: the latest like comes first.",
+      "Fixed the Liked cover in the library.",
+      "Fixed sync removing likes the user did not remove."
     ]
   }
 }

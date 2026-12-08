@@ -124,6 +124,28 @@ describe('device sync', () => {
     expect(phone.settings.getSnapshot().fontSize).toBe(120);
   });
 
+  it('spreads only likes the user removed; a like lost any other way comes back', async () => {
+    const net = network();
+    const pc = device('PC', net, [track('1'), track('2')]), phone = device('Phone', net);
+    pc.library.setLiked('1', true); pc.library.setLiked('2', true);
+    await pc.sync.showCode(); await settle(100);
+    const linking = pc.sync.getSnapshot().linking;
+    if (!linking || !('code' in linking)) throw new Error('no code');
+    const joined = phone.sync.join(linking.code); await settle(); await joined;
+    expect(phone.library.getTrack('2')?.liked).toBe(true);
+
+    // Not a user action (a reimport, a load failure, a bug): nothing is sent and the like returns.
+    phone.library.applyRemote?.({ liked: { add: [], remove: ['2'] } }); await settle();
+    expect(pc.library.getTrack('2')?.liked).toBe(true);
+    expect(phone.library.getTrack('2')?.liked).toBe(true);
+
+    // The user removes it by hand: that removal reaches the other device.
+    phone.library.setLiked('2', false); await settle();
+    expect(pc.library.getTrack('2')?.liked).toBe(false);
+    expect(phone.library.getTrack('2')?.liked).toBe(false);
+    expect(pc.library.getTrack('1')?.liked).toBe(true);
+  });
+
   it('catches up after being apart and continues playback from the other device', async () => {
     const net = network();
     const pc = device('PC', net, [track('1'), track('2')]), phone = device('Phone', net);
