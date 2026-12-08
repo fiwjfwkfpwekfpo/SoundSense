@@ -99,13 +99,13 @@ try {
 
 def exportCodecs = tasks.register('prepareExportCodecs') {
     def destination = layout.buildDirectory.dir('generated/export-libs')
-    inputs.file(rootProject.file('../scripts/build-ffmpeg.mjs'))
+    inputs.file(rootProject.file('../scripts/build/build-ffmpeg.mjs'))
     outputs.dir(destination)
     doLast {
         ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'].each { abi ->
             exec {
                 workingDir rootProject.file('..')
-                commandLine 'node', 'scripts/build-ffmpeg.mjs', abi
+                commandLine 'node', 'scripts/build/build-ffmpeg.mjs', abi
             }
             copy {
                 from rootProject.file("../.toolchain/ffmpeg-android/${abi}/libaudioexport.so")

@@ -3,13 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import manifest from '../package.json' with { type: 'json' };
+import manifest from '../../package.json' with { type: 'json' };
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const [command = 'apk', ...args] = process.argv.slice(2);
 const compileOnly = args.includes('--compile-only');
 const buildType = args.includes('--debug') || command === 'run' ? 'debug' : 'release';
-if (!['apk', 'run'].includes(command) || (command === 'run' && compileOnly) || args.some(arg => !['--debug', '--compile-only'].includes(arg))) throw new Error('Usage: node scripts/android.mjs apk|run [--debug] [--compile-only]');
+if (!['apk', 'run'].includes(command) || (command === 'run' && compileOnly) || args.some(arg => !['--debug', '--compile-only'].includes(arg))) throw new Error('Usage: node scripts/build/android.mjs apk|run [--debug] [--compile-only]');
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || resolve(root, '.toolchain/android-sdk');
 const jdk = process.env.JAVA_HOME || resolve(root, '.toolchain/jdk-21');
 if (!existsSync(sdk) || !existsSync(jdk)) throw new Error('Run npm run android:setup, or set ANDROID_HOME and JAVA_HOME.');
@@ -23,7 +23,7 @@ function run(cmd, list, cwd = root) {
   const result = spawnSync(cmd, list, { cwd, env, stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-run(process.execPath, ['scripts/web.mjs', 'build']);
+run(process.execPath, ['scripts/build/web.mjs', 'build']);
 if (!existsSync(resolve(root, 'android'))) run('npx', ['cap', 'add', 'android']);
 writeFileSync(resolve(root, 'android/local.properties'), `sdk.dir=${sdk.replaceAll('\\', '\\\\')}\n`);
 run('npx', ['cap', 'sync', 'android']);

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const inputRoot = process.argv[2] ?? resolve(homedir(), '.config/HyprTheme');
 const server = await createServer({ root, server: { middlewareMode: true }, appType: 'custom' });
 try {

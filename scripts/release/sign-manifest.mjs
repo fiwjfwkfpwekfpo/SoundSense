@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { verifyApk } from './verify-apk.mjs';
-import { FIRST_UNIFIED_VERSION, manifestFeeds, UPDATE_CONTEXT } from '../lib/release.mjs';
+import { FIRST_UNIFIED_VERSION, manifestFeeds, UPDATE_CONTEXT } from './release.mjs';
 /*
  * Signs a manifest for one update feed. APK is "-" for a desktop-only release.
  * A release can change only one platform: the other one is carried over from the previous signed manifest

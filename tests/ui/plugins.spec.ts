@@ -16,7 +16,7 @@ async function openPlugins(page: import('@playwright/test').Page) {
 
 /** A real module Worker in Chromium: the sandbox loads the plugin and the app answers its requests. */
 test('installs the example plugin, runs it in the sandbox and turns it off', async ({ page }) => {
-  const file = execFileSync(process.execPath, ['scripts/pack-plugin.mjs', 'plugins/src/play-counter', 'artifacts/tests/plugins'], { cwd: projectRoot, encoding: 'utf8' }).trim();
+  const file = execFileSync(process.execPath, ['scripts/build/pack-plugin.mjs', 'plugins/src/play-counter', 'artifacts/tests/plugins'], { cwd: projectRoot, encoding: 'utf8' }).trim();
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await openPlugins(page);
   await page.locator('input[type=file]').setInputFiles(`${projectRoot}/${file}`);

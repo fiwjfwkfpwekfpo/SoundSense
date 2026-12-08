@@ -10,9 +10,9 @@ import { resolve } from 'node:path';
  *   npm run desktop:appimage      the same, packed as AppImage in artifacts/desktop/
  * Electron and electron-builder caches live in .toolchain/, not in ~/.cache.
  */
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const [command = 'dev', ...args] = process.argv.slice(2);
-if (!['dev', 'app', 'appimage', 'win'].includes(command) || args.length) throw new Error('Usage: node scripts/desktop.mjs dev|app|appimage|win');
+if (!['dev', 'app', 'appimage', 'win'].includes(command) || args.length) throw new Error('Usage: node scripts/build/desktop.mjs dev|app|appimage|win');
 const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 const toolchain = resolve(root, '.toolchain');
 const target = command === 'win' ? 'win32' : command === 'appimage' ? 'linux' : process.platform;
@@ -25,13 +25,13 @@ function run(file, args, options = {}) {
   const result = spawnSync(file, args, { cwd: root, env, stdio: 'inherit', ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-if (!existsSync(electron)) run(process.execPath, ['scripts/setup-desktop.mjs', target]);
+if (!existsSync(electron)) run(process.execPath, ['scripts/setup/setup-desktop.mjs', target]);
 // Waveforms need the bundled static ffmpeg (built once into .toolchain/ffmpeg).
-run(process.execPath, ['scripts/build-ffmpeg.mjs', target]);
+run(process.execPath, ['scripts/build/build-ffmpeg.mjs', target]);
 
 if (command === 'dev') {
   const url = 'http://127.0.0.1:5173/';
-  const vite = spawn(process.execPath, ['scripts/web.mjs', 'dev'], { cwd: root, env, stdio: 'inherit' });
+  const vite = spawn(process.execPath, ['scripts/build/web.mjs', 'dev'], { cwd: root, env, stdio: 'inherit' });
   // Wait for the dev server, then open the window on it.
   for (let attempt = 0; ; attempt++) {
     try { if ((await fetch(url)).ok) break; } catch { /* Not up yet. */ }
@@ -44,7 +44,7 @@ if (command === 'dev') {
   app.on('exit', code => { vite.kill(); process.exit(code ?? 0); });
 } else {
   const out = resolve(root, 'artifacts/desktop'), app = resolve(out, command === 'win' ? 'windows-x64/app' : 'app');
-  run(process.execPath, ['scripts/web.mjs', 'build']);
+  run(process.execPath, ['scripts/build/web.mjs', 'build']);
   await rm(app, { recursive: true, force: true }); await mkdir(app, { recursive: true });
   run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config', 'config/vite.desktop.config.ts', '--logLevel', 'warn'], { env: { ...env, SS_DESKTOP_OUT: app } });
   await cp(resolve(root, 'desktop/preload.cjs'), resolve(app, 'preload.cjs'));

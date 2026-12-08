@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVersionCode } from '../lib/release.mjs';
+import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVersionCode } from './release.mjs';
 import { verifyApk } from './verify-apk.mjs';
 import { makeGithub, refreshReleases } from './github-release.mjs';
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Desktop screenshots on the built-in demo library (no accounts, no personal data):
- *   node scripts/desktop-screenshots.mjs [outputFolder]
+ *   node scripts/dev/desktop-screenshots.mjs [outputFolder]
  * Starts the dev server and opens it in Chromium at 1440 × 900 with a stand-in for the Electron bridge,
  * so the real desktop layout is shown (side navigation, player bar, two-column player with lyrics).
  * The colour pack is "Amethyst". Plugin catalog requests are answered from the local plugins/ folder.
@@ -50,7 +50,7 @@ try {
   });
   await page.route('https://raw.githubusercontent.com/**/plugins/**', route => {
     const path = new URL(route.request().url()).pathname.split('/plugins/')[1];
-    try { route.fulfill({ body: readFileSync(new URL(`../plugins/${path}`, import.meta.url)), contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' } }); } catch { route.fulfill({ status: 404, body: '' }); }
+    try { route.fulfill({ body: readFileSync(new URL(`../../plugins/${path}`, import.meta.url)), contentType: 'text/plain', headers: { 'Access-Control-Allow-Origin': '*' } }); } catch { route.fulfill({ status: 404, body: '' }); }
   });
   await page.goto(`${base}/?demo=1`);
   await page.getByRole('heading', { name: 'Главная', exact: true }).waitFor();

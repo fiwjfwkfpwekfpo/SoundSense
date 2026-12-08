@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { releaseVersionCode } from './lib/release.mjs';
-import app from '../config/app.json' with { type: 'json' };
-import packageManifest from '../package.json' with { type: 'json' };
+import { releaseVersionCode } from '../release/release.mjs';
+import app from '../../config/app.json' with { type: 'json' };
+import packageManifest from '../../package.json' with { type: 'json' };
 
-const read = path => readFileSync(new URL('../dist/' + path, import.meta.url), 'utf8');
+const read = path => readFileSync(new URL('../../dist/' + path, import.meta.url), 'utf8');
 const metadata = JSON.parse(read('release.json'));
 if (metadata.appId !== app.appId || metadata.version !== packageManifest.version || metadata.versionCode !== releaseVersionCode(packageManifest.versionCode)) throw new Error('Wrong release metadata');
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Builds the plugin catalog: packs every folder of plugins/src into plugins/packages and writes plugins/catalog.json.
- *   node scripts/build-catalog.mjs
+ *   node scripts/build/build-catalog.mjs
  * The app downloads catalog.json and the base64 package (plain text, works over any HTTP client),
  * checks size and SHA-256, then installs it like a file: new plugins start disabled.
  */
@@ -10,7 +10,7 @@ import { join, relative, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
 
-const base = resolve(new URL('../plugins/', import.meta.url).pathname), src = join(base, 'src'), out = join(base, 'packages');
+const base = resolve(new URL('../../plugins/', import.meta.url).pathname), src = join(base, 'src'), out = join(base, 'packages');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
 const entries = [];
 for (const name of readdirSync(src).sort()) {

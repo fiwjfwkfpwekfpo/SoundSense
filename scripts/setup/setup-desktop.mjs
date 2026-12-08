@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
  * checksums.json shipped in that package, unpacked into node_modules/electron/dist.
  * Nothing outside the project folder is touched.
  */
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const pkg = resolve(root, 'node_modules/electron');
 const { version } = JSON.parse(await readFile(resolve(pkg, 'package.json'), 'utf8'));
 const target = process.argv[2] ?? process.platform;

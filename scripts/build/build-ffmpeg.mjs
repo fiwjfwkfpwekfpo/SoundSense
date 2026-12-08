@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
  * FCF986EA15E6E293A5644F10B4322F04D67658D8). Building needs gcc and make on the build machine only.
  */
 const VERSION = '9.0.2', SHA256 = '8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e';
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const target = process.argv[2] ?? process.platform;
 const androidTargets = {
   'arm64-v8a': ['aarch64', 'aarch64-linux-android'],
