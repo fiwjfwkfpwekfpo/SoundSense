@@ -172,6 +172,6 @@ docs/            ТЗ, оформление, плагины, выпуски, и�
 - [Оформление: стиль, цвета, анимации](docs/APPEARANCE.md)
 - [Плагины и каталог](docs/PLUGINS.md)
 - [Выпуски и обновления](docs/RELEASES.md)
-- [Список изменений](docs/CHANGELOG.md)
+- [Список изменений](docs/CHANGELOG.android.md)
 - [О репозитории](docs/REPOSITORY.md)
 - [Telegram-бот канала и форума](tools/telegram/README.md)

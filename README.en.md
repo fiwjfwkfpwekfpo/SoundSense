@@ -174,6 +174,6 @@ Most documents are in Russian.
 - [Appearance: style, colors, animations](docs/APPEARANCE.md)
 - [Plugins and catalog](docs/PLUGINS.md)
 - [Releases and updates](docs/RELEASES.md)
-- [Changelog](docs/CHANGELOG.md)
+- [Changelog](docs/CHANGELOG.android.md)
 - [About the repository](docs/REPOSITORY.md)
 - [Telegram bot for the channel and forum](tools/telegram/README.md)

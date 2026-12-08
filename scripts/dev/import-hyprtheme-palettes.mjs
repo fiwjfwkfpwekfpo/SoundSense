@@ -17,6 +17,6 @@ try {
     corrections[id] = { mainBgCompositedOverBlack: result.compositedMainBg, corrections: result.corrections };
     console.log(`${name}: ${result.corrections.length} contrast corrections`);
   }
-  const output = resolve(root, 'docs/palette-corrections.json'); await mkdir(dirname(output), { recursive: true });
+  const output = resolve(root, 'scripts/dev/data/palette-corrections.json'); await mkdir(dirname(output), { recursive: true });
   await writeFile(output, JSON.stringify(corrections, null, 2) + '\n');
 } finally { await server.close(); }
