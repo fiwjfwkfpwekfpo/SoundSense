@@ -30,8 +30,8 @@ async function checkReleases() {
     if (!artifacts.length) continue;
     const platforms = artifacts.map(([name]) => name), first = artifacts[0][1];
     await toBoth(releaseMessage({
-      version: manifest.version, prerelease, notes: changed('android') ? manifest.notes : undefined,
-      desktopNotes: changed('desktop') ? manifest.desktopNotes : undefined, platforms,
+      version: manifest.version, prerelease, notes: platforms.includes('android') ? manifest.notes : undefined,
+      desktopNotes: platforms.some(name => name !== 'android') ? manifest.desktopNotes ?? manifest.notes : undefined, platforms,
       links: [...new Set(artifacts.map(([, artifact]) => artifact.urls?.[0]).filter(Boolean))],
       size: (first.size / 1024 / 1024).toFixed(1),
     }), 'releases');

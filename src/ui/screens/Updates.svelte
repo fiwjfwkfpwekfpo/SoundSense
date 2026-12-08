@@ -11,7 +11,7 @@
   // Each platform has its own changelog: desktop changes never show up on Android and back.
   const desktopApp = isDesktop();
   // The manifest in the update state is already this platform's (version and notes, see forPlatform).
-  let notes = $derived.by((): readonly string[] => { const locale = ui.locale === 'en' ? 'en' : 'ru'; return release?.manifest?.notes[locale] ?? releaseNotes[desktopApp ? 'desktop' : 'android'][locale]; });
+  let notes = $derived.by((): readonly string[] => { if (release?.phase === 'current' && !release.manifest) return []; const locale = ui.locale === 'en' ? 'en' : 'ru'; return release?.manifest?.notes[locale] ?? releaseNotes[desktopApp ? 'desktop' : 'android'][locale]; });
 </script>
 <section class="screen updates-screen" aria-label={ui.t('update.title')}>
   <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('update.title')}</h1><span></span></header>

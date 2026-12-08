@@ -10,6 +10,8 @@ import { spawnSync } from 'node:child_process';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVersionCode } from './release.mjs';
+import { generateReleaseNotes } from './release-notes.mjs';
+import { artifactPlatform } from './manifest.mjs';
 import { verifyApk } from './verify-apk.mjs';
 import { makeGithub, refreshReleases } from './github-release.mjs';
 
@@ -44,18 +46,17 @@ const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {
 const via = config.proxy ? ['-x', config.proxy] : [];
 const gitAuth = existsSync(TOKEN_FILE) ? ['-c', `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${readFileSync(TOKEN_FILE, 'utf8').trim()}`).toString('base64')}`, ...(config.proxy ? ['-c', `http.proxy=${config.proxy}`] : [])] : [];
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const notes = JSON.parse(readFileSync(join(root, 'src/core/updates/release-notes.json'), 'utf8'));
+const notes = generateReleaseNotes();
 const { version } = pkg, versionCode = releaseVersionCode(pkg.versionCode);
 const unified = version === FIRST_UNIFIED_VERSION;
 if (unified && prerelease) fail(`Publish ${FIRST_UNIFIED_VERSION} as an ordinary release so earlier stable and beta installations can update.`);
 const feed = prerelease ? 'beta' : 'stable';
 const feeds = unified ? manifestFeeds : [feed];
 const releaseName = `SoundSense ${version}${prerelease ? ' · Prerelease' : ''}`;
-if (notes.version !== version) fail(`release-notes.json is for ${notes.version}, package.json is ${version}`);
-// Each platform has its own changelog; empty lists mean the platform has no changes in this release.
-const changes = platform => { const ru = notes[platform]?.ru?.length ?? 0, en = notes[platform]?.en?.length ?? 0; if (!ru !== !en) fail(`release-notes.json: "${platform}" needs both ru and en lines (or neither)`); return ru > 0; };
+// Empty changelog sections omit that platform from the release.
+const changes = platform => notes[platform].ru.length > 0;
 const withAndroid = changes('android');
-if (!withAndroid && !changes('desktop')) fail('release-notes.json: no changes for android or desktop');
+if (!withAndroid && !changes('desktop')) fail('Changelogs: no changes for Android or desktop');
 if (!withAndroid && args.has('--skip-desktop')) fail('--skip-desktop with empty android notes: nothing to release');
 if (!withAndroid && args.has('--telegram')) fail('--telegram attaches the APK, and this release has no Android build');
 const filename = `SoundSense-${version}.apk`;
@@ -127,7 +128,7 @@ step('Sign manifest');
 mkdirSync(BUILDS, { recursive: true });
 const signed = new Map(), publishedAt = alreadyBuilt?.publishedAt ?? new Date().toISOString();
 for (const source of feeds) {
-  // A prerelease also carries platforms from the ordinary feed if its build is newer there.
+  // A prerelease can inherit platform versions and notes from the ordinary feed.
   const previous = published[source], ordinary = published.stable;
   const baseline = alreadyBuilt ?? (source === 'beta' && ordinary && (!previous || ordinary.versionCode > previous.versionCode) ? ordinary : previous);
   let previousFile;
@@ -148,7 +149,9 @@ for (const source of feeds) {
       if (candidate.platforms?.[platform]?.versionCode !== alreadyBuilt.platforms?.[platform]?.versionCode) fail('Use the previously published build and options when promoting or retrying a release.');
     }
     const identity = artifact => [artifact.filename, artifact.size, artifact.sha256].join(':');
-    const previousArtifacts = Object.values(alreadyBuilt.artifacts).map(identity).sort();
+    const previousArtifacts = Object.entries(alreadyBuilt.artifacts)
+      .filter(([name]) => !alreadyBuilt.platforms || alreadyBuilt.platforms[artifactPlatform(name)]?.versionCode === versionCode)
+      .map(([, artifact]) => identity(artifact)).sort();
     const candidateArtifacts = Object.values(candidate.artifacts).map(identity).sort();
     if (previousArtifacts.join(',') !== candidateArtifacts.join(',')) fail('The artifacts differ from the previously published release.');
   }
@@ -251,7 +254,13 @@ if (!dry) {
       copyFileSync(apk, target);
     }
     for (const [source, file] of signed) copyFileSync(file, join(work, `${source}.json`));
-    const retained = new Set(manifestFeeds.map(source => readBranch(source)?.artifacts.android?.filename));
+    const retained = new Set();
+    for (const source of manifestFeeds) {
+      const manifest = readBranch(source);
+      if (manifest?.artifacts.android) retained.add(manifest.artifacts.android.filename);
+      const target = manifest?.platforms?.android?.version;
+      if (target) for (const suffix of ['', '-stable', '-beta']) retained.add(`SoundSense-${target}${suffix}.apk`);
+    }
     for (const file of readdirSync(work)) if (/^SoundSense-.*\.apk$/.test(file) && !retained.has(file)) rmSync(join(work, file));
     writeFileSync(join(work, 'README.md'), '# SoundSense releases\n\nSigned update feeds: `stable.json` for ordinary releases and `beta.json` for prereleases. The manifests can point to the same APK. This branch is updated automatically.\n\nSource code: the `main` branch.\n');
     run('git', ['add', '-A'], { cwd: work });
@@ -282,7 +291,7 @@ if (args.has('--telegram')) {
       '', '🇷🇺 RU:', quote(lines.ru), '', '🇺🇸 EN:', quote(lines.en),
     ].join('\n');
     const visible = caption.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot);/g, 'x').length;
-    if (visible > 1024) fail(`Telegram caption is ${visible} characters (limit 1024): shorten the "android" notes in release-notes.json`);
+    if (visible > 1024) fail(`Telegram caption is ${visible} characters (limit 1024): shorten the Android changelog`);
     mkdirSync(BUILDS, { recursive: true });
     const captionFile = join(BUILDS, 'telegram-caption.html'); writeFileSync(captionFile, caption);
     const answer = JSON.parse(run('curl', ['-sS', '--connect-timeout', '20', '-m', '600', ...via, '-F', `chat_id=${chat}`, '-F', 'parse_mode=HTML', '-F', `caption=<${captionFile}`, '-F', `document=@${apk};type=application/vnd.android.package-archive;filename=${filename}`, `https://api.telegram.org/bot${token}/sendDocument`], { capture: true }) || '{}');

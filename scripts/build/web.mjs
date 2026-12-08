@@ -1,10 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { generateReleaseNotes } from '../release/release-notes.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const [command = 'build', ...args] = process.argv.slice(2);
 if (!['dev', 'build', 'preview'].includes(command)) throw new Error('Usage: node scripts/build/web.mjs dev|build|preview [Vite options]');
-if (command !== 'preview') await import('./prepare-assets.mjs');
+if (command !== 'preview') {
+  generateReleaseNotes();
+  await import('./prepare-assets.mjs');
+}
 const result = spawnSync(process.execPath, [
   'node_modules/vite/bin/vite.js', ...(command === 'dev' ? [] : [command]),
   '--config', 'config/vite.config.ts',

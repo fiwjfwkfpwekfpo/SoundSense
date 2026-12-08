@@ -2,22 +2,28 @@
   "version": "1.5.2",
   "android": {
     "ru": [
-      "При сворачивании приложения изменения библиотеки сразу передаются в хранилище Android.",
-      "При повторном импорте точный ID трека имеет приоритет. Улучшен переход к другому источнику без аккаунта Яндекса или при доступности только превью."
+      "Исправлено сохранение лайков.",
+      "Исправлен повторный импорт треков.",
+      "Обновлён выбор источника воспроизведения."
     ],
     "en": [
-      "Pending library changes are written to Android storage when the app is backgrounded.",
-      "Reimport prefers the exact track ID. Improved source fallback when signed out of Yandex or when only previews are available."
+      "Fixed saving likes.",
+      "Fixed reimporting tracks.",
+      "Improved playback source selection."
     ]
   },
   "desktop": {
     "ru": [
-      "Кнопки перевода и тайминга текста доступны в широком окне плеера. При запросе перевода виден статус.",
-      "При повторном импорте точный ID трека имеет приоритет. Улучшен переход к другому источнику без аккаунта Яндекса или при доступности только превью."
+      "Исправлены кнопки перевода и тайминга текста.",
+      "Добавлен статус перевода.",
+      "Исправлен повторный импорт треков.",
+      "Обновлён выбор источника воспроизведения."
     ],
     "en": [
-      "Fixed lyrics translation and timing controls in the wide player and added a translation loading status.",
-      "Reimport prefers the exact track ID. Improved source fallback when signed out of Yandex or when only previews are available."
+      "Fixed translation and lyrics timing controls.",
+      "Added a translation status.",
+      "Fixed reimporting tracks.",
+      "Improved playback source selection."
     ]
   }
 }
