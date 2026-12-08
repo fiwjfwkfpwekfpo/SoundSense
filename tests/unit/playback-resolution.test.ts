@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import { createExtensions } from '../../src/core/runtime';
-import { createLibrary } from '../../src/core/library';
-import { registerProviders } from '../../src/core/providers';
-import { catalogueTrack } from '../../src/core/music-service';
-import { sameRecording, samePlaybackRecording } from '../../src/core/matching';
-import { createYandex } from '../../src/core/yandex';
+import { createLibrary } from '../../src/core/library/library';
+import { registerProviders } from '../../src/core/providers/providers';
+import { catalogueTrack } from '../../src/core/providers/music-service';
+import { sameRecording, samePlaybackRecording } from '../../src/core/importing/matching';
+import { createYandex } from '../../src/core/providers/yandex';
 import { HttpFailure } from '../../src/core/http';
-import { PlaybackFailure } from '../../src/core/audio-engine';
+import { PlaybackFailure } from '../../src/core/audio/audio-engine';
 import type { CoreEvents } from '../../src/core/events';
 import type { SourceProvider } from '../../src/core/registries';
 

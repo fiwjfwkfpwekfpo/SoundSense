@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSoundCloud, soundCloudTrack } from '../../src/core/soundcloud';
+import { createSoundCloud, soundCloudTrack } from '../../src/core/providers/soundcloud';
 import type { HttpClient } from '../../src/core/http';
 
 function recording(id: number, options: { title?: string; artist?: string; duration?: number; protocol?: string; policy?: string } = {}) {

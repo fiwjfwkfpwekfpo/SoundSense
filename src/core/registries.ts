@@ -1,9 +1,9 @@
 import type { Lyrics, SearchFilters, SearchResults, Track, TrackSource, PlaybackFailureReason } from './types';
-import { playbackFailureReason } from './audio-engine';
+import { playbackFailureReason } from './audio/audio-engine';
 import { errorDetails } from './diagnostics';
-import { ImportFailure } from './imports';
-import type { ImportChoice, ImportCollection, ImportRequest } from './imports';
-import type { MusicLink } from './links';
+import { ImportFailure } from './importing/imports';
+import type { ImportChoice, ImportCollection, ImportRequest } from './importing/imports';
+import type { MusicLink } from './providers/links';
 import type { EventBus } from './events';
 /** A provider that does not answer in time is treated as failed; it never holds up playback or lyrics. */
 export class ProviderTimeout extends Error { constructor(readonly provider: string, ms: number) { super(`Provider ${provider} timed out after ${ms} ms`); this.name = 'ProviderTimeout'; } }

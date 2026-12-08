@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audioPresets, createAudioSettings, normalizeAudio, normalAudio, processingPitch, processingRate } from '../../src/core/audio-settings';
+import { audioPresets, createAudioSettings, normalizeAudio, normalAudio, processingPitch, processingRate } from '../../src/core/audio/audio-settings';
 const memory = () => { const values = new Map<string, string>(); return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } }; };
 describe('global and per-track audio', () => {
   it('keeps a track override when another track or global settings change, including after restart', () => {

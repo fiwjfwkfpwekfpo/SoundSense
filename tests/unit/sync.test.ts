@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLibrary } from '../../src/core/library';
-import { createSettings } from '../../src/core/settings';
+import { createLibrary } from '../../src/core/library/library';
+import { createSettings } from '../../src/core/settings/settings';
 import { createSync } from '../../src/core/sync/engine';
 import type { OpenEndpoint, SyncConnection, SyncEndpoint } from '../../src/core/sync/engine';
 import { digest, fingerprint, newerHere, normalizeCode, pairingCode, remoteWins, stamp } from '../../src/core/sync/merge';

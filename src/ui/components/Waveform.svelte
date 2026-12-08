@@ -1,7 +1,7 @@
 <script lang="ts">
   import { motionElement } from '../appearance/loader';
   import { onMount, untrack } from 'svelte';
-  import { resampleSamples } from '../../core/waveform';
+  import { resampleSamples } from '../../core/audio/waveform';
   import { formatTime } from '../../core/format';
   import { useModel } from '../context.svelte';
   import { waveformProgress, waveformChange } from '../appearance/motion/runtime';

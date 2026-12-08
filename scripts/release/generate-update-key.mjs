@@ -11,5 +11,5 @@ if (!existsSync(filename)) {
 }
 const publicDer = createPublicKey(readFileSync(filename)).export({ format: 'der', type: 'spki' });
 const key = { schema: 1, algorithm: 'ed25519', publicKey: publicDer.subarray(-32).toString('hex') };
-writeFileSync(new URL('../../src/core/update-key.json', import.meta.url), JSON.stringify(key, null, 2) + '\n');
+writeFileSync(new URL('../../src/core/updates/update-key.json', import.meta.url), JSON.stringify(key, null, 2) + '\n');
 console.log('The local signing key is ready; only its public key was written to the application.');

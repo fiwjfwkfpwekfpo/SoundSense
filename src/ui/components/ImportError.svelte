@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ImportFailure } from '../../core/imports';
+  import type { ImportFailure } from '../../core/importing/imports';
   import { useModel } from '../context.svelte';
   import Button from './Button.svelte';
   let { error, retry, edit, login, retryIn, source }: { error: ImportFailure; retry: () => void; edit: () => void; login?: () => void; retryIn?: number; source?: string } = $props();

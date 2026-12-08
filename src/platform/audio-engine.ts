@@ -1,17 +1,17 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { AudioEngine, AudioSlot, AudioEvent, AudioStream, EngineQueue, EngineSnapshot } from '../core/audio-engine';
+import type { AudioEngine, AudioSlot, AudioEvent, AudioStream, EngineQueue, EngineSnapshot } from '../core/audio/audio-engine';
 import type { Track } from '../core/types';
-import { equalPower } from '../core/crossfade';
+import { equalPower } from '../core/audio/crossfade';
 import { mediaUrl } from './local-media';
 import { desktop, desktopMediaUrl } from './desktop';
-import { playbackFailureReason } from '../core/audio-engine';
+import { playbackFailureReason } from '../core/audio/audio-engine';
 import type { PlaybackFailureReason } from '../core/types';
 import type { DiagnosticsApi } from '../core/diagnostics';
 import { createToneStage } from './audio-effects';
-import type { AudioEffects } from '../core/audio-effects';
-import { processingRate, processingPitch } from '../core/audio-settings';
+import type { AudioEffects } from '../core/audio/audio-effects';
+import { processingRate, processingPitch } from '../core/audio/audio-settings';
 import { debugHooks } from '../core/debug-hooks';
-import { filterClock } from '../core/clock-filter';
+import { filterClock } from '../core/audio/clock-filter';
 import { connectOutput } from './output-limiter';
 import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 

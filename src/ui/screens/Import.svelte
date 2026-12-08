@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
-  import { parseMusicLink } from '../../core/links';
-  import type { ImportCollection, ImportSource, ImportChoice } from '../../core/imports';
-  import { ImportFailure, classifyImportError } from '../../core/imports';
-  import { parseSpotifyArchive } from '../../core/spotify';
-  import { parseAppleExport } from '../../core/apple-export';
+  import { parseMusicLink } from '../../core/providers/links';
+  import type { ImportCollection, ImportSource, ImportChoice } from '../../core/importing/imports';
+  import { ImportFailure, classifyImportError } from '../../core/importing/imports';
+  import { parseSpotifyArchive } from '../../core/providers/spotify';
+  import { parseAppleExport } from '../../core/providers/apple-export';
   import ImportError from '../components/ImportError.svelte';
   import ImportResult from '../components/ImportResult.svelte';
   import Button from '../components/Button.svelte';

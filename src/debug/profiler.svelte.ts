@@ -1,5 +1,5 @@
 import type { AppApi } from '../core/api';
-import { APP_VERSION } from '../core/version';
+import { APP_VERSION } from '../core/updates/version';
 
 /**
  * UI profiler for field reports. While recording it measures, per user action

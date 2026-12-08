@@ -1,4 +1,4 @@
-import type { AudioEngine, AudioSlot } from '../core/audio-engine';
+import type { AudioEngine, AudioSlot } from '../core/audio/audio-engine';
 import type { Track } from '../core/types';
 export interface MockAudioSlot { trackId: string | null; position: number; playing: boolean; gain: number; fadeSeconds?: number }
 export function createAudioEngine(): AudioEngine & { slots: Record<AudioSlot, MockAudioSlot> } {

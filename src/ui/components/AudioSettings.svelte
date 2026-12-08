@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
-  import { audioPresets, normalAudio } from '../../core/audio-settings';
-  import type { AudioControl, AudioPreset } from '../../core/audio-settings';
+  import { audioPresets, normalAudio } from '../../core/audio/audio-settings';
+  import type { AudioControl, AudioPreset } from '../../core/audio/audio-settings';
   import Button from './Button.svelte';
   import Icon from '../icons/Icon.svelte';
   const ui = useModel();

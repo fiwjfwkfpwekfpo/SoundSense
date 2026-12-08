@@ -10,11 +10,11 @@ import { translate } from './i18n';
 import { trackCount } from '../core/format';
 import { createAppearanceLoader } from './appearance/loader';
 import type { ColorPack, MotionGroup, MotionElement } from './appearance/schema';
-import { extractMusicLink } from '../core/links';
+import { extractMusicLink } from '../core/providers/links';
 import type { SettingDescriptor, UiSlots } from '../core/registries';
-import type { ImportJob } from '../core/imports';
+import type { ImportJob } from '../core/importing/imports';
 import type { EnvironmentState } from '../core/environment';
-import type { UpdateState } from '../core/updates';
+import type { UpdateState } from '../core/updates/updates';
 import { defaultSettings } from './settings/schema';
 const CONTEXT = Symbol('app-context');
 export interface PlayerClock { position: number; at: number; playing: boolean; crossfade?: PlayerState['crossfade']; sleepTimer?: PlayerState['sleepTimer'] }
@@ -54,9 +54,9 @@ export class UiModel {
   updateState = $state.raw<UpdateState>();
   /** Service that actually streams each recently prepared track (it can differ from the track's own source). */
   streams = $state.raw<Readonly<Record<string, string>>>({});
-  recommendationState = $state.raw<import('../core/recommendations').RecommendationState>();
-  audioState = $state.raw<import('../core/audio-settings').AudioSettingsState>();
-  offlineState = $state.raw<import('../core/offline').OfflineState>();
+  recommendationState = $state.raw<import('../core/library/recommendations').RecommendationState>();
+  audioState = $state.raw<import('../core/audio/audio-settings').AudioSettingsState>();
+  offlineState = $state.raw<import('../core/library/offline').OfflineState>();
   cachedTracks = $derived(new Set(this.offlineState?.entries.filter(entry => entry.state === 'complete' && entry.manual === false).map(entry => entry.id)));
   pendingMatch = $state<{ index: number; kind: 'uncertain' | 'missing' } | null>(null);
   coverRelease = $state({ transitionId: -1, offset: 0, velocity: 0 });

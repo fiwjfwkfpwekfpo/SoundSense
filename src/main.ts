@@ -3,24 +3,24 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { createHaptics } from './core/haptics';
 import { createEnvironment } from './core/environment-live';
 import { createExtensions, bindCoreEvents } from './core/runtime';
-import { registerProviders } from './core/providers';
+import { registerProviders } from './core/providers/providers';
 import { registerBuiltInUi } from './ui/extensions';
-import { createImports } from './core/import-engine';
-import { createSoundCloud } from './core/soundcloud';
-import { createCharts } from './core/charts';
-import { createRecommendations } from './core/recommendations';
-import { createShareLinks, exportTags } from './core/share';
-import { createLyricsTools } from './core/lyrics-tools';
-import { registerLyrics } from './core/lyrics';
-import { ImportFailure } from './core/imports';
-import { parseMusicLink } from './core/links';
+import { createImports } from './core/importing/import-engine';
+import { createSoundCloud } from './core/providers/soundcloud';
+import { createCharts } from './core/library/charts';
+import { createRecommendations } from './core/library/recommendations';
+import { createShareLinks, exportTags } from './core/importing/share';
+import { createLyricsTools } from './core/lyrics/lyrics-tools';
+import { registerLyrics } from './core/lyrics/lyrics';
+import { ImportFailure } from './core/importing/imports';
+import { parseMusicLink } from './core/providers/links';
 import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { bindNativeInsets, configureViewport, SystemUi } from './platform/system-ui';
 import { createFiles } from './platform/files';
 import { createHttp } from './platform/http';
 import { createAudioEngine, NativeAudio } from './platform/audio-engine';
-import { PlaybackFailure } from './core/audio-engine';
+import { PlaybackFailure } from './core/audio/audio-engine';
 import { createWaveforms } from './platform/waveforms';
 import { bindMediaSession } from './platform/media-session';
 import { translate } from './ui/i18n';
@@ -32,25 +32,25 @@ import { defaultSettings, settingsSchema } from './ui/settings/schema';
 import { createSync } from './core/sync/engine';
 import { peerTransport } from './platform/sync-transport';
 import { combinedTransport, relayTransport } from './platform/relay-transport';
-import { createLibrary } from './core/library';
-import { createPlayer } from './core/player';
+import { createLibrary } from './core/library/library';
+import { createPlayer } from './core/playback/player';
 import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/app-settings';
 import type { AppApi } from './core/api';
-import { createUpdates } from './core/updates';
+import { createUpdates } from './core/updates/updates';
 import { createUpdateInstaller } from './platform/updates';
-import { APP_VERSION, APP_VERSION_CODE } from './core/version';
+import { APP_VERSION, APP_VERSION_CODE } from './core/updates/version';
 import { createStorage } from './platform/storage';
 import { desktop } from './platform/desktop';
-import { createAudioSettings } from './core/audio-settings';
-import { createOffline } from './core/offline';
+import { createAudioSettings } from './core/audio/audio-settings';
+import { createOffline } from './core/library/offline';
 import { createOfflinePort, offlineSource } from './platform/offline';
 import { createPlaybackPower } from './platform/playback-power';
 import { accountPorts } from './platform/accounts';
-import { createYandexAccount } from './core/accounts';
-import { createYandex } from './core/yandex';
-import { createYouTube } from './core/youtube';
-import { createApple, createDeezer, createSpotify } from './core/catalogues';
-import type { MusicService } from './core/music-service';
+import { createYandexAccount } from './core/providers/accounts';
+import { createYandex } from './core/providers/yandex';
+import { createYouTube } from './core/providers/youtube';
+import { createApple, createDeezer, createSpotify } from './core/providers/catalogues';
+import type { MusicService } from './core/providers/music-service';
 
 // Finish evaluating the entry before optional chunks import its shared modules.
 async function start() {
@@ -108,10 +108,10 @@ async function start() {
     library.subscribeWaveform = localWaves.subscribe; library.setWaveformTargets = localWaves.setTargets; library.getRhythm = localWaves.rhythm;
     // Resolved stream links are kept briefly so skipping back and forth starts instantly.
     // An entry is used once: if that link fails, the player's retry resolves a fresh one.
-    const resolvedStreams = new Map<string, { value: import('./core/audio-engine').AudioStream; until: number }>();
+    const resolvedStreams = new Map<string, { value: import('./core/audio/audio-engine').AudioStream; until: number }>();
     const linkLifetime = (uri: string) => { try { const expire = Number(new URL(uri).searchParams.get('expire')); if (expire > 0) return Math.min(expire * 1000 - 120_000, Date.now() + 60 * 60_000); } catch {} return Date.now() + 4 * 60_000; };
     const resolveFresh = async (track: import('./core/types').Track, signal?: AbortSignal) => { const result = await extensions.sources.resolve(track, signal); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; };
-    const pendingStreams = new Map<string, Promise<import('./core/audio-engine').AudioStream>>();
+    const pendingStreams = new Map<string, Promise<import('./core/audio/audio-engine').AudioStream>>();
     const preresolve = (track: import('./core/types').Track) => {
       if (resolvedStreams.has(track.id) || pendingStreams.has(track.id) || track.downloaded || track.sources.some(source => source.kind === 'local')) return;
       const task = resolveFresh(track).then(value => { resolvedStreams.set(track.id, { value, until: linkLifetime(value.uri) }); if (resolvedStreams.size > 8) resolvedStreams.delete(resolvedStreams.keys().next().value!); return value; }).finally(() => pendingStreams.delete(track.id));
@@ -170,8 +170,8 @@ async function start() {
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
     }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
-    let appleCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;
-    let yandexCovers: Promise<import('./core/live-covers').LiveCoversApi> | undefined;
+    let appleCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
+    let yandexCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {
       async find(track, signal) {
         if (/^(blob:|data:)/.test(track.artwork.url ?? '')) return undefined;
@@ -183,7 +183,7 @@ async function start() {
           if (video) return video;
         }
         if (settings.getSnapshot().liveCovers !== true || signal?.aborted) return undefined;
-        appleCovers ??= import('./core/live-covers').then(module => module.createLiveCovers(http, { storage }));
+        appleCovers ??= import('./core/providers/live-covers').then(module => module.createLiveCovers(http, { storage }));
         const covers = await appleCovers;
         signal?.throwIfAborted();
         return covers.find(track, signal);

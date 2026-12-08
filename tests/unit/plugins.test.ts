@@ -5,8 +5,8 @@ import { createPluginHost } from '../../src/core/plugins/host';
 import type { PluginWorker } from '../../src/core/plugins/host';
 import type { HostMessage, WorkerMessage } from '../../src/core/plugins/types';
 import { createExtensions } from '../../src/core/runtime';
-import { createLibrary } from '../../src/core/library';
-import { localTrack } from '../../src/core/local';
+import { createLibrary } from '../../src/core/library/library';
+import { localTrack } from '../../src/core/library/local';
 import { HttpFailure } from '../../src/core/http';
 import type { PlayerApi } from '../../src/core/api';
 

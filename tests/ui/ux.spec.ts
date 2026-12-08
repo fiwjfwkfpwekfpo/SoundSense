@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { ready, goTab, openPlayer } from './helpers';
-import { importErrorKinds } from '../../src/core/imports';
+import { importErrorKinds } from '../../src/core/importing/imports';
 async function openImport(page: Page, scenario?: string) {
   await ready(page);
   if (scenario) await page.goto(`/?demo=1&scenario=${scenario}`);

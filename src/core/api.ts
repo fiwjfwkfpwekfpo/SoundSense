@@ -1,12 +1,12 @@
 import type { LibrarySnapshot, Lyrics, PlayerState, SearchFilters, SearchResults, SettingsValues, SettingValue, Track, TrackSort, Unsubscribe, Waveform } from './types';
-import type { ImportChoice, ImportCollection, ImportJob, ImportRequest, ImportSource } from './imports';
-import type { MusicLink } from './links';
+import type { ImportChoice, ImportCollection, ImportJob, ImportRequest, ImportSource } from './importing/imports';
+import type { MusicLink } from './providers/links';
 import type { EnvironmentApi } from './environment';
 import type { HapticsApi } from './haptics';
 import type { Extensions } from './runtime';
-import type { LocalAudioMetadata, LocalFileSelection, LocalAudioFile, LocalScanProgress } from './local';
-import type { ChartsApi } from './charts';
-import type { UpdatesApi } from './updates';
+import type { LocalAudioMetadata, LocalFileSelection, LocalAudioFile, LocalScanProgress } from './library/local';
+import type { ChartsApi } from './library/charts';
+import type { UpdatesApi } from './updates/updates';
 import type { DiagnosticsApi } from './diagnostics';
 export interface LibraryApi {
   getSnapshot(): LibrarySnapshot;
@@ -93,7 +93,7 @@ export interface ImportApi {
   retry(): void;
   cancel(): void;
   resolve(index: number, candidateId: string | null, kind?: 'uncertain' | 'missing'): void;
-  authorize(source: import('./imports').ImportSource): Promise<void>;
+  authorize(source: import('./importing/imports').ImportSource): Promise<void>;
   loginYandex(): Promise<readonly ImportCollection[]>;
   inspect?(source: ImportSource, link?: MusicLink, signal?: AbortSignal): Promise<readonly ImportChoice[]>;
   resolveLink(link: MusicLink): Promise<MusicLink>;
@@ -104,17 +104,17 @@ export interface PlaybackPowerState { unrestricted: boolean; powerSave: boolean 
 export interface PlaybackPowerApi { getStatus(): Promise<PlaybackPowerState>; request(): Promise<void>; subscribe(listener: (value: PlaybackPowerState) => void): () => void }
 export interface AppApi {
   restartInterface?(): Promise<void>;
-  shareLinks?: ReturnType<typeof import('./share').createShareLinks>;
+  shareLinks?: ReturnType<typeof import('./importing/share').createShareLinks>;
   exportTrack?(track: Track, send: boolean): Promise<unknown>;
   clearLyricsCache?(): void;
-  lyricsTools?: ReturnType<typeof import('./lyrics-tools').createLyricsTools>;
+  lyricsTools?: ReturnType<typeof import('./lyrics/lyrics-tools').createLyricsTools>;
   playbackPower?: PlaybackPowerApi;
   performance?: { sampleTransition(durationMs: number): Promise<Record<string, number | string | boolean>> };
-  account?: import('./accounts').AccountApi;
+  account?: import('./providers/accounts').AccountApi;
   /** Desktop: false when there is no system keyring and account tokens sit in a file only this user can read. */
   accountEncrypted?(): Promise<boolean>;
-  audioSettings?: import('./audio-settings').AudioSettingsApi;
-  offline?: import('./offline').OfflineApi;
+  audioSettings?: import('./audio/audio-settings').AudioSettingsApi;
+  offline?: import('./library/offline').OfflineApi;
   /** Device-to-device sync (likes, playlists, history, synced settings). */
   sync?: import('./sync/engine').SyncApi;
   cloudAccounts?: import('./sync/cloud-account').CloudAccounts;
@@ -122,7 +122,7 @@ export interface AppApi {
   lyrics: LyricsApi; settings: SettingsApi; files: FilesApi; imports: ImportApi; environment: EnvironmentApi; haptics: HapticsApi;
   extensions: Extensions;
   charts?: ChartsApi;
-  recommendations?: import('./recommendations').RecommendationsApi;
+  recommendations?: import('./library/recommendations').RecommendationsApi;
   updates?: UpdatesApi;
   /** Plugins (beta channel only). */
   plugins?: import('./plugins/host').PluginsApi;
@@ -135,5 +135,5 @@ export interface AppApi {
   };
   capabilities?: { downloads: boolean; soundProcessing: boolean };
   /** Animated covers (Apple Music motion artwork). */
-  liveCovers?: import('./live-covers').LiveCoversApi;
+  liveCovers?: import('./providers/live-covers').LiveCoversApi;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { createUpdates, UPDATE_CONTEXT, verifyUpdate } from '../../src/core/updates';
-import type { UpdateFeed, UpdateManifest } from '../../src/core/updates';
+import { createUpdates, UPDATE_CONTEXT, verifyUpdate } from '../../src/core/updates/updates';
+import type { UpdateFeed, UpdateManifest } from '../../src/core/updates/updates';
 
 const keys = generateKeyPairSync('ed25519');
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');

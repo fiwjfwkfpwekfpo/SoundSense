@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSamples, resampleSamples } from '../../src/core/waveform';
+import { normalizeSamples, resampleSamples } from '../../src/core/audio/waveform';
 import { generateWaveform } from '../../src/mock/data';
 describe('normalization', () => {
   it('normalizes service samples', () => expect(normalizeSamples([0, 70, 140])).toEqual([0, .5, 1]));

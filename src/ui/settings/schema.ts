@@ -4,7 +4,7 @@ import type { SettingsValues, SettingValue } from '../../core/types';
 import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '../appearance/schema';
 import type { AppearanceAxis } from '../appearance/schema';
 import { isDesktop } from '../../platform/desktop';
-import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics';
+import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics/lyrics';
 export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
 export type SettingDefinition = SettingDescriptor;
 export const settingsSchema: readonly SettingDefinition[] = [

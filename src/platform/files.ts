@@ -2,8 +2,8 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor } from '@capacitor/core';
 import type { FilesApi } from '../core/api';
 import { SystemUi } from './system-ui';
-import { AUDIO_EXTENSIONS, localId } from '../core/local';
-import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/local';
+import { AUDIO_EXTENSIONS, localId } from '../core/library/local';
+import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/library/local';
 import { storeLocalBlob, thumbnail } from './local-media';
 import { desktop } from './desktop';
 

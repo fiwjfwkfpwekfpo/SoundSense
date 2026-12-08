@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
-import type { UpdateArtifact, UpdateInstaller } from '../core/updates';
+import type { UpdateArtifact, UpdateInstaller } from '../core/updates/updates';
 import { desktop } from './desktop';
 
 interface NativeUpdates {

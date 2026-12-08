@@ -44,7 +44,7 @@ const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {
 const via = config.proxy ? ['-x', config.proxy] : [];
 const gitAuth = existsSync(TOKEN_FILE) ? ['-c', `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${readFileSync(TOKEN_FILE, 'utf8').trim()}`).toString('base64')}`, ...(config.proxy ? ['-c', `http.proxy=${config.proxy}`] : [])] : [];
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const notes = JSON.parse(readFileSync(join(root, 'src/core/release-notes.json'), 'utf8'));
+const notes = JSON.parse(readFileSync(join(root, 'src/core/updates/release-notes.json'), 'utf8'));
 const { version } = pkg, versionCode = releaseVersionCode(pkg.versionCode);
 const unified = version === FIRST_UNIFIED_VERSION;
 if (unified && prerelease) fail(`Publish ${FIRST_UNIFIED_VERSION} as an ordinary release so earlier stable and beta installations can update.`);

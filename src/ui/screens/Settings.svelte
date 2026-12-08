@@ -6,7 +6,7 @@
   import Select from '../components/Select.svelte';
   import { motion } from '../appearance/motion/runtime';
   import AppearanceControl from '../appearance/AppearanceControl.svelte';
-  import { APP_VERSION } from '../../core/version';
+  import { APP_VERSION } from '../../core/updates/version';
   import { onMount } from 'svelte';
   import type { PlaybackPowerState } from '../../core/api';
   import YandexAccount from '../components/YandexAccount.svelte';
@@ -15,7 +15,7 @@
   import type { IconName } from '../icons/Icon.svelte';
   import type { PluginSettingTab } from '../../core/plugins/types';
   import { isDesktop } from '../../platform/desktop';
-  import { methodsInOrder } from '../../core/lyrics-tools';
+  import { methodsInOrder } from '../../core/lyrics/lyrics-tools';
   const ui = useModel();
   let methods = $derived(methodsInOrder(ui.settings.values.translationOrder));
   function moveMethod(index: number, step: number) {

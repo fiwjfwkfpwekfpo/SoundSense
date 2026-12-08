@@ -1,16 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createLibrary } from '../../src/core/library';
-import { createImports } from '../../src/core/import-engine';
-import type { ImportServices } from '../../src/core/import-engine';
+import { createLibrary } from '../../src/core/library/library';
+import { createImports } from '../../src/core/importing/import-engine';
+import type { ImportServices } from '../../src/core/importing/import-engine';
 import { createEnvironment } from '../../src/core/environment-live';
-import { localId, localTrack } from '../../src/core/local';
-import { createPlayer } from '../../src/core/player';
-import { createSettings } from '../../src/core/settings';
+import { localId, localTrack } from '../../src/core/library/local';
+import { createPlayer } from '../../src/core/playback/player';
+import { createSettings } from '../../src/core/settings/settings';
 import { defaultSettings } from '../../src/ui/settings/schema';
-import type { AudioEngine, AudioSlot, AudioEvent } from '../../src/core/audio-engine';
+import type { AudioEngine, AudioSlot, AudioEvent } from '../../src/core/audio/audio-engine';
 import type { Track, Waveform } from '../../src/core/types';
 import type { LibraryApi } from '../../src/core/api';
-import { parseSpotifyChart, parseYandexChart } from '../../src/core/charts';
+import { parseSpotifyChart, parseYandexChart } from '../../src/core/library/charts';
 const track = (uri = 'content://test/document/one') => localTrack({ uri, name: 'file.mp3', duration: 10, title: 'Song', artist: 'Artist' }, 'Unknown')!;
 const services: ImportServices = { resolveLink: async link => link, getTrack: async () => track(), getCollection: async () => { throw new Error('Not used'); }, find: async () => [] };
 const memory = () => { const data = new Map<string, string>(); return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } }; };
@@ -154,7 +154,7 @@ describe('real media transport', () => {
   });
   it('keeps the engine copy of the queue for playback while the WebView is frozen', async () => {
     vi.useFakeTimers(); const library = createLibrary(), items = [track(), track('content://test/two'), track('content://test/three')], e = engine(); library.addTracks(items);
-    const queues: import('../../src/core/audio-engine').EngineQueue[] = []; e.audio.queue = queue => { queues.push(queue); };
+    const queues: import('../../src/core/audio/audio-engine').EngineQueue[] = []; e.audio.queue = queue => { queues.push(queue); };
     const settings = createSettings(defaultSettings); settings.set('crossfade', 4);
     const player = createPlayer(library, settings, e.audio);
     try {

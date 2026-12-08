@@ -1,8 +1,8 @@
 <script lang="ts">
   import { useModel } from '../context.svelte';
-  import { APP_VERSION } from '../../core/version';
+  import { APP_VERSION } from '../../core/updates/version';
   import { REPOSITORY_URL } from '../../core/repository';
-  import releaseNotes from '../../core/release-notes.json';
+  import releaseNotes from '../../core/updates/release-notes.json';
   import Button from '../components/Button.svelte';
   import Icon from '../icons/Icon.svelte';
   import { isDesktop } from '../../platform/desktop';

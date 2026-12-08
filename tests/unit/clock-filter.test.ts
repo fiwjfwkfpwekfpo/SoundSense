@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterClock, type FilteredClock } from '../../src/core/clock-filter';
+import { filterClock, type FilteredClock } from '../../src/core/audio/clock-filter';
 
 const playing = (position: number) => ({ position, playing: true, ended: false, buffering: false, rate: 1.25 });
 

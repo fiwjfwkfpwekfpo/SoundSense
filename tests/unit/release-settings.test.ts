@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LEGACY_RELEASE_CHANNEL_KEY, migrateReleaseSettings } from '../../src/core/release-settings';
-import { createSettings, SETTINGS_STORAGE_KEY } from '../../src/core/settings';
+import { LEGACY_RELEASE_CHANNEL_KEY, migrateReleaseSettings } from '../../src/core/updates/release-settings';
+import { createSettings, SETTINGS_STORAGE_KEY } from '../../src/core/settings/settings';
 import type { SettingsValues } from '../../src/core/types';
 
 const defaults: SettingsValues = {

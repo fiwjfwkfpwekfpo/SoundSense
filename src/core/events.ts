@@ -1,5 +1,5 @@
 import type { PlayerState, Playlist, Track, PlaybackFailureReason } from './types';
-import type { ImportJob } from './imports';
+import type { ImportJob } from './importing/imports';
 export interface CoreEvents {
   'command:before': { domain: string; action: string; args: readonly unknown[] };
   'command:after': { domain: string; action: string };

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { catalogueTrack } from '../../src/core/music-service';
-import { exportTags, matchesShareTrack, odesliLinks } from '../../src/core/share';
+import { catalogueTrack } from '../../src/core/providers/music-service';
+import { exportTags, matchesShareTrack, odesliLinks } from '../../src/core/importing/share';
 it('accepts supported track links and ignores unrelated URLs and albums', () => {
   expect(odesliLinks({linksByPlatform:{ one:{url:'https://music.yandex.ru/track/1'}, two:{url:'https://music.yandex.ru/album/1'}, three:{url:'https://example.com/song'} }})).toEqual([{service:'ya',url:'https://music.yandex.ru/track/1'}]);
 });

@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { isDesktop } from './desktop';
-import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/local';
+import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/library/local';
 export interface InsetsSnapshot {
   top: number; bottom: number; left: number; right: number;
   density: number; windowWidthPx: number; windowHeightPx: number;
@@ -15,7 +15,7 @@ export interface NativeFrameSample {
   gpuP95?: number; gpuMax?: number;
 }
 interface SystemUiPlugin {
-  exportTrack(options: import('../core/share').ExportOptions): Promise<void>;
+  exportTrack(options: import('../core/importing/share').ExportOptions): Promise<void>;
   pickFolder(): Promise<{ files: readonly { name: string; uri: string }[] | null }>;
   pickAudio(options: { kind: 'files' | 'folder' }): Promise<LocalFileSelection | { files: null }>;
   readAudioMetadata(options: { file: LocalAudioFile }): Promise<LocalAudioMetadata>;

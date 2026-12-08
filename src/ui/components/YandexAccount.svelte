@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useModel } from '../context.svelte';
-  import type { AccountState } from '../../core/accounts';
+  import type { AccountState } from '../../core/providers/accounts';
   import Button from './Button.svelte';
   const ui = useModel();
   let { onconnected }: { onconnected?: () => void | Promise<void> } = $props();

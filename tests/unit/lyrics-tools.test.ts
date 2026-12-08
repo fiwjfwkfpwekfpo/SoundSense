@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { batchLines, createLyricsTools } from '../../src/core/lyrics-tools';
-import { toLyrics } from '../../src/core/lyrics';
+import { batchLines, createLyricsTools } from '../../src/core/lyrics/lyrics-tools';
+import { toLyrics } from '../../src/core/lyrics/lyrics';
 
 it('splits only at line boundaries within each request limit', () => {
   expect(batchLines(['a', 'bc', 'ки'], 4)).toEqual([['a','bc'], ['ки']]);

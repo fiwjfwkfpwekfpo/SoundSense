@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitsDuration, parseSynced, toLyrics } from '../../src/core/lyrics';
+import { fitsDuration, parseSynced, toLyrics } from '../../src/core/lyrics/lyrics';
 import { parseLyricsOrder } from '../../src/core/registries';
 import { createExtensions } from '../../src/core/runtime';
 import type { Lyrics } from '../../src/core/types';

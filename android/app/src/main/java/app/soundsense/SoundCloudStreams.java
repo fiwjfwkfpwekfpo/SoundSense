@@ -14,7 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * The SoundCloud stream lookup of src/core/soundcloud.ts (directStream), for the playback service
+ * The SoundCloud stream lookup of src/core/providers/soundcloud.ts (directStream), for the playback service
  * while the WebView is frozen in the background. Same rules: full transcodings only, no previews,
  * no ABR or encrypted streams, highest bitrate first. Alternatives found by search stay in the app.
  */

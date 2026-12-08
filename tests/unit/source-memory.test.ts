@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createExtensions } from '../../src/core/runtime';
-import { PlaybackFailure } from '../../src/core/audio-engine';
+import { PlaybackFailure } from '../../src/core/audio/audio-engine';
 import type { Track } from '../../src/core/types';
 
 const track = { id: 'sc-1', title: 'Song', artist: { id: 'a', name: 'Artist', artwork: { seed: 1, variant: 'terrain' } }, artwork: { seed: 1, variant: 'terrain' }, duration: 100, sources: [{ kind: 'sc', externalId: '1' }], liked: false, downloaded: false, addedAt: 0 } as unknown as Track;

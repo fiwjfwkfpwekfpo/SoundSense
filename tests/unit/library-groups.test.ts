@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localTrack } from '../../src/core/local';
+import { localTrack } from '../../src/core/library/local';
 import { albums, artists } from '../../src/ui/library-groups';
 import type { Track } from '../../src/core/types';
 

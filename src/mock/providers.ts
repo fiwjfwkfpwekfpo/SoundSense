@@ -1,7 +1,7 @@
 import type { ImportApi, LibraryApi, LyricsApi, SearchApi } from '../core/api';
 import type { EnvironmentApi } from '../core/environment';
 import type { Extensions } from '../core/runtime';
-import { parseMusicLink } from '../core/links';
+import { parseMusicLink } from '../core/providers/links';
 /** Built-ins use exactly the public registry contract; their implementations are mocks. */
 export function registerBuiltInProviders(registries: Extensions, library: LibraryApi & SearchApi, lyrics: LyricsApi, imports: ImportApi, environment: EnvironmentApi): () => void {
   const dispose: (() => void)[] = [];

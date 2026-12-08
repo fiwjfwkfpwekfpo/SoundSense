@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerLyrics } from '../../src/core/lyrics';
+import { registerLyrics } from '../../src/core/lyrics/lyrics';
 import { createExtensions } from '../../src/core/runtime';
 import type { Track } from '../../src/core/types';
 

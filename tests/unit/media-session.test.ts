@@ -3,8 +3,8 @@ const command = vi.hoisted(() => vi.fn(async (_options: { action: string; metada
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock('../../src/platform/audio-engine', () => ({ NativeAudio: { command } }));
 import { bindMediaSession } from '../../src/platform/media-session';
-import { createLibrary } from '../../src/core/library';
-import { createSettings } from '../../src/core/settings';
+import { createLibrary } from '../../src/core/library/library';
+import { createSettings } from '../../src/core/settings/settings';
 import type { PlayerApi } from '../../src/core/api';
 import type { PlayerState } from '../../src/core/types';
 import { translate } from '../../src/ui/i18n';

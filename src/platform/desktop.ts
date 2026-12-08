@@ -1,6 +1,6 @@
-import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/local';
+import type { LocalAudioFile, LocalAudioMetadata, LocalFileSelection } from '../core/library/local';
 import type { Waveform } from '../core/types';
-import type { OfflineState } from '../core/offline';
+import type { OfflineState } from '../core/library/offline';
 interface WaveRequest { duration: number; loudness?: boolean; rhythm?: boolean }
 /** Errors cross IPC as values: NOT_READY (stream not prepared yet), UNAVAILABLE (no ffmpeg), CANCELLED. */
 type WaveReply = Waveform | { error: 'NOT_READY' | 'UNAVAILABLE' | 'CANCELLED' };
@@ -18,7 +18,7 @@ export interface DesktopBridge {
   secrets: { read(name: string): Promise<{ value?: string | null }>; write(name: string, value: string): Promise<object>; remove(name: string): Promise<void>; encrypted(): Promise<boolean> };
   accounts: { open(url: string): Promise<void>; drive(id: string): Promise<{ code: string; verifier: string; redirect: string }>; cancelDrive(): Promise<void> };
   files: {
-    exportTrack(options: import('../core/share').ExportOptions): Promise<void>;
+    exportTrack(options: import('../core/importing/share').ExportOptions): Promise<void>;
     pickAudio(kind: 'files' | 'folder'): Promise<LocalFileSelection | { files: null }>;
     readAudioMetadata(file: LocalAudioFile): Promise<LocalAudioMetadata>;
     saveJson(filename: string, text: string): Promise<{ status: 'saved' | 'cancelled' }>;

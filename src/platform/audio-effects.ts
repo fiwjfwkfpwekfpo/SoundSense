@@ -1,4 +1,4 @@
-import { bandFrequencies, defaultEffects, type AudioEffects } from '../core/audio-effects';
+import { bandFrequencies, defaultEffects, type AudioEffects } from '../core/audio/audio-effects';
 
 /** Insert the effects only when audible. Dry playback keeps one direct connection and no filter processing. */
 export function createToneStage(context: BaseAudioContext, input: AudioNode, output: AudioNode) {

@@ -1,7 +1,7 @@
 import type { LibraryApi, PlayerApi, SettingsApi } from '../core/api';
 import type { EnvironmentApi } from '../core/environment';
-import type { AudioEngine, AudioSlot } from '../core/audio-engine';
-import { audibleRange, equalPower, planCrossfade } from '../core/crossfade';
+import type { AudioEngine, AudioSlot } from '../core/audio/audio-engine';
+import { audibleRange, equalPower, planCrossfade } from '../core/audio/crossfade';
 import { STORAGE_KEYS } from '../core/storage';
 import type { PlayerState, QueueEntry } from '../core/types';
 import { createAudioEngine } from './audio-engine';

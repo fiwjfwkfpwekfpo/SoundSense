@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOffline } from '../../src/core/offline';
-import type { OfflineState, OfflinePort } from '../../src/core/offline';
-import { createLibrary } from '../../src/core/library';
-import { createSettings } from '../../src/core/settings';
+import { createOffline } from '../../src/core/library/offline';
+import type { OfflineState, OfflinePort } from '../../src/core/library/offline';
+import { createLibrary } from '../../src/core/library/library';
+import { createSettings } from '../../src/core/settings/settings';
 import { defaultSettings } from '../../src/ui/settings/schema';
-import { localTrack } from '../../src/core/local';
-import { catalogueTrack } from '../../src/core/music-service';
+import { localTrack } from '../../src/core/library/local';
+import { catalogueTrack } from '../../src/core/providers/music-service';
 describe('verified offline library', () => {
   it('clears a large downloaded collection with one library update and only reconfigures on cache settings', async () => {
     const library = createLibrary(), tracks = Array.from({ length: 1500 }, (_, index) => ({ ...catalogueTrack('sc', { id: String(index), title: `Track ${index}`, artist: 'Artist', duration: 180 }), downloaded: true })); library.addTracks(tracks);

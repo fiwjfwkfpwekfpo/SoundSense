@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseMusicLink, extractMusicLink } from '../../src/core/links';
-import { classifyImportError, ImportFailure } from '../../src/core/imports';
-import { matchTrack } from '../../src/core/matching';
-import { parseSpotifyArchive, parseSpotifyFiles } from '../../src/core/spotify';
-import { NavigationStack } from '../../src/core/navigation';
+import { parseMusicLink, extractMusicLink } from '../../src/core/providers/links';
+import { classifyImportError, ImportFailure } from '../../src/core/importing/imports';
+import { matchTrack } from '../../src/core/importing/matching';
+import { parseSpotifyArchive, parseSpotifyFiles } from '../../src/core/providers/spotify';
+import { NavigationStack } from '../../src/core/playback/navigation';
 import { createHaptics } from '../../src/core/haptics';
 import { createEnvironment } from '../../src/mock/environment';
 import { createImports } from '../../src/mock/imports';

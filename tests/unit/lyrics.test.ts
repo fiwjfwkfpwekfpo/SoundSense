@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractGenius, parseSynced, sameSong, toLyrics } from '../../src/core/lyrics';
+import { extractGenius, parseSynced, sameSong, toLyrics } from '../../src/core/lyrics/lyrics';
 import { createExtensions } from '../../src/core/runtime';
 
 describe('lyrics', () => {

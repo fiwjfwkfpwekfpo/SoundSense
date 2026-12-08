@@ -2,7 +2,7 @@
   import { isDesktop } from '../../platform/desktop';
   import { Capacitor } from '@capacitor/core';
   import { useModel } from '../context.svelte';
-  import { sourceLink, type ShareLink } from '../../core/share';
+  import { sourceLink, type ShareLink } from '../../core/importing/share';
   import type { Track } from '../../core/types';
   import ServiceIcon from './ServiceIcon.svelte';
   let { track }: { track: Track } = $props();

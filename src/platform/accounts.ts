@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { AccountSecrets } from '../core/accounts';
+import type { AccountSecrets } from '../core/providers/accounts';
 import { desktop } from './desktop';
 interface NativeAccounts { read(options: { key: string }): Promise<{ value?: string | null }>; write(options: { key: string; value: string }): Promise<void>; remove(options: { key: string }): Promise<void>; openAuthorization(options: { url: string }): Promise<void> }
 const native = registerPlugin<NativeAccounts>('Accounts');

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPlayer } from '../../src/core/player';
-import { createAudioSettings } from '../../src/core/audio-settings';
-import type { AudioEngine, AudioEvent, AudioSlot } from '../../src/core/audio-engine';
+import { createPlayer } from '../../src/core/playback/player';
+import { createAudioSettings } from '../../src/core/audio/audio-settings';
+import type { AudioEngine, AudioEvent, AudioSlot } from '../../src/core/audio/audio-engine';
 import type { LibraryApi, SettingsApi } from '../../src/core/api';
 import type { Track } from '../../src/core/types';
 

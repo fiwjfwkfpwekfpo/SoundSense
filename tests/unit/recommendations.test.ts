@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildProfile, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../src/core/recommendations';
-import { createLibrary } from '../../src/core/library';
+import { buildProfile, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../src/core/library/recommendations';
+import { createLibrary } from '../../src/core/library/library';
 import type { Track } from '../../src/core/types';
 
 const track = (id: string, artist: string, title: string, extra: Partial<Track> = {}): Track => ({ id, title, artist: { id: `a-${artist}`, name: artist, artwork: { seed: 1, variant: 'orbit' } }, duration: 200, sources: [{ kind: 'ytm', externalId: id }], liked: false, downloaded: false, explicit: false, addedAt: 0, artwork: { seed: 1, variant: 'terrain' }, ...extra });

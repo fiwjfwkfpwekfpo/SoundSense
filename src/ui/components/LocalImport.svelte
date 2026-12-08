@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import type { LocalAudioMetadata, LocalScanProgress } from '../../core/local';
-  import { localId, localTrack } from '../../core/local';
+  import type { LocalAudioMetadata, LocalScanProgress } from '../../core/library/local';
+  import { localId, localTrack } from '../../core/library/local';
   import type { Track } from '../../core/types';
   import { formatTime } from '../../core/format';
   import { useModel } from '../context.svelte';

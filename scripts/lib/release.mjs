@@ -1,5 +1,5 @@
 import { createPublicKey, verify } from 'node:crypto';
-import key from '../../src/core/update-key.json' with { type: 'json' };
+import key from '../../src/core/updates/update-key.json' with { type: 'json' };
 
 /** Android and the desktop updater compare the same code. */
 export function releaseVersionCode(base) { return Number(base) * 10 + 5; }

@@ -1,15 +1,15 @@
 import { it, expect, vi } from 'vitest';
-import { createApple, createDeezer, createSpotify, parseApplePlaylist } from '../../src/core/catalogues';
-import { parseAppleExport, parseCsv } from '../../src/core/apple-export';
-import { catalogueTrack, asImportTrack } from '../../src/core/music-service';
-import { createLibrary } from '../../src/core/library';
-import { createImports } from '../../src/core/import-engine';
-import type { ImportServices } from '../../src/core/import-engine';
-import type { ImportChoice } from '../../src/core/imports';
-import { parseMusicLink } from '../../src/core/links';
+import { createApple, createDeezer, createSpotify, parseApplePlaylist } from '../../src/core/providers/catalogues';
+import { parseAppleExport, parseCsv } from '../../src/core/providers/apple-export';
+import { catalogueTrack, asImportTrack } from '../../src/core/providers/music-service';
+import { createLibrary } from '../../src/core/library/library';
+import { createImports } from '../../src/core/importing/import-engine';
+import type { ImportServices } from '../../src/core/importing/import-engine';
+import type { ImportChoice } from '../../src/core/importing/imports';
+import { parseMusicLink } from '../../src/core/providers/links';
 import { createEnvironment } from '../../src/core/environment-live';
-import { youtubeAudioRendition, youtubeTrack } from '../../src/core/youtube';
-import { ImportFailure } from '../../src/core/imports';
+import { youtubeAudioRendition, youtubeTrack } from '../../src/core/providers/youtube';
+import { ImportFailure } from '../../src/core/importing/imports';
 
 const memory = () => { const data = new Map<string, string>(); return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } }; };
 it('honors rate-limit retry timing and cancels it when the user cancels import', async () => {

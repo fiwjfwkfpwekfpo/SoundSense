@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
-import { LEGACY_RELEASE_CHANNEL_KEY, migrateReleaseSettings } from '../core/release-settings';
-import { createSettings } from '../core/settings';
+import { LEGACY_RELEASE_CHANNEL_KEY, migrateReleaseSettings } from '../core/updates/release-settings';
+import { createSettings } from '../core/settings/settings';
 import type { SettingsValues } from '../core/types';
 import { desktop } from './desktop';
 import type { AppStorage } from './storage';

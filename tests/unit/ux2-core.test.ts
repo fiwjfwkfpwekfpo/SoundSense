@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { audibleRange, equalPower, planCrossfade } from '../../src/core/crossfade';
+import { audibleRange, equalPower, planCrossfade } from '../../src/core/audio/crossfade';
 import { createPlayer } from '../../src/mock/player';
 import { createLibrary } from '../../src/mock/library';
 import { createSettings } from '../../src/mock/settings';

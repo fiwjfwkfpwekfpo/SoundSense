@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Chart, ChartSource } from '../../core/charts';
+  import type { Chart, ChartSource } from '../../core/library/charts';
   import { useModel } from '../context.svelte';
   import TrackRow from './TrackRow.svelte';
   import Icon from '../icons/Icon.svelte';
