@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.playback;
 
 final class SessionControls {
     private String lastDirection = "";

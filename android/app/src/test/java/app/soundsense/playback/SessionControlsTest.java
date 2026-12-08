@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.playback;
 import org.junit.Test;
 import static org.junit.Assert.*;
 

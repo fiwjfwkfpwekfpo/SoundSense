@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.playback;
 
 import android.net.Uri;
 import java.io.ByteArrayOutputStream;

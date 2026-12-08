@@ -1,5 +1,6 @@
-package app.soundsense;
+package app.soundsense.plugins;
 
+import app.soundsense.cache.MusicCache;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;

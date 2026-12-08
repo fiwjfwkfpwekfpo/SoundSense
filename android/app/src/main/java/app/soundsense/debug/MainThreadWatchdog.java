@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.debug;
 
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -12,7 +12,7 @@ import android.os.SystemClock;
  * ping is late by more than 300 ms the main thread's stack is sampled and, once it recovers,
  * recorded in native diagnostics ("main.blocked": duration and the frames it was stuck in).
  */
-final class MainThreadWatchdog {
+public final class MainThreadWatchdog {
     private static MainThreadWatchdog active;
     private final HandlerThread thread = new HandlerThread("SoundSenseWatchdog");
     private final Handler watcher;
@@ -23,11 +23,11 @@ final class MainThreadWatchdog {
     private String sample;
     private volatile boolean running = true;
 
-    static synchronized void start() {
+    public static synchronized void start() {
         if (active == null && DebugSettings.tools) active = new MainThreadWatchdog();
     }
 
-    static synchronized void stop() {
+    public static synchronized void stop() {
         if (active == null) return;
         active.running = false;
         active.watcher.removeCallbacksAndMessages(null);

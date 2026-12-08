@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.plugins;
 
 import android.util.AtomicFile;
 import com.getcapacitor.JSObject;

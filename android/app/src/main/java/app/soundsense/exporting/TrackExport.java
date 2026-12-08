@@ -1,5 +1,7 @@
-package app.soundsense;
+package app.soundsense.exporting;
 
+import app.soundsense.cache.MusicCache;
+import app.soundsense.playback.MediaArtwork;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.media.MediaExtractor;
@@ -16,8 +18,8 @@ import java.util.*;
 import org.json.JSONObject;
 
 /** Decode only for an explicitly selected format or an unsupported container. */
-final class TrackExport {
-    static File prepare(Context context, File directory, JSObject options) throws Exception {
+public final class TrackExport {
+    public static File prepare(Context context, File directory, JSObject options) throws Exception {
         File input = new File(directory, "input");
         String id = options.getString("id"), uri = options.getString("uri");
         MusicCache cache = MusicCache.get(context);
@@ -116,7 +118,7 @@ final class TrackExport {
         DataSpec spec = new DataSpec.Builder().setUri(uri).setPosition(segment.byteRangeOffset).setLength(segment.byteRangeLength).build();
         try (InputStream data = new DataSourceInputStream(factory.createDataSource(), spec)) { copy(data,out); }
     }
-    static void copy(InputStream input, OutputStream output) throws IOException {
+    public static void copy(InputStream input, OutputStream output) throws IOException {
         byte[] buffer = new byte[65536]; int count;
         while ((count = input.read(buffer)) != -1) output.write(buffer,0,count);
     }

@@ -1,5 +1,6 @@
-package app.soundsense;
+package app.soundsense.playback;
 
+import app.soundsense.R;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -14,8 +15,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-final class MediaArtwork {
-    static Bitmap load(Context context, String uri) throws Exception {
+public final class MediaArtwork {
+    public static Bitmap load(Context context, String uri) throws Exception {
         if (uri == null || uri.isEmpty()) {
             BitmapFactory.Options options = new BitmapFactory.Options(); options.inJustDecodeBounds = true;
             BitmapFactory.decodeResource(context.getResources(), R.drawable.soundsense_logo, options);

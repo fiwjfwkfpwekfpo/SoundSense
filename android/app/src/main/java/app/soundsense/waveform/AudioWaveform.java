@@ -1,5 +1,6 @@
-package app.soundsense;
+package app.soundsense.waveform;
 
+import app.soundsense.cache.WaveformCache;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
@@ -15,16 +16,16 @@ import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Streaming aggregates: fixed memory, no PCM resampling, bounded input batches. */
-final class AudioWaveform {
-    interface Progress { void accept(JSObject value); }
+public final class AudioWaveform {
+    public interface Progress { void accept(JSObject value); }
     /** The decoder stopped well before the end of the track: a cut stream or a truncated cached copy. Never cached. */
-    static final class Incomplete extends java.io.IOException { Incomplete(String message) { super(message); } }
-    static JSObject read(Context context, String uri, double duration, boolean withRhythm, AtomicBoolean cancelled, Progress progress, WaveformCache cache) throws Exception {
+    public static final class Incomplete extends java.io.IOException { Incomplete(String message) { super(message); } }
+    public static JSObject read(Context context, String uri, double duration, boolean withRhythm, AtomicBoolean cancelled, Progress progress, WaveformCache cache) throws Exception {
         if (!uri.startsWith("content://") || duration <= 0) throw new IllegalArgumentException("Invalid audio document");
         return read(context, uri, null, duration, withRhythm, cancelled, progress, cache);
     }
     /** `key` names the cache entry and progress events; `source` (if any) supplies streamed bytes. */
-    static JSObject read(Context context, String key, android.media.MediaDataSource source, double duration, boolean withRhythm, AtomicBoolean cancelled, Progress progress, WaveformCache cache) throws Exception {
+    public static JSObject read(Context context, String key, android.media.MediaDataSource source, double duration, boolean withRhythm, AtomicBoolean cancelled, Progress progress, WaveformCache cache) throws Exception {
         if (duration <= 0) throw new IllegalArgumentException("Unknown duration");
         String uri = key;
         MediaExtractor extractor = new MediaExtractor(); MediaCodec codec = null;

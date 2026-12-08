@@ -1,5 +1,14 @@
-package app.soundsense;
+package app.soundsense.plugins;
 
+import app.soundsense.cache.MusicCache;
+import app.soundsense.cache.WaveformCache;
+import app.soundsense.debug.DebugSettings;
+import app.soundsense.debug.FrameSampler;
+import app.soundsense.debug.MainThreadWatchdog;
+import app.soundsense.debug.PlaybackDiagnostics;
+import app.soundsense.exporting.TrackExport;
+import app.soundsense.playback.CachedMediaSource;
+import app.soundsense.waveform.AudioWaveform;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Intent;

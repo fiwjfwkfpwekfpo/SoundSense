@@ -1,5 +1,7 @@
-package app.soundsense;
+package app.soundsense.plugins;
 
+import app.soundsense.debug.DebugSettings;
+import app.soundsense.playback.AudioPlaybackService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;

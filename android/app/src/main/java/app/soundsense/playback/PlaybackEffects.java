@@ -1,5 +1,6 @@
-package app.soundsense;
+package app.soundsense.playback;
 
+import app.soundsense.debug.PlaybackDiagnostics;
 import android.media.MediaPlayer;
 import android.media.audiofx.AudioEffect;
 import android.media.audiofx.DynamicsProcessing;

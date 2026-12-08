@@ -1,5 +1,6 @@
-package app.soundsense;
+package app.soundsense.cache;
 
+import app.soundsense.debug.PlaybackDiagnostics;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Uri;

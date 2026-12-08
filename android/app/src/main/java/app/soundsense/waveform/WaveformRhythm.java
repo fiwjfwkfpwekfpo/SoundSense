@@ -1,4 +1,6 @@
-package app.soundsense;
+package app.soundsense.waveform;
+
+import app.soundsense.cache.WaveformCache;
 
 /** Bass energy in 50 ms frames, computed only for the beat visuals. */
 final class WaveformRhythm {

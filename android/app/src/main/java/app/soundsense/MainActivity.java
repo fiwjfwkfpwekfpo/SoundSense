@@ -1,5 +1,16 @@
 package app.soundsense;
 
+import app.soundsense.debug.DebugSettings;
+import app.soundsense.debug.MainThreadWatchdog;
+import app.soundsense.debug.PlaybackDiagnostics;
+import app.soundsense.plugins.AccountsPlugin;
+import app.soundsense.plugins.AudioEnginePlugin;
+import app.soundsense.plugins.CloudConnectionPlugin;
+import app.soundsense.plugins.MusicCachePlugin;
+import app.soundsense.plugins.PlaybackPowerPlugin;
+import app.soundsense.plugins.StateStorePlugin;
+import app.soundsense.plugins.SystemUiPlugin;
+import app.soundsense.plugins.UpdateInstallerPlugin;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import android.webkit.RenderProcessGoneDetail;

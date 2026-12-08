@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.debug;
 
 import android.app.Activity;
 import android.os.Build;
@@ -13,10 +13,10 @@ import com.getcapacitor.PluginCall;
 import java.util.Arrays;
 
 /** Native frame profiling while debug tools are enabled. */
-final class FrameSampler {
+public final class FrameSampler {
     private HandlerThread frameThread;
     private FrameSample frameSample;
-    void sample(PluginCall call, Activity activity) {
+    public void sample(PluginCall call, Activity activity) {
         if (!DebugSettings.tools) { call.unavailable("Debug tools are disabled"); return; }
         if (Build.VERSION.SDK_INT < 24) {
             JSObject result = new JSObject(); result.put("supported", false); result.put("metric", "android.window.totalDuration"); result.put("frames", 0);
@@ -94,7 +94,7 @@ final class FrameSampler {
         private double percentile(long[] values, int length, double fraction) { return length == 0 ? 0 : Math.round(values[Math.min(length - 1, (int) (length * fraction))] / 10_000d) / 100d; }
     }
 
-    void dispose() {
+    public void dispose() {
         if (Build.VERSION.SDK_INT >= 24 && frameSample != null) frameSample.finish(true);
         if (frameThread != null) { frameThread.quitSafely(); frameThread = null; }
     }

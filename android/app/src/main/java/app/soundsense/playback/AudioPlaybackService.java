@@ -1,5 +1,10 @@
-package app.soundsense;
+package app.soundsense.playback;
 
+import app.soundsense.MainActivity;
+import app.soundsense.R;
+import app.soundsense.cache.MusicCache;
+import app.soundsense.debug.DebugSettings;
+import app.soundsense.debug.PlaybackDiagnostics;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -56,7 +61,7 @@ public class AudioPlaybackService extends Service {
             @Override public void reject(String message, Exception error) { call.reject(message, error); }
         };
     }
-    public class LocalBinder extends Binder { AudioPlaybackService service() { return AudioPlaybackService.this; } }
+    public class LocalBinder extends Binder { public AudioPlaybackService service() { return AudioPlaybackService.this; } }
     private final LocalBinder binder = new LocalBinder();
     private static final String CHANNEL = "soundsense_playback";
     private static final int NOTIFICATION = 40;
@@ -578,12 +583,12 @@ public class AudioPlaybackService extends Service {
         updateNotification();
         emit("likesChanged", new JSObject());
     }
-    void pendingLikes(PluginCall call) { audio.post(() -> {
+    public void pendingLikes(PluginCall call) { audio.post(() -> {
         JSObject values = new JSObject();
         for (java.util.Map.Entry<String,?> entry : likes.getAll().entrySet()) values.put(entry.getKey(), entry.getValue());
         call.resolve(values);
     }); }
-    void acknowledgeLikes(PluginCall call) { audio.post(() -> {
+    public void acknowledgeLikes(PluginCall call) { audio.post(() -> {
         android.content.SharedPreferences.Editor edit = likes.edit();
         JSObject values = call.getData();
         values.keys().forEachRemaining(id -> {

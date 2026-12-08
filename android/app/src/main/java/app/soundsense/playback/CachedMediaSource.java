@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.playback;
 
 import android.media.MediaDataSource;
 import android.net.Uri;
@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * which MediaExtractor parses as fragmented MP4 or MPEG-TS.
  */
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-final class CachedMediaSource extends MediaDataSource {
+public final class CachedMediaSource extends MediaDataSource {
     private final DataSource.Factory factory;
     private final List<Uri> parts;
     private final long[] starts, lengths;
@@ -35,7 +35,7 @@ final class CachedMediaSource extends MediaDataSource {
         for (int index = 0; index < parts.size(); index++) { starts[index] = index == 0 ? 0 : -1; lengths[index] = C.LENGTH_UNSET; }
     }
 
-    static CachedMediaSource create(DataSource.Factory factory, Uri uri, AtomicBoolean cancelled) throws IOException {
+    public static CachedMediaSource create(DataSource.Factory factory, Uri uri, AtomicBoolean cancelled) throws IOException {
         String head = text(factory, uri, 8);
         if (!head.startsWith("#EXTM3U")) { List<Uri> single = new ArrayList<>(); single.add(uri); return new CachedMediaSource(factory, single, cancelled); }
         return new CachedMediaSource(factory, playlist(factory, uri, 0), cancelled);

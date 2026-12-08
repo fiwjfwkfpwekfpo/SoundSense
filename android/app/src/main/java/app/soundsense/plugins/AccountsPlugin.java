@@ -1,4 +1,4 @@
-package app.soundsense;
+package app.soundsense.plugins;
 
 import android.content.Intent;
 import android.net.Uri;
