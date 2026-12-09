@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.5.7 — 9 декабря 2026
+
+- Исправлено состояние паузы в шторке после звука из другого приложения. <!-- en: Fixed the pause state in the notification after sound from another app. -->
+
 ## 1.5.6 — 9 декабря 2026
 
 - Добавлен лайк двойным нажатием на обложку. <!-- en: Added liking a track by double-tapping the cover. -->

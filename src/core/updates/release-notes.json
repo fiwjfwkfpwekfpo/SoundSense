@@ -1,25 +1,19 @@
 {
-  "version": "1.5.6",
+  "version": "1.5.7",
   "android": {
     "ru": [
-      "Добавлен лайк двойным нажатием на обложку.",
-      "Исправлена рамка вокруг обложки при свайпе."
+      "Исправлено состояние паузы в шторке после звука из другого приложения."
     ],
     "en": [
-      "Added liking a track by double-tapping the cover.",
-      "Fixed the frame around the cover while swiping."
+      "Fixed the pause state in the notification after sound from another app."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлен лайк двойным нажатием на обложку.",
-      "Исправлена рамка вокруг обложки при перетаскивании.",
-      "Оптимизированы запуск и воспроизведение музыки."
+      "Оптимизирована обработка звука при воспроизведении."
     ],
     "en": [
-      "Added liking a track by double-clicking the cover.",
-      "Fixed the frame around the cover while dragging it.",
-      "Optimized startup and music playback."
+      "Optimized audio processing during playback."
     ]
   }
 }
