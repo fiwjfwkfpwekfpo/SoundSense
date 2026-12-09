@@ -45,14 +45,15 @@
   /*
    * Gestures on the player: left/right switches tracks (the cover follows the finger),
    * down collapses the player from the dragged cover,
-   * up opens the lyrics.
+   * up opens the lyrics, a double tap on the cover toggles the like.
    */
   let playerElement: HTMLElement;
   let artworkView = $state<TrackArtwork>();
   let dragX = $state(0), dragY = $state(0);
   const x = createSpring(0, value => dragX = value);
   const y = createSpring(0, value => dragY = value);
-  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y' } | undefined;
+  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean } | undefined;
+  let lastTap: { time: number; x: number; y: number } | undefined;
   let wide = $derived(layout.wide);
   function down(event: PointerEvent) {
     if (!ui.track || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
@@ -61,7 +62,7 @@
     if (held !== undefined) x.set(held);
     x.stop(); y.stop();
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offsetX: x.value, offsetY: y.value,
-      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp) };
+      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp), onCover: !!(event.target as Element).closest('[data-testid="track-artwork"]') };
     playerElement.setPointerCapture(event.pointerId);
   }
   function move(event: PointerEvent) {
@@ -74,11 +75,21 @@
   }
   function up(event: PointerEvent) {
     if (!gesture || event.pointerId !== gesture.id) return;
-    const { axis, vx, vy } = gesture;
+    const { axis, vx, vy, onCover } = gesture;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     const horizontal = vx.release(event.timeStamp), vertical = vy.release(event.timeStamp);
     const released = event.type === 'pointerup';
     gesture = undefined;
+    // A double tap on the cover likes the track or removes the like.
+    if (released && !axis && onCover && Math.hypot(dx, dy) < 12) {
+      const previous = lastTap;
+      lastTap = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+      if (previous && ui.track && event.timeStamp - previous.time < 320 && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 40) {
+        lastTap = undefined;
+        artworkView?.likeBurst(!ui.track.liked);
+        ui.like(ui.track);
+      }
+    } else lastTap = undefined;
     if (released && axis === 'y' && (dy > 120 || dy > 40 && vertical > 700)) {
       playerArtworkRelease(playerElement);
       ui.nav.collapse();

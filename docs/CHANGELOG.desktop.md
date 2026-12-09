@@ -1,5 +1,10 @@
 # Изменения SoundSense для ПК
 
+## 1.5.6 — 9 декабря 2026
+
+- Добавлен лайк двойным нажатием на обложку. <!-- en: Added liking a track by double-clicking the cover. -->
+- Исправлена рамка вокруг обложки при перетаскивании. <!-- en: Fixed the frame around the cover while dragging it. -->
+
 ## 1.5.5 — 8 декабря 2026
 
 - Исправлена смена трека свайпом по обложке. <!-- en: Fixed changing tracks by swiping the cover. -->

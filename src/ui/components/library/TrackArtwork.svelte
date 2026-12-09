@@ -53,6 +53,33 @@
   }
   onDestroy(horizontal.stop);
 
+  // Double tap on the cover: a heart pops over it, the cover gives a short bounce.
+  let likeMotion = $derived(ui.appearance.elements.like ?? ui.appearance.groups.general);
+  let burst = $state<{ id: number; liked: boolean }>();
+  let burstElement = $state<HTMLDivElement>(), bounceElement = $state<HTMLDivElement>();
+  let burstId = 0;
+  export function likeBurst(liked: boolean) {
+    const motion = untrack(() => likeMotion);
+    if (!motion.duration || motion.effect === 'none') return;
+    burst = { id: ++burstId, liked };
+  }
+  $effect(() => {
+    const current = burst, element = burstElement, bounce = bounceElement;
+    if (!current || !element) return;
+    const motion = untrack(() => likeMotion);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = Math.max(450, Math.min(900, motion.duration * 3.5));
+    const easing = easingToCss(motion.easing, motion);
+    const frames: Keyframe[] = reduced ? [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 0 }]
+      : current.liked
+        ? [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.18)', offset: .3 }, { opacity: 1, transform: 'scale(1)', offset: .55 }, { opacity: 0, transform: 'translateY(-18%) scale(.9)' }]
+        : [{ opacity: 0, transform: 'scale(1.1)' }, { opacity: 1, transform: 'scale(1)', offset: .25 }, { opacity: 1, transform: 'scale(.9)', offset: .55 }, { opacity: 0, transform: 'translateY(12%) scale(.55)' }];
+    const animations = [element.animate(frames, { duration, easing: reduced ? 'linear' : 'ease-out', fill: 'both' })];
+    if (bounce && !reduced) animations.push(bounce.animate([{ transform: 'scale(1)' }, { transform: `scale(${current.liked ? .95 : .97})`, offset: .25 }, { transform: 'scale(1)' }], { duration: duration * .6, easing }));
+    void animations[0]!.finished.then(() => { if (burst?.id === current.id) burst = undefined; }).catch(() => {});
+    return () => { for (const animation of animations) animation.cancel(); };
+  });
+
   const horizontalDrag = $derived(!!dragX || !!swipeX);
   let direction = $derived(transition?.direction ?? 1);
   $effect(() => {
@@ -94,28 +121,42 @@
   function clipFor(progress: number) { return `polygon(0 0,100% 0,100% ${Math.min(100, progress * 120)}%,85% ${Math.min(100, progress * 130)}%,70% ${Math.min(100, progress * 115)}%,55% ${Math.min(100, progress * 135)}%,40% ${Math.min(100, progress * 110)}%,25% ${Math.min(100, progress * 130)}%,10% ${Math.min(100, progress * 115)}%,0 ${Math.min(100, progress * 125)}%)`; }
 </script>
 {#if displayed}
-<div class="art-stack" class:horizontal={horizontalDrag} use:motionElement={{id:'cover',parameters:ui.appearance.elements.cover}} bind:clientWidth={width} data-testid="track-artwork" data-effect={coverEffect} data-transition-progress={progress.toFixed(3)}>
+<div class="art-stack" use:motionElement={{id:'cover',parameters:ui.appearance.elements.cover}} bind:clientWidth={width} data-testid="track-artwork" data-effect={coverEffect} data-transition-progress={progress.toFixed(3)}>
   {#if coverEffect === 'stack' && next && !horizontalDrag && !dragY}<div class="stack-back"><Cover artwork={old ? displayed.artwork : next.artwork} animate={false} full /></div>{/if}
   <div class="current" bind:this={currentElement} style:transform={old ? transformFor(0, coverEffect, direction) : `translate(${dragX + swipeX}px, ${dragY}px) rotate(${dragX / 24}deg) scale(${scale}, ${scale - Math.min(.05, Math.abs(dragY) / 3200)})`} style:filter={old && coverEffect === 'goo' ? `url(#${uid}-goo)` : undefined}>
-    {#key displayed.id}<Cover artwork={displayed.artwork} animate={false} full />{/key}
-    {#if !old && !leaving && liveCover}{#await liveCover then { default: LiveCover }}<LiveCover />{/await}{/if}
+    <div class="bounce" bind:this={bounceElement}>
+      {#key displayed.id}<Cover artwork={displayed.artwork} animate={false} full />{/key}
+      {#if !old && !leaving && liveCover}{#await liveCover then { default: LiveCover }}<LiveCover />{/await}{/if}
+    </div>
   </div>
   {#if activeSwipe && leaving}
     {@const angle = activeSwipe.offset / 24 * Math.min(1, Math.abs(swipeX / (activeSwipe.span + activeSwipe.offset)))}
-    <div class="outgoing" style:transform={`translateX(${swipeX - activeSwipe.span}px) rotate(${angle}deg)`}><Cover artwork={activeSwipe.from.artwork} animate={false} full /></div>
+    {@const travelled = Math.abs((swipeX - activeSwipe.span) / activeSwipe.span)}
+    <div class="outgoing" style:transform={`translateX(${swipeX - activeSwipe.span}px) rotate(${angle}deg)`} style:opacity={Math.max(0, Math.min(1, 2 - 2 * travelled))}><Cover artwork={activeSwipe.from.artwork} animate={false} full /></div>
   {:else if old && coverEffect !== 'none'}
     <div class="outgoing" bind:this={outgoingElement} style:z-index={coverEffect === 'goo' ? 0 : 2}><Cover artwork={old.artwork} animate={false} full /></div>
   {/if}
+  {#key burst?.id}{#if burst}
+    <div class="like-burst" class:liked={burst.liked} bind:this={burstElement} data-testid="cover-like-burst" data-liked={burst.liked} aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />{#if burst.liked}<g class="rays">{#each Array(8) as _, i}<path d="M12 -1v-3" style:transform={`rotate(${i * 45 + 22.5}deg)`} />{/each}</g>{/if}</svg>
+    </div>
+  {/if}{/key}
   {#if coverEffect === 'goo'}<svg class="filter" aria-hidden="true"><defs><filter id={`${uid}-goo`}><feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" /><feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7" result="goo" /><feComposite in="SourceGraphic" in2="goo" operator="atop" /></filter></defs></svg>{/if}
 </div>
 {/if}
 <style>
   /* The cover fits the free space of the player in both directions (container: .art-space). */
   .art-stack { position: relative; width: min(58vw, 250px, calc(100cqh - var(--space-3))); aspect-ratio: 1; max-height: 100%; border-radius: var(--radius-l); isolation: isolate; touch-action: none; will-change: transform; }
-  .art-stack.horizontal { overflow: clip; }
   .current, .outgoing, .stack-back { position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--shadow-nav); }
   .current { z-index: 1; will-change: transform, opacity; overflow: hidden; }
   .outgoing { z-index: 2; will-change: transform, opacity; pointer-events: none; }
   .stack-back { transform: translateY(-12px) scale(.92); opacity: var(--opacity-muted); }
+  .bounce { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+  .like-burst { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; opacity: 0; }
+  .like-burst svg { width: 38%; height: 38%; overflow: visible; fill: none; stroke: var(--color-text); stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 var(--space-1) var(--space-3) color-mix(in srgb, var(--color-bg) 75%, transparent)); }
+  .like-burst.liked svg { fill: var(--color-accent); stroke: var(--color-on-accent); stroke-width: 1.2; }
+  .rays path { stroke: var(--color-accent); stroke-width: 1.6; stroke-linecap: round; transform-origin: 12px 12px; animation: rays var(--motion-general-duration) var(--motion-general-easing) both; }
+  @keyframes rays { from { opacity: 1; translate: 0 2px; } to { opacity: 0; translate: 0 -2px; } }
+  @media (prefers-reduced-motion: reduce) { .rays { display: none; } }
   .filter { position: absolute; width: 0; height: 0; pointer-events: none; }
 </style>

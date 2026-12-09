@@ -1,27 +1,23 @@
 {
-  "version": "1.5.5",
+  "version": "1.5.6",
   "android": {
     "ru": [
-      "Исправлена смена трека свайпом по обложке.",
-      "Исправлено сворачивание плеера свайпом вниз.",
-      "Исправлено соединение между устройствами при синхронизации."
+      "Добавлен лайк двойным нажатием на обложку.",
+      "Исправлена рамка вокруг обложки при свайпе."
     ],
     "en": [
-      "Fixed changing tracks by swiping the cover.",
-      "Fixed collapsing the player with a downward swipe.",
-      "Fixed the connection between devices during sync."
+      "Added liking a track by double-tapping the cover.",
+      "Fixed the frame around the cover while swiping."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлена смена трека свайпом по обложке.",
-      "Исправлено сворачивание плеера свайпом вниз.",
-      "Исправлено соединение между устройствами при синхронизации."
+      "Добавлен лайк двойным нажатием на обложку.",
+      "Исправлена рамка вокруг обложки при перетаскивании."
     ],
     "en": [
-      "Fixed changing tracks by swiping the cover.",
-      "Fixed collapsing the player with a downward swipe.",
-      "Fixed the connection between devices during sync."
+      "Added liking a track by double-clicking the cover.",
+      "Fixed the frame around the cover while dragging it."
     ]
   }
 }

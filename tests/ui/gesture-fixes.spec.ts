@@ -44,7 +44,7 @@ for (const [preset, effect] of Object.entries(motionPresets)) {
         }
         const frames = await art.evaluateHandle(node => ({
           result: new Promise<{
-            release: number; old?: number; next: number; width: number; clippedToArtwork: boolean;
+            release: number; old?: number; next: number; width: number; unclipped: boolean;
           }>(resolve => {
             const offset = (element: Element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41;
             const onRelease = () => {
@@ -52,12 +52,10 @@ for (const [preset, effect] of Object.entries(motionPresets)) {
               // Register after the player processes the release, so its spring updates first.
               window.addEventListener('pointerup', () => requestAnimationFrame(() => {
                 const outgoing = node.querySelector('.outgoing');
-                const clip = node.getBoundingClientRect();
-                const heading = node.closest('.player')!.querySelector('h1')!.getBoundingClientRect();
                 resolve({
                   release, old: outgoing ? offset(outgoing) : undefined,
                   next: offset(node.querySelector('.current')!), width: node.clientWidth,
-                  clippedToArtwork: getComputedStyle(node).overflow === 'clip' && clip.top >= heading.bottom,
+                  unclipped: getComputedStyle(node).overflow === 'visible',
                 });
               }), { once: true });
             };
@@ -76,7 +74,7 @@ for (const [preset, effect] of Object.entries(motionPresets)) {
           expect(sample.old).toBeDefined();
           expect((sample.old! - sample.release) * direction).toBeGreaterThan(0);
           expect(Math.abs(sample.next - sample.old!)).toBeCloseTo(sample.width, 1);
-          expect(sample.clippedToArtwork).toBe(true);
+          expect(sample.unclipped).toBe(true);
         }
         await page.clock.runFor(800);
         await expect(player.getByRole('heading')).not.toHaveAttribute('aria-label', oldTitle!);
@@ -280,4 +278,23 @@ test('a wide desktop keeps the lyrics pane open during an upward artwork drag', 
     await expect(player).toHaveCount(0);
     await expect(bar).toBeVisible();
   } finally { await desktop.close(); }
+});
+
+test('a double tap on the cover toggles the like with a heart over the cover', async ({ page }) => {
+  await ready(page); await openPlayer(page);
+  const player = page.getByTestId('player'), art = page.getByTestId('track-artwork');
+  const like = player.locator('.side-actions button[aria-pressed]');
+  const before = await like.getAttribute('aria-pressed');
+  const box = (await art.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const heading = await player.getByRole('heading').getAttribute('aria-label');
+  await page.mouse.dblclick(x, y);
+  await expect(like).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
+  await expect(page.getByTestId('cover-like-burst')).toHaveAttribute('data-liked', before === 'true' ? 'false' : 'true');
+  await expect(page.getByTestId('cover-like-burst')).toHaveCount(0);
+  await expect(player.getByRole('heading')).toHaveAttribute('aria-label', heading!);
+  await page.mouse.dblclick(x, y);
+  await expect(like).toHaveAttribute('aria-pressed', before!);
+  await page.mouse.click(x, y); await page.waitForTimeout(400); await page.mouse.click(x, y);
+  await expect(like).toHaveAttribute('aria-pressed', before!);
 });

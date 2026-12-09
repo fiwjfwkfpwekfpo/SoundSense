@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.5.6 — 9 декабря 2026
+
+- Добавлен лайк двойным нажатием на обложку. <!-- en: Added liking a track by double-tapping the cover. -->
+- Исправлена рамка вокруг обложки при свайпе. <!-- en: Fixed the frame around the cover while swiping. -->
+
 ## 1.5.5 — 8 декабря 2026
 
 - Исправлена смена трека свайпом по обложке. <!-- en: Fixed changing tracks by swiping the cover. -->

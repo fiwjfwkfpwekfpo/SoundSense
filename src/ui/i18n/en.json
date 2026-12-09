@@ -216,7 +216,7 @@
   "player.decibels": "dB",
   "search.loading": "Searching…",
   "search.failed": "Search could not be completed",
-  "player.swipeHint": "Swipe: left/right for another track, down to collapse, up for lyrics",
+  "player.swipeHint": "Swipe: left/right for another track, down to collapse, up for lyrics, double tap the cover to like",
   "appearance.axis.style": "Style",
   "appearance.axis.colors": "Colors",
   "appearance.axis.motion": "Motion",

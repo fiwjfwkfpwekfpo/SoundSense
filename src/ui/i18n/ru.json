@@ -216,7 +216,7 @@
   "player.decibels": "дБ",
   "search.loading": "Поиск…",
   "search.failed": "Не удалось выполнить поиск",
-  "player.swipeHint": "Свайп по экрану: влево/вправо — другой трек, вниз — свернуть, вверх — текст песни",
+  "player.swipeHint": "Свайп по экрану: влево/вправо — другой трек, вниз — свернуть, вверх — текст песни, двойной тап по обложке — лайк",
   "appearance.axis.style": "Стиль",
   "appearance.axis.colors": "Цвета",
   "appearance.axis.motion": "Анимации",
