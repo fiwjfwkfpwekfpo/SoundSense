@@ -23,12 +23,27 @@ class OutputLimiter extends AudioWorkletProcessor {
     if (!output.length) return true;
     const frames = output[0].length;
     let peak = 0;
-    for (const channel of input) for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(channel[i]));
+    for (const channel of input) {
+      for (let i = 0; i < frames; i++) {
+        const value = Math.abs(channel[i]);
+        if (!(value <= peak)) peak = Math.max(peak, value);
+      }
+    }
     const ceiling = 1 / Math.max(1, this.previousPeak, peak);
-    const attack = Math.min(0, (ceiling - this.gain) / frames);
     for (let ch = 0; ch < output.length; ch++) {
       if (this.previous[ch]?.length !== frames) this.previous[ch] = new Float32Array(frames);
     }
+    if (ceiling === 1 && this.gain === 1 && !this.track) {
+      for (let ch = 0; ch < output.length; ch++) {
+        const previous = this.previous[ch], current = input[ch];
+        output[ch].set(previous);
+        if (current) previous.set(current.length === frames ? current : current.subarray(0, frames));
+        else previous.fill(0);
+      }
+      this.previousPeak = peak;
+      return true;
+    }
+    const attack = Math.min(0, (ceiling - this.gain) / frames);
     let outPeak = 0;
     for (let i = 0; i < frames; i++) {
       this.gain = attack < 0 ? Math.max(ceiling, this.gain + attack) : ceiling + (this.gain - ceiling) * this.release;
