@@ -142,9 +142,10 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
 function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine {
   const context = new AudioContext();
   const mix = context.createGain();
-  const output = connectOutput(context, mix, diagnostics);
+  let output: Promise<MessagePort | undefined> | undefined;
   let monitored: AudioSlot | undefined, overlapping: AudioSlot | undefined, outputPort: MessagePort | undefined;
-  void output.then(port => { outputPort = port; });
+  const prepareOutput = () => output ??= connectOutput(context, mix, diagnostics).then(port => { outputPort = port; return port; });
+  if (diagnostics) void prepareOutput();
   function meter(slot?: AudioSlot, from?: AudioSlot) {
     monitored = slot; overlapping = from;
     if (diagnostics) outputPort?.postMessage(slot ? { trackId: slots[slot].trackId, overlapFrom: from ? slots[from].trackId : undefined } : null);
@@ -166,6 +167,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   }
   return {
     async prepare(slot, track) {
+      const readyOutput = prepareOutput();
       const target = slots[slot], token = ++target.generation;
       target.resolving?.abort(); const controller = target.resolving = new AbortController();
       const { uri, headers, provider } = streamValue(await resolve(track, controller.signal));
@@ -231,7 +233,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
           .then(format => { if (!controller.signal.aborted) diagnostics.record('audio', 'stream.format', { ...source, ...format }); })
           .catch(() => { if (!controller.signal.aborted) diagnostics.record('audio', 'stream.format.unavailable', source); });
       }
-      await output;
+      await readyOutput;
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
     },
     start(slot, position) { const target = slots[slot]; meter(slot); void context.resume(); target.media.currentTime = position; void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); },
