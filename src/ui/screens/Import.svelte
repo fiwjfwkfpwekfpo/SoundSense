@@ -4,7 +4,6 @@
   import { parseMusicLink } from '../../core/providers/links';
   import type { ImportCollection, ImportSource, ImportChoice } from '../../core/importing/imports';
   import { ImportFailure, classifyImportError } from '../../core/importing/imports';
-  import { parseSpotifyArchive } from '../../core/providers/spotify';
   import { parseAppleExport } from '../../core/providers/apple-export';
   import ImportError from './importing/ImportError.svelte';
   import ImportResult from './importing/ImportResult.svelte';
@@ -62,7 +61,22 @@
     clearSelection();
     const active = controller = new AbortController(), service = source;
     busy = true; error = null;
-    try { const loaded: ImportCollection[] = []; for (const file of files) { if (file.size > 30 * 1024 * 1024) throw new ImportFailure('invalid_archive'); const data = service === 'spotify' ? await parseSpotifyArchive(new Uint8Array(await file.arrayBuffer()), true) : parseAppleExport(await file.text(), /\.json$/i.test(file.name) ? 'json' : 'csv', file.name); active.signal.throwIfAborted(); loaded.push(...data); } active.signal.throwIfAborted(); collections = loaded; checked = collections.map(collection => collection.id); }
+    try {
+      const loaded: ImportCollection[] = [];
+      for (const file of files) {
+        if (file.size > 30 * 1024 * 1024) throw new ImportFailure('invalid_archive');
+        if (service === 'spotify') {
+          const { parseSpotifyArchive } = await import('../../core/providers/spotify');
+          loaded.push(...await parseSpotifyArchive(new Uint8Array(await file.arrayBuffer()), true));
+        } else {
+          loaded.push(...parseAppleExport(await file.text(), /\.json$/i.test(file.name) ? 'json' : 'csv', file.name));
+        }
+        active.signal.throwIfAborted();
+      }
+      active.signal.throwIfAborted();
+      collections = loaded;
+      checked = collections.map(collection => collection.id);
+    }
     catch (value) { if (!active.signal.aborted) error = classifyImportError(value); } finally { if (controller === active) busy = false; if (archiveInput?.isConnected) archiveInput.value = ''; }
   }
   async function start() {
