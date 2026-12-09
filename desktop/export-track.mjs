@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
-import { parseFile } from 'music-metadata';
 import { FFMPEG } from './ffmpeg.mjs';
 
 const run = promisify(execFile);
@@ -29,6 +28,7 @@ export async function exportTrack(options, choose, coverImage, cachedBytes) {
       if (!bytes) throw Error('Audio unavailable');
       await pipeline(bytes, createWriteStream(input));
     } else input = await materialize(options.uri, options.headers, input);
+    const { parseFile } = await import('music-metadata');
     const { format, common } = await parseFile(input);
     const original = ({ MP3:'mp3', MPEG:'mp3', FLAC:'flac', Opus:'opus', Vorbis:'ogg', AAC:'m4a', ALAC:'m4a' })[format.codec] ?? (/Layer 3/i.test(format.codec ?? '') ? 'mp3' : undefined);
     const requested = options.format;
