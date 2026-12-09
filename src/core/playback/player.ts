@@ -398,7 +398,12 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     }
     else if (event.type === 'seek' && typeof event.position === 'number' && (!event.slot || event.slot === active)) api.seek(event.position);
     else if (event.type === 'like' && state.trackId && typeof event.liked === 'boolean') library.setLiked(state.trackId, event.liked);
-    else if (event.type === 'pause' && state.playing || event.type === 'play' && !state.playing) api.toggle();
+    else if (event.type === 'pause' || event.type === 'play') {
+      // The engine has already paused or resumed on its own (system controls, headset, audio focus). After the
+      // WebView slept, echoing the toggle back could hit the wrong slot, so read what actually plays instead.
+      if (audio.sync && !state.resolving) requestResync();
+      else if (event.type === 'pause' ? state.playing : !state.playing) api.toggle();
+    }
   });
   const api: PlayerApi = {
     livePosition() {

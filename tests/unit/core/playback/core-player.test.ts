@@ -6,17 +6,22 @@ import type { LibraryApi, SettingsApi } from '../../../../src/core/api';
 import type { Track } from '../../../../src/core/types';
 
 const track = (id: string): Track => ({ id, title: id, artist: { id: 'x', name: 'x' }, duration: 100, artwork: {}, liked: false, sources: [{ kind: 'sc', externalId: id }] }) as unknown as Track;
-function setup(options: { fail?: Set<string> } = {}) {
+function setup(options: { fail?: Set<string>; sync?: boolean } = {}) {
   const tracks = new Map(['a', 'b', 'c', 'd'].map(id => [id, track(id)])), levels = new Map<string, (level: number) => void>();
   const library = { getTrack: (id: string) => tracks.get(id), recordPlay() {}, setLiked() {}, getWaveform: async () => null, getLoudness: (id: string) => new Promise<number>(resolve => levels.set(id, resolve)) } as unknown as LibraryApi;
   const settings = { getSnapshot: () => ({ crossfade: 0, normalize: true, waveform: false }), subscribe: () => () => {} } as unknown as SettingsApi;
   const calls: string[] = [], volume: Record<AudioSlot, number> = { a: 1, b: 1 }, clocks: Record<AudioSlot, { position: number; playing: boolean; ended: boolean; buffering: boolean }> = { a: { position: 0, playing: false, ended: false, buffering: false }, b: { position: 0, playing: false, ended: false, buffering: false } };
   let emit: (event: AudioEvent) => void = () => {};
+  const loaded: Record<AudioSlot, string> = { a: '', b: '' };
   const audio: AudioEngine = {
-    async prepare(slot, item) { calls.push(`prepare:${slot}:${item.id}`); if (options.fail?.has(item.id)) throw Object.assign(new Error('gone'), { status: 404 }); },
+    async prepare(slot, item) { calls.push(`prepare:${slot}:${item.id}`); loaded[slot] = item.id; if (options.fail?.has(item.id)) throw Object.assign(new Error('gone'), { status: 404 }); },
     start(slot, position) { calls.push(`start:${slot}`); clocks[slot] = { position, playing: true, ended: false, buffering: false }; }, pause(slot) { clocks[slot].playing = false; }, stop(slot) { calls.push(`stop:${slot}`); clocks[slot] = { position: 0, playing: false, ended: false, buffering: false }; },
     seek(slot, position) { clocks[slot].position = position; }, gain() {}, fadeOut() {}, processing(slot, values) { volume[slot] = values.volume; calls.push(`volume:${slot}:${values.volume.toFixed(2)}`); },
     clock: slot => clocks[slot], subscribe(listener) { emit = listener; return () => {}; }, dispose() {},
+  };
+  if (options.sync) audio.sync = async () => {
+    const slot = (['a', 'b'] as const).find(id => clocks[id].playing) ?? (calls.filter(call => call.startsWith('start:')).at(-1)?.slice(6) as AudioSlot);
+    return { current: slot, armed: '', slots: { a: { trackId: loaded.a, ready: !!loaded.a, ...clocks.a }, b: { trackId: loaded.b, ready: !!loaded.b, ...clocks.b } } };
   };
   const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings());
   return { player, calls, volume, clocks, levels, emit: (event: AudioEvent) => emit(event) };
@@ -77,5 +82,16 @@ describe('core player', () => {
     expect(calls).toContain('prepare:a:b'); expect(calls).toContain('prepare:a:c'); expect(player.getSnapshot().trackId).toBe('a');
     const before = calls.length; emit({ type: 'ended', slot: 'b' }); await flush();
     expect(player.getSnapshot().trackId).toBe('c'); expect(calls.slice(before).filter(call => call.startsWith('prepare'))).toEqual([]); player.dispose();
+  });
+  it('follows a pause and resume the engine made by itself instead of sending them back', async () => {
+    const { player, calls, clocks, emit } = setup({ sync: true });
+    player.play(['a', 'b']); await flush(); await vi.advanceTimersByTimeAsync(400);
+    const slot = calls.filter(call => call.startsWith('start:')).at(-1)!.slice(6) as AudioSlot;
+    const before = calls.length;
+    clocks[slot].playing = false; emit({ type: 'pause', slot }); await flush();
+    expect(player.getSnapshot().playing).toBe(false);
+    clocks[slot].playing = true; emit({ type: 'play', slot }); await flush();
+    expect(player.getSnapshot().playing).toBe(true);
+    expect(calls.slice(before).filter(call => call.startsWith('start') || call.startsWith('stop'))).toEqual([]); player.dispose();
   });
 });

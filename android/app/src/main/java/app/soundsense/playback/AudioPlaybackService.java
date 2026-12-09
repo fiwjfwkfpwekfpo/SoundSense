@@ -131,10 +131,10 @@ public class AudioPlaybackService extends Service {
     private final AudioManager.OnAudioFocusChangeListener focusListener = this::audioFocusChanged;
     void audioFocusChanged(int change) { audio.post(() -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) { duck = .2f; volume(a); volume(b); }
-        else if (change == AudioManager.AUDIOFOCUS_GAIN) { duck = 1; volume(a); volume(b); if (resumeAfterFocus) { resumeAfterFocus = false; action("play", current); start(current, position(current)); } }
-        else if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { resumeAfterFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && current.playing; pauseAll(); duck = 1; action("pause", current); }
+        else if (change == AudioManager.AUDIOFOCUS_GAIN) { duck = 1; volume(a); volume(b); if (resumeAfterFocus) { resumeAfterFocus = false; if (!audible(current)) { action("play", current); start(current, position(current)); } } }
+        else if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { resumeAfterFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && (current.playing || audible(current)); pauseAll(); duck = 1; action("pause", current); }
     }); }
-    private final BroadcastReceiver noisy = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) { audio.post(() -> { pauseAll(); action("pause", current); }); } };
+    private final BroadcastReceiver noisy = new BroadcastReceiver() { @Override public void onReceive(Context context, Intent intent) { audio.post(() -> { resumeAfterFocus = false; pauseAll(); action("pause", current); }); } };
 
     @Override public void onCreate() {
         super.onCreate(); thread = new HandlerThread("SoundSenseAudio"); thread.start(); audio = new Handler(thread.getLooper()); manager = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -152,7 +152,7 @@ public class AudioPlaybackService extends Service {
         android.os.Bundle slots = new android.os.Bundle(); slots.putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_PREVIOUS", true); slots.putBoolean("android.media.playback.ALWAYS_RESERVE_SPACE_FOR.ACTION_SKIP_TO_NEXT", true); session.setExtras(slots);
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { audio.post(() -> { action("play", current); start(current, position(current)); }); }
-            @Override public void onPause() { audio.post(() -> { pauseAll(); action("pause", current); }); }
+            @Override public void onPause() { audio.post(() -> { resumeAfterFocus = false; pauseAll(); action("pause", current); }); }
             @Override public void onSkipToNext() { navigate("next"); }
             @Override public void onSkipToPrevious() { navigate("previous"); }
             @Override public void onSeekTo(long milliseconds) { systemSeek(milliseconds / 1000.0); }
@@ -414,7 +414,30 @@ public class AudioPlaybackService extends Service {
         return true;
     }
     private void seek(Slot target, double position) { if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
-    private void pause(Slot target) { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.playing) target.player.pause(); target.playing = false; report(target); }
+    private void pause(Slot target) {
+        // The player is asked directly: a stale flag must not leave audio running after a pause.
+        try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }
+        target.playing = false; report(target);
+    }
+    private boolean audible(Slot target) {
+        try {
+            if (target.stream != null) { int state = target.stream.getPlaybackState(); return target.stream.getPlayWhenReady() && state != Player.STATE_IDLE && state != Player.STATE_ENDED; }
+            return target.player != null && target.ready && target.player.isPlaying();
+        } catch (Exception error) { return false; }
+    }
+    /** The system controls show what is actually heard, even if an event was missed. */
+    private void reconcile() {
+        if (fadingFrom != null) return;
+        boolean changed = false;
+        for (Slot target : new Slot[] { a, b }) {
+            if (target.stream != null) continue;
+            boolean heard = audible(target);
+            if (target.playing != heard) { target.playing = heard; report(target); changed = true; }
+        }
+        Slot other = current == a ? b : a;
+        if (!audible(current) && audible(other)) { PlaybackDiagnostics.record("session.follow", other.trackId, current.trackId, null, null); current = other; updateMetadata(); changed = true; }
+        if (changed) updateNotification();
+    }
     private void pauseAll() { interruptEnvelope(null); pause(a); pause(b); updateNotification(); }
     private boolean inEnvelope(Slot target) { return target == fadingFrom || target == fadingTo; }
     private void envelope(Slot from, Slot to, double seconds) {
@@ -516,7 +539,7 @@ public class AudioPlaybackService extends Service {
                 // Paused/idle slots report on their own transitions; the WebView extrapolates the clock between reports.
                 // A frozen WebView would only queue thousands of reports and replay them on wake-up.
                 if (!silent && SystemClock.elapsedRealtime() - lastReport >= reportEvery) { if (a.playing || a.buffering) report(a); if (b.playing || b.buffering) report(b); lastReport = SystemClock.elapsedRealtime(); }
-                if (SystemClock.elapsedRealtime() - lastNotification > 1000 && foreground) { updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
+                if (SystemClock.elapsedRealtime() - lastNotification > 1000 && foreground) { reconcile(); updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
             } catch (Exception ignored) { /* A released slot cannot kill the audio looper. */ }
             long delay = fadingFrom != null ? 16 : (a.playing || b.playing ? 200 : 1000);
             // Wake up close to an armed crossfade point instead of up to 200 ms late.
