@@ -13,11 +13,13 @@
   "desktop": {
     "ru": [
       "Добавлен лайк двойным нажатием на обложку.",
-      "Исправлена рамка вокруг обложки при перетаскивании."
+      "Исправлена рамка вокруг обложки при перетаскивании.",
+      "Оптимизированы запуск и воспроизведение музыки."
     ],
     "en": [
       "Added liking a track by double-clicking the cover.",
-      "Fixed the frame around the cover while dragging it."
+      "Fixed the frame around the cover while dragging it.",
+      "Optimized startup and music playback."
     ]
   }
 }

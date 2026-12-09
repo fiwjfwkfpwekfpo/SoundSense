@@ -4,6 +4,7 @@
 
 - Добавлен лайк двойным нажатием на обложку. <!-- en: Added liking a track by double-clicking the cover. -->
 - Исправлена рамка вокруг обложки при перетаскивании. <!-- en: Fixed the frame around the cover while dragging it. -->
+- Оптимизированы запуск и воспроизведение музыки. <!-- en: Optimized startup and music playback. -->
 
 ## 1.5.5 — 8 декабря 2026
 
