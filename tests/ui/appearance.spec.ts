@@ -79,12 +79,10 @@ test('retro density resolves row pixels and reaches the final item with safe doc
   await goTab(page, 'Настройки'); await chooseAppearance(page, 'Стиль', 'Ретро'); await goTab(page, 'Мне нравится');
   const row = page.locator('main [data-track-id]').first();
   await row.locator('.track-main').click({ trial: true });
-  const height = (await row.boundingBox())!.height;
-  expect(height).toBeGreaterThanOrEqual(56); expect(height).toBeLessThan(68);
+  await expect.poll(async () => { const height = (await row.boundingBox())?.height ?? 0; return height >= 56 && height < 68 || height; }).toBe(true);
   await page.locator('main').evaluate(element => element.scrollTop = element.scrollHeight);
   const end = page.locator('main [data-track-id="collection-2024"]'); await expect(end).toBeVisible();
-  const bottom = (await end.boundingBox())!; const dock = (await page.getByTestId('dock').boundingBox())!;
-  expect(bottom.y + bottom.height).toBeLessThanOrEqual(dock.y + 1);
+  await expect.poll(async () => { const bottom = await end.boundingBox(), dock = await page.getByTestId('dock').boundingBox(); return !!bottom && !!dock && bottom.y + bottom.height <= dock.y + 1; }).toBe(true);
   expect(await page.locator('main [data-track-id]').count()).toBeLessThan(40);
 });
 
