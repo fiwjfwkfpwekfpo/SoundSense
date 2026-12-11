@@ -9,6 +9,7 @@
   import Cover from '../components/library/Cover.svelte';
   import AlbumCard from '../components/library/AlbumCard.svelte';
   import { albums, artists, isLocal } from '../library-groups';
+  import type { Track } from '../../core/types';
   const ui = useModel();
   let { tab }: { tab?: 'playlists' | 'history' | 'downloaded' | 'local' } = $props();
   let selected = $derived(tab);
@@ -21,14 +22,16 @@
     for (const id of order) { const track = byId.get(id); if (track) return track; }
     return liked[0];
   });
-  let offline = $derived((ui.library?.tracks ?? []).filter(track => track.downloaded || track.sources.some(source => source.kind === 'local')));
+  const playsOffline = (track: Track) => track.downloaded || ui.cachedTracks.has(track.id) || track.sources.some(source => source.kind === 'local');
+  let offline = $derived((ui.library?.tracks ?? []).filter(playsOffline));
+  let pending = $derived(ui.offlineState?.entries.filter(entry => entry.manual !== false && entry.state !== 'complete').length ?? 0);
   // Local music, Poweramp-style: albums and artists built from the tags.
   let localTracks = $derived((ui.library?.tracks ?? []).filter(isLocal));
   let localView = $state<'albums' | 'artists' | 'tracks'>((ui.nav.view.localView as 'albums' | 'artists' | 'tracks') ?? 'albums');
   $effect(() => { ui.nav.view.localView = localView; });
   let localAlbums = $derived(selected === 'local' ? albums(localTracks) : []), localArtists = $derived(selected === 'local' ? artists(localTracks) : []);
   let tracks = $derived(selected === 'playlists' ? [] : selected === 'history' ? (ui.library?.history ?? []).flatMap(id => { const t = ui.api.library.getTrack(id); return t ? [t] : []; }) :
-    (ui.library?.tracks ?? []).filter(t => selected === 'downloaded' ? t.downloaded || t.sources.some(s => s.kind === 'local') : t.sources.some(s => s.kind === 'local')));
+    (ui.library?.tracks ?? []).filter(t => selected === 'downloaded' ? playsOffline(t) : t.sources.some(s => s.kind === 'local')));
 </script>
 <section class="screen" aria-label={ui.t('nav.library')}>
   <header class="screen-header">{#if selected}<button class="icon-button back" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button>{/if}<h1 class="screen-title">{ui.t(selected ? `library.${selected}` : 'nav.library')}</h1><button class="icon-button" aria-label={ui.t('import.title')} onclick={() => ui.nav.go({ name: 'import' })}><Icon name="plus" /></button></header>
@@ -46,7 +49,7 @@
     {#if playlists.length}<button class="section-heading recent" onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })}><h2>{ui.t('library.yourPlaylists')}</h2><Icon name="chevron-right" size="s" /></button><div class="grid">{#each playlists.slice(0, 4) as playlist}<PlaylistCard {playlist} />{/each}</div>{/if}
   {:else}
   <p class="subtitle">{ui.t('library.subtitle')}</p>
-  {#if selected === 'downloaded' && ui.offlineState?.entries.some(entry => entry.state !== 'complete')}<p class="cache-hint">{ui.t('offline.pending', { count: ui.offlineState.entries.filter(entry => entry.state !== 'complete').length })}</p>{/if}
+  {#if selected === 'downloaded' && pending}<p class="cache-hint">{ui.t('offline.pending', { count: pending })}</p>{/if}
   {#if selected === 'local' && localTracks.length}
     <div class="segments" role="tablist">{#each ['albums', 'artists', 'tracks'] as view}<button role="tab" aria-selected={localView === view} class:active={localView === view} onclick={() => localView = view as typeof localView}>{ui.t(`library.${view}`)}</button>{/each}</div>
     {#if localView === 'albums'}{#if localAlbums.length}<div class="album-grid">{#each localAlbums as album (album.id)}<AlbumCard {album} />{/each}</div>{:else}<p class="cache-hint">{ui.t('library.noAlbums')}</p>{/if}
