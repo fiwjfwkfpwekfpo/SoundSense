@@ -9,17 +9,17 @@ it('splits only at line boundaries within each request limit', () => {
 });
 it('falls back after misaligned lines and caches the aligned result', async () => {
   const lyrics = toLyrics('track', { plain: 'one\n\ntwo' }, 'p')!;
-  const text = vi.fn().mockResolvedValueOnce('[[["merged"]]]').mockRejectedValueOnce(Error()).mockResolvedValueOnce(JSON.stringify({ translation: 'один\nдва' }));
+  const text = vi.fn().mockRejectedValueOnce(Error()).mockResolvedValueOnce('[[["merged"]]]').mockRejectedValueOnce(Error()).mockResolvedValueOnce(JSON.stringify({ translation: 'один\nдва' }));
   const tools = createLyricsTools({ text });
   for (let i = 0; i < 2; i++) expect(await tools.translate(lyrics, 'ru', '', new AbortController().signal)).toEqual(['один','','два']);
-  expect(text).toHaveBeenCalledTimes(3);
+  expect(text).toHaveBeenCalledTimes(4);
   tools.setOffset(lyrics, -.3);
   expect(tools.offset(lyrics)).toBe(-.3);
   expect(tools.offset({ ...lyrics, creditKey: 'other' })).toBe(0);
   tools.clear();
   expect(tools.offset(lyrics)).toBe(0);
 });
-it('restores cached translations and offsets and expires them after thirty days', async () => {
+it('restores cached translations and offsets, expires offsets after thirty days and keeps translations', async () => {
   const values = new Map<string,string>();
   const storage = {
     getItem: (key:string) => values.get(key) ?? null,
@@ -39,8 +39,8 @@ it('restores cached translations and offsets and expires them after thirty days'
     expect(text).toHaveBeenCalledTimes(1);
     vi.setSystemTime(Date.now() + 31 * 86400000);
     expect(second.offset(lyrics)).toBe(0);
-    await second.translate(lyrics,'ru','google',new AbortController().signal);
-    expect(text).toHaveBeenCalledTimes(2);
+    expect(await createLyricsTools({text}, storage).translate(lyrics,'ru','google',new AbortController().signal)).toEqual(['Доброй ночи']);
+    expect(text).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }
 });
 
@@ -53,4 +53,17 @@ it('honours a new provider order for a previously translated track', async () =>
   await tools.translate(lyrics, 'ru', 'google', signal);
   expect(await tools.translate(lyrics, 'ru', 'mymemory', signal)).toEqual(['Спокойной ночи']);
   expect(text.mock.calls[1]?.[0]).toContain('api.mymemory.translated.net');
+});
+
+it('translates line by line with Yandex', async () => {
+  const lyrics = toLyrics('track', { plain: 'Good night\n\nSee you' }, 'p')!;
+  const text = vi.fn().mockResolvedValue(JSON.stringify({ code: 200, text: ['Доброй ночи', 'Увидимся'] }));
+  expect(await createLyricsTools({ text }).translate(lyrics, 'ru', 'yandex', new AbortController().signal)).toEqual(['Доброй ночи', '', 'Увидимся']);
+  expect(text.mock.calls[0]?.[2]).toMatchObject({ method: 'POST', body: 'text=Good+night&text=See+you' });
+});
+it('lets MyMemory detect the language when it is unknown', async () => {
+  const lyrics = { ...toLyrics('track', { plain: 'Good night' }, 'p')!, language: 'und' };
+  const text = vi.fn().mockResolvedValue(JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'Доброй ночи' } }));
+  await createLyricsTools({ text }).translate(lyrics, 'ru', 'mymemory', new AbortController().signal);
+  expect(text.mock.calls[0]?.[0]).toContain('langpair=Autodetect%7Cru');
 });

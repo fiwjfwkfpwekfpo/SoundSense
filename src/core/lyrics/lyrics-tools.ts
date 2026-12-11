@@ -1,7 +1,7 @@
 import { getJson, type HttpClient } from '../http';
 import type { Lyrics } from '../types';
 
-export const translationMethods = ['source', 'google', 'mymemory', 'lingva'] as const;
+export const translationMethods = ['source', 'yandex', 'google', 'mymemory', 'lingva'] as const;
 export type TranslationMethod = typeof translationMethods[number];
 export function methodsInOrder(value: unknown): TranslationMethod[] {
   return [...new Set([...String(value ?? '').split(','), ...translationMethods])].filter((id): id is TranslationMethod => translationMethods.some(method => method === id));
@@ -9,9 +9,10 @@ export function methodsInOrder(value: unknown): TranslationMethod[] {
 
 type CacheEntry = { at: number; lines?: string[]; original?: string; offset?: number };
 export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {
-  const key = 'ss_lyrics_tools_v1';
-  let entries: Record<string, CacheEntry> = {};
+  const key = 'ss_lyrics_tools_v1', translationsKey = 'ss_lyrics_translations_v1';
+  let entries: Record<string, CacheEntry> = {}, translations: Record<string, CacheEntry> = {};
   try { entries = JSON.parse(storage?.getItem(key) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
+  try { translations = JSON.parse(storage?.getItem(translationsKey) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
   const id = (lyrics: Lyrics, language?: string) => JSON.stringify([lyrics.trackId, lyrics.providerId ?? lyrics.creditKey, language]);
   function read(k: string) {
     const entry = entries[k];
@@ -22,16 +23,25 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
     for (const old of Object.keys(entries).slice(0, -160)) delete entries[old];
     try { storage?.setItem(key, JSON.stringify(entries)); } catch { /* Keep in memory. */ }
   }
+  // Translations do not expire: a finished translation of the same text never changes.
+  function saveTranslation(k: string, value: CacheEntry) {
+    delete translations[k]; translations[k] = value;
+    let keys = Object.keys(translations);
+    for (;;) {
+      try { storage?.setItem(translationsKey, JSON.stringify(translations)); return; }
+      catch { if (keys.length <= 1) return; for (const old of keys.slice(0, Math.ceil(keys.length / 4))) delete translations[old]; keys = Object.keys(translations); }
+    }
+  }
   return {
-    clear() { entries = {}; storage?.removeItem(key); },
+    clear() { entries = {}; translations = {}; storage?.removeItem(key); storage?.removeItem(translationsKey); },
     offset(lyrics: Lyrics) { return read(id(lyrics))?.offset ?? 0; },
     setOffset(lyrics: Lyrics, offset: number) { save(id(lyrics), { offset, at: Date.now() }); },
     async translate(lyrics: Lyrics, target: string, order: unknown, signal: AbortSignal) {
       signal.throwIfAborted();
       const methods = methodsInOrder(order);
       const k = id(lyrics, [target, ...methods].join(',')), original = lyrics.lines.map(line => line.text), signature = JSON.stringify(original);
-      const cached = read(k);
-      if (cached?.original === signature && cached.lines) return cached.lines;
+      const cached = translations[k];
+      if (cached?.original === signature && cached.lines) { saveTranslation(k, cached); return cached.lines; }
       const lines = original.filter(text => text.trim());
       for (const method of methods) {
         signal.throwIfAborted();
@@ -46,6 +56,14 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
             const data = await getJson<{message:{body:{translations_list:{translation:{matched_line:string;description:string}}[]}}}>(http, base + 'crowd.track.translations.get?' + params, request);
             const table = new Map(data.message.body.translations_list.map(({translation}) => [translation.matched_line.trim(), translation.description]));
             translated = lines.map(text => table.get(text.trim()) ?? '');
+          } else if (method === 'yandex') {
+            translated = [];
+            for (const chunk of batchLines(lines, 4000, 6)) {
+              const body = new URLSearchParams(chunk.map(text => ['text', text])).toString();
+              const data = await getJson<{code:number;text?:string[]}>({ text: (url, sig) => http.text(url, sig, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }) }, 'https://browser.translate.yandex.net/api/v1/tr.json/translate?' + new URLSearchParams({ srv: 'browser_video_translation', lang: target }), request);
+              if (data.code !== 200 || data.text?.length !== chunk.length) throw Error();
+              translated.push(...data.text.map(line => line.trim()));
+            }
           } else {
             const separator = method === 'mymemory' ? ' ||| ' : '\n';
             if (lines.some(text => text.includes(separator.trim() || '\n'))) continue;
@@ -59,7 +77,7 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
                 const data = await getJson<[[string][]]>(http, 'https://translate.googleapis.com/translate_a/single?' + params, request);
                 result = data[0].map(segment => segment[0]).join('');
               } else if (method === 'mymemory') {
-                const params = new URLSearchParams({ q, langpair: lyrics.language + '|' + target });
+                const params = new URLSearchParams({ q, langpair: (/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(lyrics.language) && lyrics.language !== 'und' ? lyrics.language : 'Autodetect') + '|' + target });
                 const data = await getJson<{responseStatus:number;quotaFinished?:boolean;responseData:{translatedText:string}}>(http, 'https://api.mymemory.translated.net/get?' + params, request);
                 if (Number(data.responseStatus) !== 200 || data.quotaFinished) throw Error();
                 result = data.responseData.translatedText;
@@ -76,7 +94,7 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
           let index = 0;
           const aligned = original.map(text => text.trim() ? translated[index++]! : '');
           signal.throwIfAborted();
-          save(k, { at: Date.now(), lines: aligned, original: signature });
+          saveTranslation(k, { at: Date.now(), lines: aligned, original: signature });
           return aligned;
         } catch { signal.throwIfAborted(); }
       }

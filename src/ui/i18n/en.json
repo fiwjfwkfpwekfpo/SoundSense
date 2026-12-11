@@ -32,6 +32,7 @@
   "lyrics.sameLanguage": "Lyrics are already in this language",
   "lyrics.noTranslation": "Translation unavailable",
   "lyrics.method.google": "Google Translate",
+  "lyrics.method.yandex": "Yandex Translate",
   "lyrics.method.mymemory": "MyMemory",
   "lyrics.method.lingva": "Lingva",
   "app.name": "SoundSense",

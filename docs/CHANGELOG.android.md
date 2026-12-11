@@ -1,5 +1,12 @@
 # Изменения SoundSense для Android
 
+## 1.5.12 — 11 декабря 2026
+
+- Исправлено отображение сохранённых треков во вкладке «Офлайн». <!-- en: Fixed saved tracks not showing in the Offline tab. -->
+- Добавлен перевод текста через Яндекс Переводчик. <!-- en: Added lyrics translation with Yandex Translate. -->
+- Исправлен перевод текста через MyMemory. <!-- en: Fixed lyrics translation with MyMemory. -->
+- Обновлено хранение переводов текста. <!-- en: Updated how lyrics translations are stored. -->
+
 ## 1.5.11 — 11 декабря 2026
 
 - Добавлен пункт «Поделиться» в меню плеера. <!-- en: Added Share to the player menu. -->
