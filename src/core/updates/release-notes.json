@@ -1,15 +1,15 @@
 {
-  "version": "1.5.9",
+  "version": "1.5.10",
   "android": {
     "ru": [
-      "Исправлена остановка воспроизведения после перемотки трека.",
-      "Изменена загрузка трека: он скачивается целиком сразу после начала воспроизведения.",
-      "Исправлены прерывающиеся загрузки треков для офлайна."
+      "Исправлена загрузка трека после перемотки при пропавшей сети.",
+      "Исправлена потеря офлайн-копии трека после смены качества потока.",
+      "Оптимизирована работа плеера при очистке кэша."
     ],
     "en": [
-      "Fixed playback stopping after seeking within a track.",
-      "Changed track loading: the whole track is downloaded as soon as playback starts.",
-      "Fixed offline track downloads stopping partway."
+      "Fixed loading a track after seeking while the network was down.",
+      "Fixed losing a track's offline copy after the stream quality changed.",
+      "Optimized the player while the cache is being cleaned up."
     ]
   },
   "desktop": {

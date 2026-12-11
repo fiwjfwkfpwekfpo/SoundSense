@@ -1,5 +1,11 @@
 # Изменения SoundSense для Android
 
+## 1.5.10 — 11 декабря 2026
+
+- Исправлена загрузка трека после перемотки при пропавшей сети. <!-- en: Fixed loading a track after seeking while the network was down. -->
+- Исправлена потеря офлайн-копии трека после смены качества потока. <!-- en: Fixed losing a track's offline copy after the stream quality changed. -->
+- Оптимизирована работа плеера при очистке кэша. <!-- en: Optimized the player while the cache is being cleaned up. -->
+
 ## 1.5.9 — 11 декабря 2026
 
 - Исправлена остановка воспроизведения после перемотки трека. <!-- en: Fixed playback stopping after seeking within a track. -->
