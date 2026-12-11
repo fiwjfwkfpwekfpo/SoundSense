@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.5.8 — 11 декабря 2026
+
+- Исправлен сброс прокрутки списка треков. <!-- en: Fixed the track list scrolling back to the top. -->
+
 ## 1.5.7 — 9 декабря 2026
 
 - Оптимизирована обработка звука при воспроизведении. <!-- en: Optimized audio processing during playback. -->
