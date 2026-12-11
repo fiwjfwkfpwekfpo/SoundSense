@@ -17,6 +17,7 @@ export class Navigation {
   private capture() { if (this.scrollElement) this.history.saveScroll(this.scrollElement.scrollTop); }
   private publish() { this.state = { ...this.history.state, route: this.history.entry.route }; }
   get scroll() { return this.history.entry.scroll; }
+  get entryKey() { return this.state.tabs[this.state.activeTab].at(-1)!.key; }
   get view() { const key = this.history.entry.key; if (!this.views.has(key)) this.views.set(key, {}); return this.views.get(key)!; }
   go(route: Route, focus = false) {
     this.capture(); this.transitionKind = 'push'; this.searchFocus = focus;

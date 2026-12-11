@@ -25,3 +25,21 @@ test('library island separates likes, playlists, history and offline and retains
   const ids = await page.locator('[data-track-id]').evaluateAll(rows => rows.map(row => row.getAttribute('data-track-id')));
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+test('track list keeps its scroll position across playback, the player and sheets', async ({ page }) => {
+  await ready(page);
+  await goTab(page, 'Мне нравится');
+  await expect(page.getByTestId('virtual-list')).toHaveAttribute('data-total', '2048');
+  const main = page.locator('main');
+  await main.evaluate(element => { element.scrollTop = 6000; });
+  await page.waitForTimeout(200);
+  const position = () => main.evaluate(element => element.scrollTop);
+  const kept = async () => { await page.waitForTimeout(400); expect(Math.abs(await position() - 6000)).toBeLessThan(2); };
+  const row = page.locator('.virtual-row').filter({ has: page.locator('[data-track-id]') }).nth(8);
+  await row.locator('[data-track-id]').first().click(); await kept();
+  await row.getByRole('button', { name: /^Меню трека/ }).click();
+  await page.keyboard.press('Escape'); await kept();
+  await page.getByTestId('mini-player').getByRole('button', { name: 'Открыть плеер' }).click();
+  await expect(page.getByTestId('player')).toBeVisible();
+  await page.getByTestId('player').getByRole('button', { name: 'Свернуть плеер' }).click(); await kept();
+});

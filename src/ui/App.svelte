@@ -51,6 +51,8 @@
   const screens: Record<string, Component<any>> = { home: Home, liked: Playlist, playlist: Playlist, search: Search, settings: Settings, updates: Updates, ...(ui.debug ? { diagnostics: ui.debug.Diagnostics } : {}), library: Library, artist: Collection, album: Collection, collection: Collection, import: Import };
   let onboarding = $derived(!ui.settings.values.onboardingDone);
   let route = $derived(ui.nav.state.route);
+  // Restore scroll only when the visible history entry changes, not on sheets, overlays or playback.
+  let entryKey = $derived(ui.nav.entryKey);
   // Desktop: tabs on the left (default) or at the bottom, as chosen in Settings → Appearance.
   let sideNav = $derived(isDesktop() && ui.settings.values.navPosition !== 'bottom');
   // Wide desktop window: player bar under the content and a two-column full-screen player.
@@ -87,7 +89,7 @@
     return () => clearTimeout(timer);
   });
   $effect(() => { ui.scrollElement = scrollElement; ui.nav.scrollElement = scrollElement; });
-  $effect(() => { void route; const top = untrack(() => ui.nav.scroll); void tick().then(() => { if (scrollElement) scrollElement.scrollTop = top; }); });
+  $effect(() => { void entryKey; const top = untrack(() => ui.nav.scroll); void tick().then(() => { if (scrollElement) scrollElement.scrollTop = top; }); });
   let reducedMotion = $state(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   let overlapDuration = $derived((ui.player?.crossfade?.duration ?? 0) * 1000);
   let artwork = $derived(ui.track?.artwork);
