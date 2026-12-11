@@ -1,19 +1,19 @@
 {
-  "version": "1.5.10",
+  "version": "1.5.11",
   "android": {
     "ru": [
-      "Исправлена загрузка трека после перемотки при пропавшей сети.",
-      "Исправлена потеря офлайн-копии трека после смены качества потока.",
-      "Оптимизирована работа плеера при очистке кэша."
+      "Добавлен пункт «Поделиться» в меню плеера."
     ],
     "en": [
-      "Fixed loading a track after seeking while the network was down.",
-      "Fixed losing a track's offline copy after the stream quality changed.",
-      "Optimized the player while the cache is being cleaned up."
+      "Added Share to the player menu."
     ]
   },
   "desktop": {
-    "ru": [],
-    "en": []
+    "ru": [
+      "Добавлен пункт «Поделиться» в меню плеера."
+    ],
+    "en": [
+      "Added Share to the player menu."
+    ]
   }
 }
