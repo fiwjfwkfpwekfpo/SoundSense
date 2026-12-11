@@ -1,19 +1,19 @@
 {
-  "version": "1.5.8",
+  "version": "1.5.9",
   "android": {
     "ru": [
-      "Исправлен сброс прокрутки списка треков."
+      "Исправлена остановка воспроизведения после перемотки трека.",
+      "Изменена загрузка трека: он скачивается целиком сразу после начала воспроизведения.",
+      "Исправлены прерывающиеся загрузки треков для офлайна."
     ],
     "en": [
-      "Fixed the track list scrolling back to the top."
+      "Fixed playback stopping after seeking within a track.",
+      "Changed track loading: the whole track is downloaded as soon as playback starts.",
+      "Fixed offline track downloads stopping partway."
     ]
   },
   "desktop": {
-    "ru": [
-      "Исправлен сброс прокрутки списка треков."
-    ],
-    "en": [
-      "Fixed the track list scrolling back to the top."
-    ]
+    "ru": [],
+    "en": []
   }
 }

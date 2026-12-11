@@ -1,5 +1,11 @@
 # Изменения SoundSense для Android
 
+## 1.5.9 — 11 декабря 2026
+
+- Исправлена остановка воспроизведения после перемотки трека. <!-- en: Fixed playback stopping after seeking within a track. -->
+- Изменена загрузка трека: он скачивается целиком сразу после начала воспроизведения. <!-- en: Changed track loading: the whole track is downloaded as soon as playback starts. -->
+- Исправлены прерывающиеся загрузки треков для офлайна. <!-- en: Fixed offline track downloads stopping partway. -->
+
 ## 1.5.8 — 11 декабря 2026
 
 - Исправлен сброс прокрутки списка треков. <!-- en: Fixed the track list scrolling back to the top. -->
