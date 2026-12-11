@@ -261,24 +261,9 @@ public class AudioPlaybackService extends Service {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build();
     }
-    /**
-     * A flaky network (tunnel, lift, Wi-Fi to mobile hand-over) is retried for about a minute
-     * while the buffer keeps playing, instead of three quick attempts. HTTP errors such as 403/404
-     * are final at once: those links need a fresh resolve in the app, and retrying them only stalls.
-     */
-    private androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy retryPolicy() {
-        return new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(12) {
-            @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
-                for (Throwable cause = info.exception; cause != null; cause = cause.getCause())
-                    if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) { int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode; if (code >= 400 && code < 500 && code != 408 && code != 429) return C.TIME_UNSET; }
-                long base = super.getRetryDelayMsFor(info);
-                return base == C.TIME_UNSET ? base : Math.min(8000, 1000L * info.errorCount);
-            }
-        };
-    }
     private void prepareStream(Slot target, Uri uri) {
         MusicCache.get(this).touch(target.trackId, uri.toString(), target.sourceHeaders, target.provider);
-        ExoPlayer stream = new ExoPlayer.Builder(this, renderers()).setLooper(audio.getLooper()).setLoadControl(loadControl()).setMediaSourceFactory(new DefaultMediaSourceFactory(MusicCache.get(this).source(target.trackId, target.offline)).setLoadErrorHandlingPolicy(retryPolicy())).build();
+        ExoPlayer stream = new ExoPlayer.Builder(this, renderers()).setLooper(audio.getLooper()).setLoadControl(loadControl()).setMediaSourceFactory(new DefaultMediaSourceFactory(MusicCache.get(this).source(target.trackId, target.offline)).setLoadErrorHandlingPolicy(new StreamRetryPolicy())).build();
         target.stream = stream;
         applyProcessing(target); applyLoop(target);
         stream.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false);
@@ -415,7 +400,7 @@ public class AudioPlaybackService extends Service {
         if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
-    private void seek(Slot target, double position) { if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
+    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
     private void pause(Slot target) {
         // The player is asked directly: a stale flag must not leave audio running after a pause.
         try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }

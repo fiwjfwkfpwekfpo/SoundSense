@@ -40,7 +40,7 @@ import java.util.concurrent.Executors;
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class MusicCache {
     private static MusicCache instance;
-    public static synchronized MusicCache get(Context context) { if (instance == null) instance = new MusicCache(context.getApplicationContext()); return instance; }
+    public static synchronized MusicCache get(Context context) { if (instance == null) instance = new MusicCache(context.getApplicationContext(), context.getFilesDir()); return instance; }
     private final Context context;
     private final SimpleCache cache;
     private final AtomicFile index;
@@ -55,18 +55,20 @@ public final class MusicCache {
     private Downloader running;
     private String runningId = "";
     /** The playing track is fetched in full on its own thread, ahead of the offline queue. */
-    private final ExecutorService streams = Executors.newSingleThreadExecutor(r -> new Thread(r, "SoundSenseStream"));
-    private final Object streamWake = new Object();
+    private final ExecutorService streams = Executors.newCachedThreadPool(r -> new Thread(r, "SoundSenseStream"));
+    /** First pause before a failed stream download is tried again; doubles up to 30 s. */
+    long retryBaseMs = 2_000;
+    private final Object streamLock = new Object();
     private Downloader streaming;
     private String streamId = "", streamUri = "";
     private long streamGeneration;
     private long limit = 4L * 1024 * 1024 * 1024;
     private boolean automatic = true, wifiOnly = true;
     private volatile Runnable listener;
-    private MusicCache(Context context) {
+    MusicCache(Context context, File root) {
         this.context = context;
-        cache = new SimpleCache(new File(context.getFilesDir(), "music-cache"), new NoOpCacheEvictor(), new StandaloneDatabaseProvider(context));
-        index = new AtomicFile(new File(context.getFilesDir(), "music-cache-index.json"));
+        cache = new SimpleCache(new File(root, "music-cache"), new NoOpCacheEvictor(), new StandaloneDatabaseProvider(context));
+        index = new AtomicFile(new File(root, "music-cache-index.json"));
         try { JSONObject saved = new JSONObject(new String(index.readFully(), StandardCharsets.UTF_8)); for (java.util.Iterator<String> it = saved.keys(); it.hasNext();) { String id = it.next(); JSONObject value = saved.getJSONObject(id); if (!"complete".equals(value.optString("state"))) value.put("state", "partial"); entries.put(id, value); } } catch (Exception ignored) { /* First launch or an interrupted atomic write. */ }
         // A killed process may have cached segments before the first index commit.
         for (String key : cache.getKeys()) { String id = key.split("\\|", 2)[0]; if (!entries.has(id)) try { entries.put(id, new JSONObject().put("state", "partial").put("lastUsed", 0)); } catch (Exception ignored) {} }
@@ -81,8 +83,16 @@ public final class MusicCache {
     public synchronized void configure(boolean auto, boolean wifi, long bytes) { automatic = auto; wifiOnly = wifi; limit = Math.max(128L * 1024 * 1024, bytes); downloads.execute(() -> { trim(); changed(); }); }
     public synchronized void setPreferred(Set<String> ids) { preferred = new HashSet<>(ids); }
     public synchronized void protect(String id, boolean protect) { if (protect) protectedIds.add(id); else { protectedIds.remove(id); if (removals.remove(id)) downloads.execute(() -> { removeNow(id); save(); changed(); }); } }
+    /**
+     * A complete copy keeps the address it was downloaded from: a later resolve may point to another rendition
+     * whose bytes are not here. The newest address is kept beside it for streaming and the waveform.
+     */
     public synchronized void touch(String id, String uri) {
-        try { JSONObject record = entries.optJSONObject(id); if (record == null) record = new JSONObject().put("state", "partial"); record.put("uri", uri).put("lastUsed", System.currentTimeMillis()); entries.put(id, record); }
+        try {
+            JSONObject record = entries.optJSONObject(id); if (record == null) record = new JSONObject().put("state", "partial");
+            if (!"complete".equals(record.optString("state")) || record.optString("uri", "").isEmpty()) record.put("uri", uri);
+            record.put("stream", uri).put("lastUsed", System.currentTimeMillis()); entries.put(id, record);
+        }
         catch (Exception ignored) {}
     }
     public synchronized void touch(String id, String uri, JSONObject headers, String provider) {
@@ -178,7 +188,7 @@ public final class MusicCache {
         if (refetch != null && !refetch.isEmpty()) enqueue(id, refetch, manual);
     }
     /** The last stream address the player used for this track (cached bytes are keyed by it). */
-    public synchronized String streamUri(String id) { JSONObject value = entries.optJSONObject(id); String uri = value == null ? null : value.optString("uri", null); return uri == null || uri.isEmpty() ? null : uri; }
+    public synchronized String streamUri(String id) { JSONObject value = entries.optJSONObject(id); if (value == null) return null; String uri = value.optString("stream", ""); if (uri.isEmpty()) uri = value.optString("uri", ""); return uri.isEmpty() ? null : uri; }
     public synchronized String offlineUri(String id) { JSONObject value = entries.optJSONObject(id); if (value == null || !"complete".equals(value.optString("state"))) return null; return value.optString("uri", null); }
     public synchronized JSObject snapshot() {
         JSObject result = new JSObject(); JSONArray list = new JSONArray();
@@ -187,7 +197,8 @@ public final class MusicCache {
     }
     private long bytes(String id) { long count = 0; for (String key : cache.getKeys()) if (key.startsWith(id + "|")) for (androidx.media3.datasource.cache.CacheSpan span : cache.getCachedSpans(key)) count += span.length; return count; }
     private boolean unmetered() { ConnectivityManager manager = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE); return manager != null && manager.getActiveNetwork() != null && !manager.isActiveNetworkMetered(); }
-    private static boolean expired(Throwable error) {
+    /** A client error other than a timeout or rate limit: this address will not work again (an expired link). */
+    static boolean expired(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause())
             if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) { int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode; return code >= 400 && code < 500 && code != 408 && code != 429; }
         return false;
@@ -196,43 +207,51 @@ public final class MusicCache {
      * Fetches the whole playing track at once, whatever the Wi-Fi setting (it is being streamed anyway). Playback
      * reads the same cache, so a seek finds the part already here or fetches it first. A dropped connection is
      * retried; an expired link waits for the next resolve, which calls this again with a fresh address.
+     * Called from the audio thread: it takes only the stream lock, never the cache lock held while trimming.
      */
     public void stream(String id, String uri) {
+        if (!id.matches("[A-Za-z0-9_-]{1,160}") || !uri.startsWith("https://")) return;
         final long token;
-        synchronized (this) {
-            if (!id.matches("[A-Za-z0-9_-]{1,160}") || !uri.startsWith("https://")) return;
+        synchronized (streamLock) {
             if (id.equals(streamId) && uri.equals(streamUri)) return;
             if (streaming != null) streaming.cancel();
             token = ++streamGeneration; streamId = id; streamUri = uri;
+            streamLock.notifyAll();
         }
-        synchronized (streamWake) { streamWake.notifyAll(); }
-        streams.execute(() -> fetch(id, uri, token));
+        try { streams.execute(() -> fetch(id, uri, token)); } catch (java.util.concurrent.RejectedExecutionException closed) { /* Released. */ }
     }
+    private boolean currentStream(long token) { synchronized (streamLock) { return token == streamGeneration; } }
     private void fetch(String id, String uri, long token) {
         for (int attempt = 0; ; attempt++) {
-            Downloader downloader;
-            synchronized (this) {
-                if (token != streamGeneration) return;
-                downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), source(id, false)) : new ProgressiveDownloader(MediaItem.fromUri(uri), source(id, false));
-                streaming = downloader;
-            }
+            if (!currentStream(token)) return;
+            Downloader downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), source(id, false)) : new ProgressiveDownloader(MediaItem.fromUri(uri), source(id, false));
+            synchronized (streamLock) { if (token != streamGeneration) return; streaming = downloader; }
             try {
                 downloader.download(null);
                 synchronized (this) {
-                    if (token != streamGeneration) return;
+                    if (!currentStream(token)) return;
                     JSONObject record = entries.optJSONObject(id);
-                    if (record != null && automatic && !"complete".equals(record.optString("state"))) record.put("state", "complete").put("progress", 1).put("bytes", bytes(id)).put("error", "").put("lastUsed", System.currentTimeMillis());
+                    if (record != null && automatic) record.put("state", "complete").put("uri", uri).put("progress", 1).put("bytes", bytes(id)).put("error", "").put("lastUsed", System.currentTimeMillis());
                 }
                 PlaybackDiagnostics.record("stream.download.complete", id, Integer.toString(attempt), null, null);
-                save(); changed(); return;
+                trim(); save(); changed(); return;
             } catch (Exception error) {
-                synchronized (this) { if (token != streamGeneration) return; }
-                if (expired(error) || attempt >= 7) { PlaybackDiagnostics.record("stream.download.failed", id, error.getClass().getSimpleName(), expired(error) ? "expired" : "network", null); synchronized (this) { if (token == streamGeneration) streamUri = ""; } return; }
+                if (!currentStream(token)) return;
+                boolean expired = expired(error);
+                if (expired || attempt >= 7) {
+                    PlaybackDiagnostics.record("stream.download.failed", id, error.getClass().getSimpleName(), expired ? "expired" : "network", null);
+                    // The same address may be tried again later (a seek or a resume after the network is back).
+                    synchronized (streamLock) { if (token == streamGeneration) streamUri = ""; }
+                    return;
+                }
                 PlaybackDiagnostics.record("stream.download.retry", id, Integer.toString(attempt + 1), error.getClass().getSimpleName(), null);
-                long pause = Math.min(30_000L, 2_000L << attempt), until = System.currentTimeMillis() + pause;
-                synchronized (streamWake) { try { for (long left = pause; left > 0; left = until - System.currentTimeMillis()) { synchronized (this) { if (token != streamGeneration) return; } streamWake.wait(left); } } catch (InterruptedException interrupted) { return; } }
+                long until = System.currentTimeMillis() + Math.min(30_000L, retryBaseMs << attempt);
+                synchronized (streamLock) {
+                    try { for (long left = until - System.currentTimeMillis(); token == streamGeneration && left > 0; left = until - System.currentTimeMillis()) streamLock.wait(left); }
+                    catch (InterruptedException interrupted) { return; }
+                }
             } finally {
-                synchronized (this) { if (streaming == downloader) streaming = null; }
+                synchronized (streamLock) { if (streaming == downloader) streaming = null; }
             }
         }
     }
@@ -273,7 +292,7 @@ public final class MusicCache {
                 synchronized (MusicCache.this) { JSONObject record = entries.optJSONObject(id); if (record != null && current(id, token)) try { record.put("progress", Math.max(0, percent / 100.0)).put("bytes", downloaded); } catch (Exception ignored) {} }
                 changed();
             });
-            synchronized (this) { JSONObject record = entries.optJSONObject(id); if (record != null && current(id, token)) record.put("state", "complete").put("progress", 1).put("bytes", bytes(id)).put("lastUsed", System.currentTimeMillis()); }
+            synchronized (this) { JSONObject record = entries.optJSONObject(id); if (record != null && current(id, token)) record.put("state", "complete").put("uri", uri).put("progress", 1).put("bytes", bytes(id)).put("lastUsed", System.currentTimeMillis()); }
             PlaybackDiagnostics.record("offline.complete", id, null, null, null);
         } catch (Exception error) {
             synchronized (this) { JSONObject record = entries.optJSONObject(id); if (record != null && current(id, token)) try { record.put("state", "partial").put("error", wifiOnly && !unmetered() ? "wifi" : "network"); } catch (Exception ignored) {} }
@@ -293,8 +312,11 @@ public final class MusicCache {
         save();
     }
     private synchronized void removeNow(String id) {
-        if (id.equals(streamId)) { if (streaming != null) streaming.cancel(); streamGeneration++; streamId = ""; streamUri = ""; }
+        synchronized (streamLock) { if (id.equals(streamId)) { if (streaming != null) streaming.cancel(); streamGeneration++; streamId = ""; streamUri = ""; streamLock.notifyAll(); } }
         for (String key : new HashSet<>(cache.getKeys())) if (key.startsWith(id + "|")) cache.removeResource(key); entries.remove(id); }
     public void remove(String id) { synchronized (this) { queued.remove(id); if (runningId.equals(id) && running != null) running.cancel(); entries.remove(id); if (protectedIds.contains(id)) removals.add(id); } changed(); downloads.execute(() -> { synchronized (this) { if (!protectedIds.contains(id) && !queued.containsKey(id)) removeNow(id); } save(); changed(); }); }
+    androidx.media3.datasource.cache.Cache store() { return cache; }
+    /** Stops background work and closes the cache folder (tests open a fresh cache per case). */
+    void release() { synchronized (this) { if (running != null) running.cancel(); queued.clear(); } synchronized (streamLock) { if (streaming != null) streaming.cancel(); streamGeneration++; streamLock.notifyAll(); } streams.shutdownNow(); downloads.shutdownNow(); try { streams.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); downloads.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {} cache.release(); }
     public void clear() { synchronized (this) { queued.clear(); if (running != null) running.cancel(); removals.addAll(protectedIds); for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) { it.next(); it.remove(); } } changed(); downloads.execute(() -> { synchronized (this) { for (String key : new HashSet<>(cache.getKeys())) { String id = key.split("\\|", 2)[0]; if (!protectedIds.contains(id) && !queued.containsKey(id)) cache.removeResource(key); } } save(); changed(); }); }
 }
