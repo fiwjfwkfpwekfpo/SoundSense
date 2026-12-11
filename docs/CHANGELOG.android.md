@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.5.11 — 11 декабря 2026
+
+- Добавлен пункт «Поделиться» в меню плеера. <!-- en: Added Share to the player menu. -->
+
 ## 1.5.10 — 11 декабря 2026
 
 - Исправлена загрузка трека после перемотки при пропавшей сети. <!-- en: Fixed loading a track after seeking while the network was down. -->

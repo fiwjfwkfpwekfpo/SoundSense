@@ -1,7 +1,7 @@
 {
   "name": "soundsense",
-  "version": "1.5.10",
-  "versionCode": 54,
+  "version": "1.5.11",
+  "versionCode": 55,
   "private": true,
   "description": "SoundSense music player",
   "type": "module",

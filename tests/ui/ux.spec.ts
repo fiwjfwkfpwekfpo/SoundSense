@@ -85,6 +85,10 @@ test('sleep timer is visible in the player menu', async ({ page }) => {
   await page.getByRole('button', { name: '15 мин', exact: true }).click(); await page.getByRole('button', { name: 'Меню плеера' }).click(); await page.getByRole('button', { name: /Таймер сна/ }).click();
   await expect(page.getByText(/Осталось (15:00|14:5\d)/)).toBeVisible(); await page.screenshot({ path: 'docs/screens/ux/sleep-timer.png' });
 });
+test('share is available from the player menu', async ({ page }) => {
+  await ready(page); await openPlayer(page); await page.getByRole('button', { name: 'Меню плеера' }).click(); await page.getByRole('button', { name: 'Поделиться', exact: true }).click();
+  await expect(page.locator('[data-share-text]')).toBeVisible();
+});
 for (const scenario of ['empty', 'slow', 'errors']) test(`capture ${scenario} state`, async ({ page }) => { await ready(page); await page.goto(`/?demo=1&scenario=${scenario}`); if (scenario === 'slow') await expect(page.getByTestId('skeleton')).toBeVisible(); await page.screenshot({ path: `docs/screens/ux/state-${scenario}.png` }); });
 
 test('first import onboarding can be skipped', async ({ page }) => { await page.goto('/?demo=1'); await page.getByRole('button', { name: 'Пропустить', exact: true }).click(); await page.getByRole('button', { name: 'Пропустить', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Перенеси свою музыку' })).toBeVisible(); await page.screenshot({ path: 'docs/screens/ux/first-run.png' }); await page.getByRole('button', { name: 'Пропустить', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Главная', exact: true })).toBeVisible(); });

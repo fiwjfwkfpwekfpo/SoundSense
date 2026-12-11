@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.5.11 — 11 декабря 2026
+
+- Добавлен пункт «Поделиться» в меню плеера. <!-- en: Added Share to the player menu. -->
+
 ## 1.5.8 — 11 декабря 2026
 
 - Исправлен сброс прокрутки списка треков. <!-- en: Fixed the track list scrolling back to the top. -->
