@@ -264,11 +264,13 @@ public class AudioPlaybackService extends Service {
     /**
      * A flaky network (tunnel, lift, Wi-Fi to mobile hand-over) is retried for about a minute
      * while the buffer keeps playing, instead of three quick attempts. HTTP errors such as 403/404
-     * are still final at once: those links need a fresh resolve in the app.
+     * are final at once: those links need a fresh resolve in the app, and retrying them only stalls.
      */
     private androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy retryPolicy() {
         return new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(12) {
             @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
+                for (Throwable cause = info.exception; cause != null; cause = cause.getCause())
+                    if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) { int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode; if (code >= 400 && code < 500 && code != 408 && code != 429) return C.TIME_UNSET; }
                 long base = super.getRetryDelayMsFor(info);
                 return base == C.TIME_UNSET ? base : Math.min(8000, 1000L * info.errorCount);
             }
@@ -410,7 +412,7 @@ public class AudioPlaybackService extends Service {
         ContextCompat.startForegroundService(this, new Intent(this, AudioPlaybackService.class)); updateMetadata(); report(target); updateNotification();
         recordGain("gain.start", target);
         String id = target.trackId, uri = target.sourceUri;
-        if (!target.offline && uri.startsWith("https://")) audio.postDelayed(() -> { if (target.playing && target.trackId.equals(id) && target.sourceUri.equals(uri)) MusicCache.get(this).listened(id, uri); }, 3000);
+        if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
     private void seek(Slot target, double position) { if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }

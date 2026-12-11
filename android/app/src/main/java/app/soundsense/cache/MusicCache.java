@@ -54,6 +54,12 @@ public final class MusicCache {
     private final Set<String> removals = new HashSet<>();
     private Downloader running;
     private String runningId = "";
+    /** The playing track is fetched in full on its own thread, ahead of the offline queue. */
+    private final ExecutorService streams = Executors.newSingleThreadExecutor(r -> new Thread(r, "SoundSenseStream"));
+    private final Object streamWake = new Object();
+    private Downloader streaming;
+    private String streamId = "", streamUri = "";
+    private long streamGeneration;
     private long limit = 4L * 1024 * 1024 * 1024;
     private boolean automatic = true, wifiOnly = true;
     private volatile Runnable listener;
@@ -96,10 +102,26 @@ public final class MusicCache {
         for (String name : uri.getQueryParameterNames()) if (!name.matches("(?i)policy|signature|key-pair-id|expires|token|authorization|client_id|track_authorization")) for (String value : uri.getQueryParameters(name)) clean.appendQueryParameter(name, value);
         return clean.build().toString();
     }
+    private static boolean playlist(Uri uri) { String path = uri.getPath(); return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".m3u8"); }
+    private boolean cached(String key) { return !cache.getCachedSpans(key).isEmpty(); }
+    /*
+     * Segment addresses keep their path between resolves, so their bytes are keyed without the signature and
+     * reused. A playlist keeps its address too, but lists segment links that expire: it is keyed by its exact
+     * address, so a fresh resolve always reads a fresh playlist. Offline, an older copy of the playlist is used.
+     */
+    private String key(String id, Uri uri, boolean offline) {
+        String plain = id + "|" + canonical(uri);
+        if (!playlist(uri)) return plain;
+        String exact = id + "|" + uri;
+        if (!offline || cached(exact)) return exact;
+        if (cached(plain)) return plain;
+        for (String key : cache.getKeys()) if (key.startsWith(id + "|") && cached(key)) try { if (plain.equals(id + "|" + canonical(Uri.parse(key.substring(id.length() + 1))))) return key; } catch (Exception ignored) {}
+        return exact;
+    }
     public CacheDataSource.Factory source(String id, boolean offline) {
         Map<String, String> headers = new HashMap<>();
         synchronized (this) { JSONObject record = entries.optJSONObject(id), saved = record == null ? null : record.optJSONObject("headers"); if (saved != null) for (String key : new String[] {"User-Agent", "Referer", "Origin"}) { String value = saved.optString(key, ""); if (!value.isEmpty()) headers.put(key, value); } }
-        return new CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(spec -> id + "|" + canonical(spec.uri))
+        return new CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(spec -> key(id, spec.uri, offline))
             .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : strict(new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
             // Playback must not wait for the low-priority downloader holding a
             // cache span. Downloaders use createDataSourceForDownloading(),
@@ -110,22 +132,33 @@ public final class MusicCache {
      * A server that closes the connection before the announced length makes the HTTP source report a normal
      * end of input. The cache then stores the cut position as the track's length for good, and playback and
      * the waveform both stop there. Here a short body is an error instead: the player retries from that point.
+     * The reverse case: a file cached in full without its length (a chunked reply) makes the next reader ask
+     * for the bytes after its end. The CDN answers 416 without a Content-Range, which is the end of the file.
      */
     private static DataSource.Factory strict(DataSource.Factory upstream) {
         return () -> new DataSource() {
             private final DataSource source = upstream.createDataSource();
             private long remaining = C.LENGTH_UNSET;
+            private Uri ended;
             @Override public void addTransferListener(TransferListener listener) { source.addTransferListener(listener); }
-            @Override public long open(DataSpec spec) throws java.io.IOException { long length = source.open(spec); remaining = length; return length; }
+            @Override public long open(DataSpec spec) throws java.io.IOException {
+                ended = null;
+                try { long length = source.open(spec); remaining = length; return length; }
+                catch (androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException error) {
+                    if (error.responseCode != 416 || spec.position <= 0 || spec.length != C.LENGTH_UNSET) throw error;
+                    ended = spec.uri; remaining = 0; return 0;
+                }
+            }
             @Override public int read(byte[] buffer, int offset, int size) throws java.io.IOException {
+                if (ended != null) return C.RESULT_END_OF_INPUT;
                 int count = source.read(buffer, offset, size);
                 if (count == C.RESULT_END_OF_INPUT) { if (remaining > 0) throw new java.io.IOException("Stream closed " + remaining + " bytes early"); return count; }
                 if (remaining != C.LENGTH_UNSET) remaining = Math.max(0, remaining - count);
                 return count;
             }
-            @Override public Uri getUri() { return source.getUri(); }
+            @Override public Uri getUri() { return ended != null ? ended : source.getUri(); }
             @Override public Map<String, java.util.List<String>> getResponseHeaders() { return source.getResponseHeaders(); }
-            @Override public void close() throws java.io.IOException { remaining = C.LENGTH_UNSET; source.close(); }
+            @Override public void close() throws java.io.IOException { remaining = C.LENGTH_UNSET; ended = null; source.close(); }
         };
     }
     /**
@@ -154,6 +187,55 @@ public final class MusicCache {
     }
     private long bytes(String id) { long count = 0; for (String key : cache.getKeys()) if (key.startsWith(id + "|")) for (androidx.media3.datasource.cache.CacheSpan span : cache.getCachedSpans(key)) count += span.length; return count; }
     private boolean unmetered() { ConnectivityManager manager = (ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE); return manager != null && manager.getActiveNetwork() != null && !manager.isActiveNetworkMetered(); }
+    private static boolean expired(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause())
+            if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) { int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)cause).responseCode; return code >= 400 && code < 500 && code != 408 && code != 429; }
+        return false;
+    }
+    /**
+     * Fetches the whole playing track at once, whatever the Wi-Fi setting (it is being streamed anyway). Playback
+     * reads the same cache, so a seek finds the part already here or fetches it first. A dropped connection is
+     * retried; an expired link waits for the next resolve, which calls this again with a fresh address.
+     */
+    public void stream(String id, String uri) {
+        final long token;
+        synchronized (this) {
+            if (!id.matches("[A-Za-z0-9_-]{1,160}") || !uri.startsWith("https://")) return;
+            if (id.equals(streamId) && uri.equals(streamUri)) return;
+            if (streaming != null) streaming.cancel();
+            token = ++streamGeneration; streamId = id; streamUri = uri;
+        }
+        synchronized (streamWake) { streamWake.notifyAll(); }
+        streams.execute(() -> fetch(id, uri, token));
+    }
+    private void fetch(String id, String uri, long token) {
+        for (int attempt = 0; ; attempt++) {
+            Downloader downloader;
+            synchronized (this) {
+                if (token != streamGeneration) return;
+                downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), source(id, false)) : new ProgressiveDownloader(MediaItem.fromUri(uri), source(id, false));
+                streaming = downloader;
+            }
+            try {
+                downloader.download(null);
+                synchronized (this) {
+                    if (token != streamGeneration) return;
+                    JSONObject record = entries.optJSONObject(id);
+                    if (record != null && automatic && !"complete".equals(record.optString("state"))) record.put("state", "complete").put("progress", 1).put("bytes", bytes(id)).put("error", "").put("lastUsed", System.currentTimeMillis());
+                }
+                PlaybackDiagnostics.record("stream.download.complete", id, Integer.toString(attempt), null, null);
+                save(); changed(); return;
+            } catch (Exception error) {
+                synchronized (this) { if (token != streamGeneration) return; }
+                if (expired(error) || attempt >= 7) { PlaybackDiagnostics.record("stream.download.failed", id, error.getClass().getSimpleName(), expired(error) ? "expired" : "network", null); synchronized (this) { if (token == streamGeneration) streamUri = ""; } return; }
+                PlaybackDiagnostics.record("stream.download.retry", id, Integer.toString(attempt + 1), error.getClass().getSimpleName(), null);
+                long pause = Math.min(30_000L, 2_000L << attempt), until = System.currentTimeMillis() + pause;
+                synchronized (streamWake) { try { for (long left = pause; left > 0; left = until - System.currentTimeMillis()) { synchronized (this) { if (token != streamGeneration) return; } streamWake.wait(left); } } catch (InterruptedException interrupted) { return; } }
+            } finally {
+                synchronized (this) { if (streaming == downloader) streaming = null; }
+            }
+        }
+    }
     public void listened(String id, String uri) { synchronized (this) { if (!automatic) return; } enqueue(id, uri, false); }
     /** Promote a verified cache entry without fetching it again, including while offline. */
     public synchronized boolean keep(String id) {
@@ -210,7 +292,9 @@ public final class MusicCache {
         for (String id : ids) { if (cache.getCacheSpace() <= limit) break; if (!protectedIds.contains(id) && !queued.containsKey(id)) removeNow(id); }
         save();
     }
-    private synchronized void removeNow(String id) { for (String key : new HashSet<>(cache.getKeys())) if (key.startsWith(id + "|")) cache.removeResource(key); entries.remove(id); }
+    private synchronized void removeNow(String id) {
+        if (id.equals(streamId)) { if (streaming != null) streaming.cancel(); streamGeneration++; streamId = ""; streamUri = ""; }
+        for (String key : new HashSet<>(cache.getKeys())) if (key.startsWith(id + "|")) cache.removeResource(key); entries.remove(id); }
     public void remove(String id) { synchronized (this) { queued.remove(id); if (runningId.equals(id) && running != null) running.cancel(); entries.remove(id); if (protectedIds.contains(id)) removals.add(id); } changed(); downloads.execute(() -> { synchronized (this) { if (!protectedIds.contains(id) && !queued.containsKey(id)) removeNow(id); } save(); changed(); }); }
     public void clear() { synchronized (this) { queued.clear(); if (running != null) running.cancel(); removals.addAll(protectedIds); for (java.util.Iterator<String> it = entries.keys(); it.hasNext();) { it.next(); it.remove(); } } changed(); downloads.execute(() -> { synchronized (this) { for (String key : new HashSet<>(cache.getKeys())) { String id = key.split("\\|", 2)[0]; if (!protectedIds.contains(id) && !queued.containsKey(id)) cache.removeResource(key); } } save(); changed(); }); }
 }
