@@ -1,19 +1,43 @@
 {
-  "version": "1.5.11",
+  "version": "1.5.12",
   "android": {
     "ru": [
-      "Добавлен пункт «Поделиться» в меню плеера."
+      "Добавлена статистика прослушиваний в библиотеке.",
+      "Добавлена синхронизация статистики между устройствами.",
+      "Добавлены логи статистики во вкладке «Дебаг».",
+      "Исправлено отображение сохранённых треков во вкладке «Офлайн».",
+      "Добавлен перевод текста через Яндекс Переводчик.",
+      "Исправлен перевод текста через MyMemory.",
+      "Обновлено хранение переводов текста."
     ],
     "en": [
-      "Added Share to the player menu."
+      "Added listening stats to the Library.",
+      "Added syncing listening stats between devices.",
+      "Added stats logs to the Debug tab.",
+      "Fixed saved tracks not showing in the Offline tab.",
+      "Added lyrics translation with Yandex Translate.",
+      "Fixed lyrics translation with MyMemory.",
+      "Updated how lyrics translations are stored."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлен пункт «Поделиться» в меню плеера."
+      "Добавлена статистика прослушиваний в библиотеке.",
+      "Добавлена синхронизация статистики между устройствами.",
+      "Добавлены логи статистики во вкладке «Дебаг».",
+      "Исправлено отображение сохранённых треков во вкладке «Офлайн».",
+      "Добавлен перевод текста через Яндекс Переводчик.",
+      "Исправлен перевод текста через MyMemory.",
+      "Обновлено хранение переводов текста."
     ],
     "en": [
-      "Added Share to the player menu."
+      "Added listening stats to the Library.",
+      "Added syncing listening stats between devices.",
+      "Added stats logs to the Debug tab.",
+      "Fixed saved tracks not showing in the Offline tab.",
+      "Added lyrics translation with Yandex Translate.",
+      "Fixed lyrics translation with MyMemory.",
+      "Updated how lyrics translations are stored."
     ]
   }
 }
