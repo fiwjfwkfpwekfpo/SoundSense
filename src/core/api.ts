@@ -119,6 +119,8 @@ export interface AppApi {
   accountEncrypted?(): Promise<boolean>;
   audioSettings?: import('./audio/audio-settings').AudioSettingsApi;
   offline?: import('./library/offline').OfflineApi;
+  /** Listening statistics, counted and kept on this device. */
+  stats?: import('./library/stats').StatsApi;
   /** Device-to-device sync (likes, playlists, history, synced settings). */
   sync?: import('./sync/engine').SyncApi;
   cloudAccounts?: import('./sync/cloud-account').CloudAccounts;

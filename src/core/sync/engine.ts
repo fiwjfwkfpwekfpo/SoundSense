@@ -11,11 +11,11 @@ import type { Meta, Stamp } from './merge';
  * On connect the devices compare one digest per collection and exchange only what differs;
  * while connected every change is pushed at once. Each item is merged on its own (merge.ts).
  */
-export type Collection = 'likes' | 'playlists' | 'history' | 'settings';
+export type Collection = 'likes' | 'playlists' | 'history' | 'settings' | 'stats';
 export type SyncCategory = Collection | 'theme' | 'playing';
-export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','settings','theme','playing'];
+export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','stats','settings','theme','playing'];
 const themeKey = (key:string) => /^(appearance|motion)/.test(key);
-const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings'];
+const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings', 'stats'];
 /** Fingerprint slot of a like tombstone the user made by hand; the only removal other devices adopt. */
 export const USER_REMOVAL = 'u';
 const MASS_REMOVAL = 50;
@@ -78,6 +78,8 @@ interface Options {
   play?(track: Track, position: number, playing: boolean): void;
   now?(): number;
   diagnostics?: import('../diagnostics').DiagnosticsApi;
+  /** Listening stats: one chunk of listens per device and day. Every device writes only its own chunks. */
+  stats?: Pick<import('../library/stats').StatsApi, 'syncValues' | 'applyRemote' | 'subscribe'>;
 }
 const hex = (count: number) => [...crypto.getRandomValues(new Uint8Array(count))].map(value => value.toString(16).padStart(2, '0')).join('');
 async function hmac(secret: string, text: string): Promise<string> {
@@ -121,12 +123,13 @@ export function createSync(options: Options): SyncApi {
   const publish = () => { state = build(); for (const listener of listeners) listener(state); };
 
   // ---------- local values ----------
-  function values(collection: Collection): Map<string, unknown> {
+  function values(collection: Collection): ReadonlyMap<string, unknown> {
     const library = options.library.getSnapshot();
     // The value of a like is when it was made, so every device orders "Liked" the same way.
     if (collection === 'likes') return new Map(library.tracks.filter(track => track.liked && syncable(track)).map(track => [track.id, track.likedAt ?? 1]));
     if (collection === 'playlists') return new Map(library.playlists.filter(playlist => playlist.kind === 'playlist').map(playlist => [playlist.id, { title: playlist.title, trackIds: playlist.trackIds.filter(id => syncable(options.library.getTrack(id))) }]));
     if (collection === 'history') return new Map(library.history.filter(id => syncable(options.library.getTrack(id))).map(id => [id, 1]));
+    if (collection === 'stats') return options.stats?.syncValues(saved.device.id) ?? new Map();
     const settings = options.settings.getSnapshot();
     return new Map(options.syncedSettings().filter(key => key in settings).map(key => [key, settings[key]]));
   }
@@ -152,11 +155,14 @@ export function createSync(options: Options): SyncApi {
     if (!applying && options.library.applyRemote) queueMicrotask(() => { if (!disposed) options.library.applyRemote?.({ liked: { add: restore, remove: [] } }); });
   }
   /** Restamps changed items; returns what changed since the last look, per collection. */
+  let stampedStats: ReadonlyMap<string, unknown> | undefined;
   function restamp(): Partial<Record<Collection, string[]>> {
     const time = now(), changed: Partial<Record<Collection, string[]>> = {};
     for (const collection of COLLECTIONS) {
       if (!active(collection)) continue;
       const before = saved.meta[collection], current = values(collection);
+      // Stats are the largest collection: fingerprint them only after they changed.
+      if (collection === 'stats') { if (before && current === stampedStats) continue; stampedStats = current; }
       let next: Record<string, Stamp>;
       if (collection === 'history') {
         // History is ordered by play time. Entries that fall off the end are not "removed".
@@ -183,15 +189,17 @@ export function createSync(options: Options): SyncApi {
       const m = meta[key]; if (!m) continue;
       if (!include(collection,key)) continue;
       out[key] = isGone(m) ? { m } : { m, v: current.get(key) };
-      const ids = collection === 'playlists' ? (current.get(key) as { trackIds?: string[] } | undefined)?.trackIds ?? [] : collection === 'settings' ? [] : [key];
+      const ids = collection === 'playlists' ? (current.get(key) as { trackIds?: string[] } | undefined)?.trackIds ?? [] : collection === 'settings' || collection === 'stats' ? [] : [key];
       for (const id of ids) { const track = options.library.getTrack(id); if (syncable(track)) tracks.set(id, portable(track)); }
     }
     return { entries: out, tracks: [...tracks.values()] };
   }
   /** Sends items in small batches: a data channel message must stay well below 256 KB. */
   function sendItems(connections: readonly SyncConnection[], collection: Collection, keys: readonly string[]) {
-    for (let index = 0; index < keys.length; index += BATCH) {
-      const batch = entries(collection, keys.slice(index, index + BATCH));
+    // A day of listens weighs much more than a like.
+    const size = collection === 'stats' ? 8 : BATCH;
+    for (let index = 0; index < keys.length; index += size) {
+      const batch = entries(collection, keys.slice(index, index + size));
       if (!Object.keys(batch.entries).length) continue;
       for (const connection of connections) connection.send({ t: 'items', collection, ...batch });
     }
@@ -218,7 +226,7 @@ export function createSync(options: Options): SyncApi {
     const changes: RemoteChanges = { tracks: [...valid.values()], deviceOnly: id => !syncable(options.library.getTrack(id)) };
     let ignored = 0;
     const likeTimes: Record<string, number> = {};
-    const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {};
+    const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {}, chunks: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
       const {m,v} = entry;
@@ -229,6 +237,11 @@ export function createSync(options: Options): SyncApi {
         if (local?.liked && v < (local.likedAt ?? Infinity)) { likeTimes[key] = v; if (!add.includes(key)) add.push(key); }
       }
       if (!remoteWins(meta[key], m)) continue;
+      if (collection === 'stats') {
+        // This device's own listens are kept here; a stale copy coming back is answered with ours.
+        if (isGone(m) || key.startsWith(`${saved.device.id}:`) || !options.stats) continue;
+        chunks[key] = v; continue;
+      }
       // Only removals a user made by hand are adopted; unmarked tombstones (older versions, lost data) are ignored.
       if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) { ignored++; continue; }
       if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') { if (isGone(m)) remove.push(key); else if (!add.includes(key)) add.push(key); if (typeof v === 'number' && Number.isFinite(v) && v > 1) likeTimes[key] = v; } }
@@ -240,6 +253,7 @@ export function createSync(options: Options): SyncApi {
       meta[key] = m;
     }
     if (ignored) options.diagnostics?.record('sync', 'likes.unmarkedRemovalIgnored', { count: ignored }, 'warn');
+    if (collection === 'stats' && Object.keys(chunks).length) for (const key of options.stats!.applyRemote(chunks, saved.device.id)) meta[key] = received[key]!.m;
     // A batch that would wipe a large part of the likes at once is held back, whatever its marks say.
     const likedNow = collection === 'likes' ? options.library.getSnapshot().tracks.filter(track => track.liked).length : 0;
     if (collection === 'likes' && remove.length > MASS_REMOVAL && remove.length > likedNow * .2) {
@@ -375,7 +389,8 @@ export function createSync(options: Options): SyncApi {
     status(value) { cloudStatus = value; publish(); },
     snapshot() {
       restamp();
-      const collections = Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, entries(collection, Object.keys(saved.meta[collection] ?? {}))]));
+      // Other devices' listens are in their own files.
+      const collections = Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, entries(collection, Object.keys(saved.meta[collection] ?? {}).filter(key => collection !== 'stats' || key.startsWith(`${saved.device.id}:`)))]));
       return JSON.stringify({device:saved.device.id, members:saved.members, collections});
     },
     apply(plain, device) {
@@ -401,7 +416,7 @@ export function createSync(options: Options): SyncApi {
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => { const keys = restamp(); const connections = authed().map(peer => peer.connection); if (!connections.length) return; for (const [collection, list] of Object.entries(keys)) sendItems(connections, collection as Collection, list!); }, 400);
   };
-  const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed)];
+  const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed), ...(options.stats ? [options.stats.subscribe(changed)] : [])];
   let nowTimer: ReturnType<typeof setTimeout> | undefined, lastNow = '';
   if (options.subscribePlayer) subscriptions.push(options.subscribePlayer(() => {
     clearTimeout(nowTimer);

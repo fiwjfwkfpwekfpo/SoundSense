@@ -7,8 +7,16 @@
   import Icon from '../ui/icons/Icon.svelte';
   const ui = useModel();
   let entries = $state.raw<readonly DiagnosticEntry[]>(ui.api.diagnostics?.getSnapshot() ?? []), busy = $state(false);
-  let errorsOnly = $state(false);
-  const visible = $derived([...entries].reverse().filter(entry => !errorsOnly || entry.level !== 'info').slice(0, 100));
+  let errorsOnly = $state(false), statsOnly = $state(false);
+  const visible = $derived([...entries].reverse().filter(entry => (!errorsOnly || entry.level !== 'info') && (!statsOnly || entry.scope === 'stats')).slice(0, 100));
+  let statsState = $state(ui.api.stats?.inspect());
+  onMount(() => ui.api.stats?.subscribe(() => statsState = ui.api.stats?.inspect()));
+  async function exportStats() {
+    if (!ui.api.stats || busy) return; busy = true;
+    try { ui.api.stats.flush(); const result = await ui.api.files.saveJson(`SoundSense-stats-${new Date().toISOString().slice(0,10)}.json`, ui.api.stats.exportJson(), 'diagnostics'); if (result === 'saved') ui.notify('diagnostics.exportSaved'); }
+    catch (error) { ui.api.diagnostics?.record('stats', 'export.failed', errorDetails(error), 'error'); ui.notify('diagnostics.exportFailed'); }
+    finally { busy = false; }
+  }
   onMount(() => ui.api.diagnostics?.subscribe(value => entries = value));
   async function exportLog() {
     if (!ui.api.diagnostics || busy) return; busy = true;
@@ -32,8 +40,11 @@
     <label class="filter"><input type="checkbox" checked={trace.clock} onchange={event => trace.set('clock', event.currentTarget.checked)} />{ui.t('trace.clock')}</label>
     <label class="filter"><input type="checkbox" checked={trace.beat} onchange={event => trace.set('beat', event.currentTarget.checked)} />{ui.t('trace.beat')}</label>
     <label class="filter"><input type="checkbox" checked={trace.hud} onchange={event => trace.set('hud', event.currentTarget.checked)} />{ui.t('trace.hud')}</label></section>{/if}
+  {#if statsState}<section class="profile" data-stats><h2>{ui.t('statsDebug.title')}</h2><p class="hint">{ui.t('statsDebug.state', { rows: statsState.rows, months: statsState.months.length })}<br />{ui.t('statsDebug.remote', { rows: statsState.remoteRows, days: statsState.remoteDays })}{#if statsState.open}<br />{ui.t('statsDebug.open', { track: ui.api.library.getTrack(statsState.open.trackId)?.title ?? statsState.open.trackId, heard: statsState.open.heard })}{/if}</p>
+    <div class="actions"><Button wide variant="secondary" onclick={() => statsState = ui.api.stats?.inspect()}>{ui.t('statsDebug.refresh')}</Button><Button wide variant="secondary" disabled={busy} onclick={exportStats}>{ui.t('statsDebug.export')}</Button></div></section>{/if}
   <div class="actions"><Button wide disabled={busy} onclick={exportLog}>{ui.t(busy ? 'diagnostics.exporting' : 'diagnostics.export')}</Button><Button wide variant="secondary" onclick={() => ui.api.diagnostics?.clear()}>{ui.t('diagnostics.clear')}</Button></div>
   <label class="filter"><input type="checkbox" bind:checked={errorsOnly} />{ui.t('diagnostics.errorsOnly')}</label>
+  <label class="filter"><input type="checkbox" bind:checked={statsOnly} />{ui.t('statsDebug.only')}</label>
   <p class="count">{ui.t('diagnostics.count', { count: entries.length })}</p>
   <div class="entries">{#each visible as entry (entry.id)}<article data-level={entry.level}><header><strong>{entry.scope} · {entry.event}</strong><time>{new Date(entry.at).toLocaleTimeString(ui.locale)}</time></header><pre>{JSON.stringify(entry.data, null, 2)}</pre></article>{/each}</div>
   {#if !visible.length}<p class="hint">{ui.t('diagnostics.empty')}</p>{/if}

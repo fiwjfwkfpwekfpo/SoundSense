@@ -36,6 +36,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'chartSc', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartSc' },
   { key: 'chartDefault', section: 'home', type: 'select', default: 'ya', sync: true, label: 'setting.chartDefault', options: [
     { value: 'ya', label: 'source.ya' }, { value: 'spotify', label: 'source.spotify' }, { value: 'sc', label: 'source.sc' }] },
+  { key: 'listeningStats', section: 'home', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.listeningStats', hint: 'setting.listeningStatsHint', since: '1.5.12' },
   { key: 'onboardingDone', section: 'home', type: 'toggle', default: false, sync: false, label: 'onboarding.skip', hidden: true },
   { key: 'backgroundPromptSeen', section: 'playback', type: 'toggle', default: false, sync: false, label: 'background.title', hidden: true },
   // Desktop only: what the window's close button does (asked on the first close).

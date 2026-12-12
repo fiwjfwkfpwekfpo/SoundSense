@@ -1,6 +1,6 @@
 export type Tab = 'home' | 'library' | 'search' | 'settings';
 export const tabs: readonly Tab[] = ['home', 'library', 'search', 'settings'];
-export type Route = { name: Exclude<Tab, 'library'> | 'liked' } | { name: 'updates' | 'diagnostics' | 'plugins' } | { name: 'plugin'; id: string } | { name: 'playlist'; id: string } | { name: 'library'; tab?: 'playlists' | 'history' | 'downloaded' | 'local' } | { name: 'artist'; id: string } | { name: 'album'; id: string } | { name: 'collection'; id: 'recommendations' | 'history' } | { name: 'import'; source?: string; link?: string; destination?: string };
+export type Route = { name: Exclude<Tab, 'library'> | 'liked' } | { name: 'updates' | 'diagnostics' | 'plugins' } | { name: 'plugin'; id: string } | { name: 'playlist'; id: string } | { name: 'library'; tab?: 'playlists' | 'history' | 'downloaded' | 'local' | 'stats' } | { name: 'artist'; id: string } | { name: 'album'; id: string } | { name: 'collection'; id: 'recommendations' | 'history' } | { name: 'import'; source?: string; link?: string; destination?: string };
 export type Overlay = 'player' | 'queue' | 'lyrics';
 export interface RouteEntry { route: Route; key: number; scroll: number }
 export interface NavigationSnapshot<S> { activeTab: Tab; tabs: Record<Tab, readonly RouteEntry[]>; overlays: readonly Overlay[]; sheet: S | null; sheets: readonly S[] }

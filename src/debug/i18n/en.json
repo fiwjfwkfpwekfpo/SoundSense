@@ -27,5 +27,12 @@
   "trace.hint": "For bugs that show only on some tracks. Turn on what you need, play a track where it happens, wait for the jerk (or switch a few tracks) and save the log. Each track gets a summary, and each jerk its own entry with the cause: a player clock jump, a long frame or the animation itself.",
   "trace.clock": "Waveform and smooth lyrics (player clock)",
   "trace.beat": "Beat sparks and glow",
-  "trace.hud": "Show over the app"
+  "trace.hud": "Show over the app",
+  "statsDebug.title": "Listening stats",
+  "statsDebug.state": "Rows: {rows}, months: {months}",
+  "statsDebug.open": "Counting now: {track}, {heard} s",
+  "statsDebug.refresh": "Refresh",
+  "statsDebug.export": "Export stats (JSON)",
+  "statsDebug.only": "Stats only",
+  "statsDebug.remote": "From other devices: rows {rows}, days {days}"
 }

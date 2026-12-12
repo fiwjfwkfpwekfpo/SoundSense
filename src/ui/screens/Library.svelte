@@ -8,10 +8,12 @@
   import Icon from '../icons/Icon.svelte';
   import Cover from '../components/library/Cover.svelte';
   import AlbumCard from '../components/library/AlbumCard.svelte';
+  import Stats from './Stats.svelte';
   import { albums, artists, isLocal } from '../library-groups';
   import type { Track } from '../../core/types';
   const ui = useModel();
-  let { tab }: { tab?: 'playlists' | 'history' | 'downloaded' | 'local' } = $props();
+  let { tab }: { tab?: 'playlists' | 'history' | 'downloaded' | 'local' | 'stats' } = $props();
+  let statsOn = $derived(!!ui.api.stats && ui.settings.values.listeningStats === true);
   let selected = $derived(tab);
   let playlists = $derived((ui.library?.playlists ?? []).filter(playlist => playlist.kind !== 'liked'));
   let liked = $derived((ui.library?.tracks ?? []).filter(track => track.liked));
@@ -30,7 +32,7 @@
   let localView = $state<'albums' | 'artists' | 'tracks'>((ui.nav.view.localView as 'albums' | 'artists' | 'tracks') ?? 'albums');
   $effect(() => { ui.nav.view.localView = localView; });
   let localAlbums = $derived(selected === 'local' ? albums(localTracks) : []), localArtists = $derived(selected === 'local' ? artists(localTracks) : []);
-  let tracks = $derived(selected === 'playlists' ? [] : selected === 'history' ? (ui.library?.history ?? []).flatMap(id => { const t = ui.api.library.getTrack(id); return t ? [t] : []; }) :
+  let tracks = $derived(selected === 'playlists' || selected === 'stats' ? [] : selected === 'history' ? (ui.library?.history ?? []).flatMap(id => { const t = ui.api.library.getTrack(id); return t ? [t] : []; }) :
     (ui.library?.tracks ?? []).filter(t => selected === 'downloaded' ? playsOffline(t) : t.sources.some(s => s.kind === 'local')));
 </script>
 <section class="screen" aria-label={ui.t('nav.library')}>
@@ -42,11 +44,13 @@
       <span class="card-copy"><strong>{ui.t('nav.liked')}</strong><span>{ui.count(liked.length)}</span><small>{ui.t('library.likesHint')}</small></span><Icon name="chevron-right" size="s" />
     </button>
     <div class="sections">
-      {#each [{ id: 'playlists', icon: 'folder', count: playlists.length }, { id: 'history', icon: 'clock', count: ui.library?.history.length ?? 0 }, ...(localTracks.length ? [{ id: 'local', icon: 'folder', count: localTracks.length }] : []), { id: 'downloaded', icon: 'download', count: offline.length }] as section}
-        <button class="section-card" data-testid={`library-${section.id}`} onclick={() => ui.nav.go({ name: 'library', tab: section.id as 'playlists' | 'history' | 'downloaded' | 'local' })}><span class="section-icon"><Icon name={section.icon as 'folder' | 'clock' | 'download'} size="l" /></span><strong>{ui.t(`library.${section.id}`)}</strong><span>{section.id === 'playlists' ? ui.t('library.playlistCount', { count: section.count }) : ui.count(section.count)}</span></button>
+      {#each [{ id: 'playlists', icon: 'folder', count: playlists.length }, { id: 'history', icon: 'clock', count: ui.library?.history.length ?? 0 }, ...(localTracks.length ? [{ id: 'local', icon: 'folder', count: localTracks.length }] : []), ...(statsOn ? [{ id: 'stats', icon: 'chart', count: 0 }] : []), { id: 'downloaded', icon: 'download', count: offline.length }] as section}
+        <button class="section-card" data-testid={`library-${section.id}`} onclick={() => ui.nav.go({ name: 'library', tab: section.id as 'playlists' | 'history' | 'downloaded' | 'local' | 'stats' })}><span class="section-icon"><Icon name={section.icon as 'folder' | 'clock' | 'download' | 'chart'} size="l" /></span><strong>{ui.t(`library.${section.id}`)}</strong><span>{section.id === 'playlists' ? ui.t('library.playlistCount', { count: section.count }) : section.id === 'stats' ? ui.t('stats.cardHint') : ui.count(section.count)}</span></button>
       {/each}
     </div>
     {#if playlists.length}<button class="section-heading recent" onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })}><h2>{ui.t('library.yourPlaylists')}</h2><Icon name="chevron-right" size="s" /></button><div class="grid">{#each playlists.slice(0, 4) as playlist}<PlaylistCard {playlist} />{/each}</div>{/if}
+  {:else if selected === 'stats'}
+  <Stats />
   {:else}
   <p class="subtitle">{ui.t('library.subtitle')}</p>
   {#if selected === 'downloaded' && pending}<p class="cache-hint">{ui.t('offline.pending', { count: pending })}</p>{/if}

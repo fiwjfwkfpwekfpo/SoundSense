@@ -4,7 +4,8 @@ import { createSettings } from '../../../../src/core/settings/settings';
 import { createSync } from '../../../../src/core/sync/engine';
 import type { OpenEndpoint, SyncConnection, SyncEndpoint } from '../../../../src/core/sync/engine';
 import { digest, fingerprint, newerHere, normalizeCode, pairingCode, remoteWins, stamp } from '../../../../src/core/sync/merge';
-import type { Track } from '../../../../src/core/types';
+import type { PlayerState, Track } from '../../../../src/core/types';
+import { createStats } from '../../../../src/core/library/stats';
 
 const track = (id: string, kind: 'sc' | 'local' = 'sc'): Track => ({ id, title: `Title ${id}`, artist: { id: `a-${id}`, name: `Artist ${id}`, artwork: { seed: 1, variant: 'terrain' } }, duration: 200, sources: [{ kind, externalId: id }], explicit: false, liked: false, downloaded: false, addedAt: 1, artwork: { seed: 1, variant: 'terrain' } } as Track);
 
@@ -63,7 +64,7 @@ const realTick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async (ms = 3000, step = 50) => { for (let spent = 0; spent < ms; spent += step) { await vi.advanceTimersByTimeAsync(step); for (let turn = 0; turn < 80; turn++) await realTick(); } };
 
 
-async function link(a: ReturnType<typeof device>, b: ReturnType<typeof device>) {
+async function link(a: Pick<ReturnType<typeof device>, 'sync'>, b: Pick<ReturnType<typeof device>, 'sync'>) {
   await a.sync.showCode(); await settle(100);
   const joined = b.sync.join((a.sync.getSnapshot().linking as { code: string }).code); await settle(); await joined;
 }
@@ -251,5 +252,44 @@ describe('device sync under failures', () => {
     net.partition(); await settle(60_000, 1000);
     net.heal(); pc.sync.nudge(); await settle(3000);
     expect(pc.sync.getSnapshot().devices[0]!.online).toBe(true);
+  });
+});
+
+describe('listening stats sync', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); vi.setSystemTime(new Date(2026, 11, 12, 12, 0)); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function statsDevice(name: string, net: ReturnType<typeof network>, rows: unknown[]) {
+    const library = createLibrary(), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false });
+    library.addTracks([track('1'), track('2')]);
+    const store = new Map<string, string>([['ss_stats_v1', JSON.stringify(['2026-12'])], ['ss_stats_v1_2026-12', JSON.stringify(rows)]]);
+    let state: PlayerState = { queue: [], currentIndex: -1, trackId: null, position: 0, playing: false, shuffle: false, repeat: 'off' };
+    const listeners = new Set<(value: PlayerState) => void>();
+    const stats = createStats({ library, player: { getSnapshot: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } }, storage: { getItem: key => store.get(key) ?? null, setItem: (key, value) => void store.set(key, value) }, device: name === 'PC' ? 'desktop' : 'phone' });
+    const sync = createSync({ library, settings, stats, syncedSettings: () => [], open: net.open, device: { name, kind: name === 'PC' ? 'desktop' : 'phone' } });
+    const set = (next: Partial<PlayerState>) => { state = { ...state, ...next }; for (const listener of listeners) listener(state); };
+    return { library, settings, sync, stats, set };
+  }
+
+  it('exchanges each device\'s listens and keeps sending new ones', async () => {
+    const net = network(), day = new Date(2026, 11, 10, 20).getTime();
+    const pc = statsDevice('PC', net, [[day, '1', 200, 200, 'sc', 'desktop', 0]]), phone = statsDevice('Phone', net, [[day + 1000, '2', 150, 200, 'ya', 'phone', 0], [day + 5000, '1', 10, 200, 'ya', 'phone', 1]]);
+    await link(pc, phone); await settle();
+    expect(pc.stats.inspect()).toMatchObject({ rows: 1, remoteRows: 2, remoteDays: 1 });
+    expect(phone.stats.inspect()).toMatchObject({ rows: 2, remoteRows: 1 });
+    expect(pc.stats.report('all').devices.map(item => item.kind).sort()).toEqual(['desktop', 'phone']);
+    expect(phone.stats.report('all').plays).toBe(2);
+
+    pc.set({ trackId: '2', playing: true, position: 0 });
+    for (let second = 1; second <= 40; second++) { await vi.advanceTimersByTimeAsync(1000); pc.set({ position: second }); }
+    pc.set({ trackId: null, playing: false }); await settle(5000);
+    expect(phone.stats.inspect().remoteRows).toBe(2);
+    expect(phone.stats.report('all').plays).toBe(3);
+  });
+
+  it('refuses a damaged chunk and never takes its own listens from elsewhere', () => {
+    const net = network(), pc = statsDevice('PC', net, []);
+    const self = pc.sync.getSnapshot().device.id;
+    expect(pc.stats.applyRemote({ [`${self}:2026-12-10`]: [[1, '1', 5, 5, 'sc', 'phone', 0]], 'abcdefabcdefabcd:2026-12-10': [['bad']], 'abcdefabcdefabcd:2026-12-11': [[1, '1', 5, 5, 'sc', 'phone', 0]] }, self)).toEqual(['abcdefabcdefabcd:2026-12-11']);
   });
 });

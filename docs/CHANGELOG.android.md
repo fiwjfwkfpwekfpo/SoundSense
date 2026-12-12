@@ -1,7 +1,10 @@
 # Изменения SoundSense для Android
 
-## 1.5.12 — 11 декабря 2026
+## 1.5.12 — 12 декабря 2026
 
+- Добавлена статистика прослушиваний в библиотеке. <!-- en: Added listening stats to the Library. -->
+- Добавлена синхронизация статистики между устройствами. <!-- en: Added syncing listening stats between devices. -->
+- Добавлены логи статистики во вкладке «Дебаг». <!-- en: Added stats logs to the Debug tab. -->
 - Исправлено отображение сохранённых треков во вкладке «Офлайн». <!-- en: Fixed saved tracks not showing in the Offline tab. -->
 - Добавлен перевод текста через Яндекс Переводчик. <!-- en: Added lyrics translation with Yandex Translate. -->
 - Исправлен перевод текста через MyMemory. <!-- en: Fixed lyrics translation with MyMemory. -->
