@@ -27,7 +27,7 @@ for (const { language, width, mobile } of [
       const playback = group.getByRole('checkbox', { name: strings.playback, exact: true });
       await expect(playback).toBeVisible();
       const checkboxes = group.getByRole('checkbox');
-      await expect(checkboxes).toHaveCount(6);
+      await expect(checkboxes).toHaveCount(7);
       const sizes = await checkboxes.evaluateAll(nodes => nodes.map(node => {
         const style = getComputedStyle(node);
         const { width, height } = style;
@@ -38,7 +38,7 @@ for (const { language, width, mobile } of [
       expect(reference!.width).toBeGreaterThan(0);
       expect(reference!.width).toBe(reference!.token);
       expect(reference!.height).toBe(reference!.token);
-      expect(sizes).toEqual(Array(6).fill(reference));
+      expect(sizes).toEqual(Array(7).fill(reference));
     });
   });
 }
