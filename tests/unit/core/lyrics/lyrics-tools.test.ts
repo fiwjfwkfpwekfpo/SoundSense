@@ -15,7 +15,8 @@ it('falls back after misaligned lines and caches the aligned result', async () =
   expect(text).toHaveBeenCalledTimes(4);
   tools.setOffset(lyrics, -.3);
   expect(tools.offset(lyrics)).toBe(-.3);
-  expect(tools.offset({ ...lyrics, creditKey: 'other' })).toBe(0);
+  expect(tools.offset({ ...lyrics, creditKey: 'other' })).toBe(-.3);
+  expect(tools.offset({ ...lyrics, trackId: 'other' })).toBe(0);
   tools.clear();
   expect(tools.offset(lyrics)).toBe(0);
 });

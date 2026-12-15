@@ -21,9 +21,9 @@ for (const width of [412, 900]) {
     });
     expect(onSameRow).toBe(width >= 640);
     await page.getByRole('button',{name:'Позже',exact:true}).click();
-    await expect(page.locator('.tools output')).toHaveText('0.1 с');
+    await expect(page.locator('.tools output')).toHaveText('+0.1');
     await page.getByRole('button',{name:'Сброс',exact:true}).click();
-    await expect(page.locator('.tools output')).toHaveText('0.0 с');
+    await expect(page.locator('.tools output')).toHaveText('0.0');
     await translate.click(); await expect(line).not.toContainText('Translation');
   });
 }

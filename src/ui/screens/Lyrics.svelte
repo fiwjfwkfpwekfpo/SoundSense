@@ -60,7 +60,16 @@
     offset = Math.round(value * 10) / 10;
     ui.api.lyricsTools?.setOffset(lyrics, offset);
   }
-  let pressedAt = 0;
+  // Tap: 0.1 s. Hold: repeats, then faster.
+  let repeat: ReturnType<typeof setTimeout> | undefined;
+  function hold(step: number) {
+    stopHold();
+    let count = 0;
+    const run = () => { adjust(offset + step); count++; repeat = setTimeout(run, count < 2 ? 400 : count < 12 ? 90 : 40); };
+    run();
+  }
+  function stopHold() { clearTimeout(repeat); repeat = undefined; }
+  $effect(() => stopHold);
   function live() {
     const clock = ui.api.player.livePosition?.() ?? { position: ui.position, rate: 1, playing: ui.clock.playing };
     return { ...clock, position: clock.position - offset };
@@ -187,8 +196,10 @@
   {#if !embedded}<header><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>{/if}
   {#if lyrics}<div class="tools"><button aria-pressed={bilingual} disabled={lyrics.language === target} title={lyrics.language === target ? ui.t('lyrics.sameLanguage') : undefined} onclick={() => ui.settings.set('showTranslation', !ui.settings.values.showTranslation)}>{ui.t('lyrics.translate')}</button>
     {#if lyrics.synced !== false}
-      {#each [-1, 1] as step}<button aria-label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={() => pressedAt = performance.now()} onpointercancel={() => pressedAt = 0} onclick={event => { adjust(offset + step * (event.detail && pressedAt && performance.now() - pressedAt >= 450 ? .5 : .1)); pressedAt = 0; }}>{step < 0 ? '−' : '+'}</button>{/each}
-      <output>{offset.toFixed(1)} {ui.t('lyrics.seconds')}</output><button onclick={() => adjust(0)}>{ui.t('lyrics.reset')}</button>
+      <div class="offset" class:changed={offset !== 0}>
+        {#each [-1, 1] as step}<button class="icon-button" style:order={step < 0 ? 0 : 2} aria-label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); hold(step * .1); } }} onpointerup={stopHold} onpointercancel={stopHold} onlostpointercapture={stopHold} oncontextmenu={event => event.preventDefault()} onclick={event => { if (!event.detail) adjust(offset + step * .1); }}><Icon name={step < 0 ? 'chevron-left' : 'chevron-right'} size="s" /></button>{/each}
+        <button class="value" style:order={1} title={ui.t('lyrics.reset')} aria-label={ui.t('lyrics.reset')} onclick={() => adjust(0)}><output>{offset > 0 ? '+' : ''}{offset.toFixed(1)}</output></button>
+      </div>
     {/if}
     {#if bilingual && !translated.length && !translationFailed}<span role="status">{ui.t('lyrics.translating')}</span>{/if}
     {#if translationFailed}<span role="status">{ui.t('lyrics.noTranslation')}</span><button onclick={() => translationRetry++}>{ui.t('state.retry')}</button>{/if}
@@ -203,6 +214,10 @@
   @container (min-width: 640px) { .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-inline: var(--space-4); }
   .tools button { min-height: var(--touch-size); padding-inline: var(--space-2); }
+  .offset { display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--color-surface-2); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .tools .offset button { min-width: var(--touch-size); padding-inline: 0; }
+  .offset .value { min-width: calc(var(--touch-size) * 1.2); font-variant-numeric: tabular-nums; font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); }
+  .offset.changed .value { color: var(--color-text); }
   .plain-text p { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); color: var(--color-text); padding: 0 calc(var(--space-6) + var(--inset-left)); margin: 0 0 var(--space-1); }
   .plain-text p.gap { margin-bottom: var(--space-3); }
   .lyrics.embedded { position: relative; inset: auto; height: 100%; background: transparent; --dock-height: 0px; }

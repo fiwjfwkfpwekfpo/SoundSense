@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.5.13 — 15 декабря 2026
+
+- Исправлен сброс сдвига таймингов текста. <!-- en: Fixed the lyrics timing offset resetting. -->
+- Обновлена регулировка таймингов текста. <!-- en: Updated the lyrics timing control. -->
+
 ## 1.5.12 — 12 декабря 2026
 
 - Добавлена статистика прослушиваний в библиотеке. <!-- en: Added listening stats to the Library. -->

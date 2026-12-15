@@ -14,6 +14,7 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
   try { entries = JSON.parse(storage?.getItem(key) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
   try { translations = JSON.parse(storage?.getItem(translationsKey) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
   const id = (lyrics: Lyrics, language?: string) => JSON.stringify([lyrics.trackId, lyrics.providerId ?? lyrics.creditKey, language]);
+  const offsetId = (lyrics: Lyrics) => JSON.stringify([lyrics.trackId]);
   function read(k: string) {
     const entry = entries[k];
     if (entry && Date.now() - entry.at < 30 * 86400000) return entry;
@@ -34,8 +35,9 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
   }
   return {
     clear() { entries = {}; translations = {}; storage?.removeItem(key); storage?.removeItem(translationsKey); },
-    offset(lyrics: Lyrics) { return read(id(lyrics))?.offset ?? 0; },
-    setOffset(lyrics: Lyrics, offset: number) { save(id(lyrics), { offset, at: Date.now() }); },
+    // The offset belongs to the track: a better lyrics source arriving later keeps it.
+    offset(lyrics: Lyrics) { return read(offsetId(lyrics))?.offset ?? read(id(lyrics))?.offset ?? 0; },
+    setOffset(lyrics: Lyrics, offset: number) { delete entries[id(lyrics)]; save(offsetId(lyrics), { offset, at: Date.now() }); },
     async translate(lyrics: Lyrics, target: string, order: unknown, signal: AbortSignal) {
       signal.throwIfAborted();
       const methods = methodsInOrder(order);
