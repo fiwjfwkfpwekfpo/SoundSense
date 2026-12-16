@@ -1,29 +1,23 @@
 {
-  "version": "1.5.14",
+  "version": "1.5.15",
   "android": {
     "ru": [
-      "Исправлено появление сообщения о подписке вместо текста песни.",
-      "Исправлено зависание перевода текста.",
-      "Оптимизирован перевод текста.",
-      "Добавлены логи перевода во вкладке «Дебаг»."
+      "Обновлено меню настроек.",
+      "Добавлены логи синхронизации во вкладке «Дебаг»."
     ],
     "en": [
-      "Fixed a subscription notice showing instead of the lyrics.",
-      "Fixed lyrics translation getting stuck.",
-      "Optimized lyrics translation.",
-      "Added translation logs to the Debug tab."
+      "Updated the settings menu.",
+      "Added sync logs to the Debug tab."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлено появление сообщения о подписке вместо текста песни.",
-      "Оптимизирован перевод текста.",
-      "Добавлены логи перевода во вкладке «Дебаг»."
+      "Обновлено меню настроек.",
+      "Добавлены логи синхронизации во вкладке «Дебаг»."
     ],
     "en": [
-      "Fixed a subscription notice showing instead of the lyrics.",
-      "Optimized lyrics translation.",
-      "Added translation logs to the Debug tab."
+      "Updated the settings menu.",
+      "Added sync logs to the Debug tab."
     ]
   }
 }
