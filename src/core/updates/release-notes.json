@@ -1,23 +1,29 @@
 {
-  "version": "1.5.13",
+  "version": "1.5.14",
   "android": {
     "ru": [
-      "Исправлен сброс сдвига таймингов текста.",
-      "Обновлена регулировка таймингов текста."
+      "Исправлено появление сообщения о подписке вместо текста песни.",
+      "Исправлено зависание перевода текста.",
+      "Оптимизирован перевод текста.",
+      "Добавлены логи перевода во вкладке «Дебаг»."
     ],
     "en": [
-      "Fixed the lyrics timing offset resetting.",
-      "Updated the lyrics timing control."
+      "Fixed a subscription notice showing instead of the lyrics.",
+      "Fixed lyrics translation getting stuck.",
+      "Optimized lyrics translation.",
+      "Added translation logs to the Debug tab."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлен сброс сдвига таймингов текста.",
-      "Обновлена регулировка таймингов текста."
+      "Исправлено появление сообщения о подписке вместо текста песни.",
+      "Оптимизирован перевод текста.",
+      "Добавлены логи перевода во вкладке «Дебаг»."
     ],
     "en": [
-      "Fixed the lyrics timing offset resetting.",
-      "Updated the lyrics timing control."
+      "Fixed a subscription notice showing instead of the lyrics.",
+      "Optimized lyrics translation.",
+      "Added translation logs to the Debug tab."
     ]
   }
 }
