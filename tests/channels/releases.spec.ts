@@ -25,8 +25,9 @@ test('debug and plugins load independently from the single production build', as
   await page.route('https://**/*', route => route.fulfill({ status: 503, body: 'Offline for isolated release test' }));
   await actualApp(page);
   await goTab(page, 'Настройки');
-  const tabs = page.getByRole('tab');
-  await expect(tabs.last()).toHaveText('Дебаг');
+  const back = page.getByTestId('settings-back'); if (await back.isVisible()) await back.click();
+  await expect(page.getByRole('tab').last()).toHaveAccessibleName('Дебаг');
+  await settingsTab(page, 'Оформление');
   for (const name of ['Фон в такт музыке', 'Частицы', 'Живые обложки', 'Видео из Яндекс Музыки']) {
     const toggle = page.getByRole('switch', { name, exact: true });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
