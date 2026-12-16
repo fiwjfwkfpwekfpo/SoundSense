@@ -93,6 +93,8 @@ const portable = (track: Track): Track => ({ ...track, sources: track.sources.fi
 type Message = { t: string; [key: string]: unknown };
 
 export function createSync(options: Options): SyncApi {
+  const log = (event: string, data: Record<string, unknown> = {}, level: 'info' | 'warn' = 'info') => options.diagnostics?.record('sync', event, data, level);
+  const short = (id?: string) => id?.slice(0, 6);
   const now = options.now ?? Date.now;
   let saved: Saved;
   try { saved = JSON.parse(options.storage?.getItem(STORAGE_KEY) ?? 'null'); } catch { saved = undefined as unknown as Saved; }
@@ -203,6 +205,7 @@ export function createSync(options: Options): SyncApi {
       if (!Object.keys(batch.entries).length) continue;
       for (const connection of connections) connection.send({ t: 'items', collection, ...batch });
     }
+    if (keys.length) log('items.sent', { collection, count: keys.length, peers: connections.length });
   }
   const hashes = () => Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, digest(saved.meta[collection] ?? {})]));
   function mergeMembers(remote: unknown): void {
@@ -280,7 +283,7 @@ export function createSync(options: Options): SyncApi {
     const message = raw as Message;
     peer.seen = now();
     if (message.t === 'hello') {
-      if (message.group !== saved.group.id || typeof message.id !== 'string' || typeof message.nonce !== 'string' || saved.members[message.id]?.del) { peer.connection.close(); return; }
+      if (message.group !== saved.group.id || typeof message.id !== 'string' || typeof message.nonce !== 'string' || saved.members[message.id]?.del) { log('hello.rejected', { device: short(String(message.id)), otherGroup: message.group !== saved.group.id, removed: !!saved.members[String(message.id)]?.del }, 'warn'); peer.connection.close(); return; }
       peer.remote = message.id;
       peer.connection.send({ t: 'proof', mac: await hmac(saved.group.secret, `${message.nonce}|${saved.device.id}`) });
       return;
@@ -293,10 +296,11 @@ export function createSync(options: Options): SyncApi {
       for (const [other, value] of peers) if (other !== key && value.remote === peer.remote && value.authed) {
         // An older link the other side dials around is broken for it: take the new one. Rule by id only for simultaneous dials.
         const stale = now() - value.since > HANDSHAKE * 2;
-        if (!stale && keep(value) && !keep(peer)) { peer.connection.close(); peers.delete(key); return; }
+        if (!stale && keep(value) && !keep(peer)) { log('peer.duplicate', { device: short(peer.remote) }); peer.connection.close(); peers.delete(key); return; }
         value.connection.close(); peers.delete(other);
       }
       peer.authed = true; peer.answered = now(); dialing.delete(peer.remote); publish();
+      log('peer.connected', { device: short(peer.remote), name: saved.members[peer.remote]?.name, outgoing: peer.outgoing });
       peer.connection.send({ t: 'digest', members: saved.members, hashes: hashes() });
       const playing = enabled('playing') && options.nowPlaying?.(); if (playing && syncable(playing.track)) peer.connection.send({ t: 'now', ...playing, track: portable(playing.track), at: now() });
       return;
@@ -307,12 +311,14 @@ export function createSync(options: Options): SyncApi {
     if (message.t === 'digest') {
       mergeMembers(message.members);
       const theirs = (message.hashes ?? {}) as Record<string, string>;
+      log('digest.received', { device: short(peer.remote), differs: COLLECTIONS.filter(collection => theirs[collection] !== digest(saved.meta[collection] ?? {})) });
       for (const collection of COLLECTIONS) if (theirs[collection] !== digest(saved.meta[collection] ?? {})) peer.connection.send({ t: 'meta', collection, meta: saved.meta[collection] ?? {} });
       if (COLLECTIONS.every(collection => theirs[collection] === digest(saved.meta[collection] ?? {}))) { saved.lastSync = now(); persist(); publish(); }
     } else if (message.t === 'meta' && COLLECTIONS.includes(message.collection as Collection)) {
       const collection = message.collection as Collection;
       sendItems([peer.connection], collection, newerHere(saved.meta[collection] ?? {}, (message.meta ?? {}) as Meta));
     } else if (message.t === 'items' && COLLECTIONS.includes(message.collection as Collection) && message.entries && typeof message.entries === 'object') {
+      log('items.received', { device: short(peer.remote), collection: message.collection, count: Object.keys(message.entries).length });
       apply(message.collection as Collection, message.entries as Record<string, { m: Stamp; v?: unknown }>, Array.isArray(message.tracks) ? message.tracks as Track[] : []);
     } else if (message.t === 'members') mergeMembers(message.members);
     else if (message.t === 'now' && peer.remote && enabled('playing')) {
@@ -331,7 +337,7 @@ export function createSync(options: Options): SyncApi {
     // follows it must not be looked at before the connection counts as trusted.
     let queue = Promise.resolve();
     connection.onMessage(message => { queue = queue.then(() => receive(key, message)).catch(error => options.diagnostics?.record('sync', 'message.failed', { error: String(error) }, 'warn')); });
-    connection.onClose(() => { const peer = peers.get(key); peers.delete(key); if (peer?.remote) presence.delete(peer.remote); publish(); });
+    connection.onClose(() => { const peer = peers.get(key); if (peer) log('peer.closed', { device: short(peer.remote), authed: peer.authed, seconds: Math.round((now() - peer.since) / 1000) }); peers.delete(key); if (peer?.remote) presence.delete(peer.remote); publish(); });
     connection.send({ t: 'hello', id: saved.device.id, group: saved.group.id, nonce });
   }
   const peerId = (device: string) => `ss-${saved.group!.id}-${device}`;
@@ -345,7 +351,7 @@ export function createSync(options: Options): SyncApi {
       if (info.busy || (!force && now() < info.next)) continue;
       info.busy = true;
       void current.connect(peerId(id)).then(connection => { info.fails = 0; info.next = 0; if (endpoint === current) attach(connection, true); else connection.close(); })
-        .catch(() => { info.fails++; info.next = now() + Math.min(BACKOFF_MAX, BACKOFF * 2 ** info.fails); /* Offline: retried later. */ })
+        .catch(error => { info.fails++; info.next = now() + Math.min(BACKOFF_MAX, BACKOFF * 2 ** info.fails); if (info.fails <= 3 || info.fails % 10 === 0) log('dial.failed', { device: short(id), fails: info.fails, error: String(error) }); })
         .finally(() => { info.busy = false; });
     }
   }
@@ -373,6 +379,7 @@ export function createSync(options: Options): SyncApi {
     opening = options.open(peerId(saved.device.id)).then(value => {
       if (disposed || !saved.group) { value.close(); return; }
       endpoint = value; attempts = 0;
+      log('endpoint.opened', { devices: Object.values(saved.members).filter(member => !member.del).length });
       value.onClose?.(() => { if (endpoint !== value) return; options.diagnostics?.record('sync', 'endpoint.closed', {}, 'warn'); stop(); publish(); retry(); });
       endpoint.onConnection(connection => attach(connection)); dial();
       redial = setInterval(() => dial(), REDIAL); watcher = setInterval(watch, WATCH);
@@ -380,13 +387,14 @@ export function createSync(options: Options): SyncApi {
       .finally(() => { if (endpoint) opening = undefined; publish(); });
   }
   function stop() { clearInterval(redial); clearInterval(watcher); clearTimeout(retryTimer); retryTimer = undefined; dialing.clear(); for (const peer of peers.values()) peer.connection.close(); peers.clear(); presence.clear(); endpoint?.close(); endpoint = undefined; opening = undefined; }
-  function forget() { cloud.reset(); stop(); saved = { device: saved.device, members: {}, meta: {} }; persist(); publish(); }
+  function forget() { log('forgotten'); cloud.reset(); stop(); saved = { device: saved.device, members: {}, meta: {} }; persist(); publish(); }
   function touchSelf() { saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: now() }; }
 
   const cloud = cloudExchange({
     profile: () => saved.group && {group:saved.group, device:saved.device.id},
     interval: () => Number(options.settings.getSnapshot().syncCloudInterval ?? 15),
     status(value) { cloudStatus = value; publish(); },
+    log: (event, data, level) => log(`cloud.${event}`, data, level),
     snapshot() {
       restamp();
       // Other devices' listens are in their own files.
@@ -463,7 +471,7 @@ export function createSync(options: Options): SyncApi {
       const code = pairingCode();
       try {
         linkEndpoint = await options.open(`ss-link-${code.toLowerCase()}`);
-        linking = { code, until: now() + LINK_TTL }; publish();
+        linking = { code, until: now() + LINK_TTL }; publish(); log('code.shown');
         linkTimer = setTimeout(() => this.stopCode(), LINK_TTL);
         linkEndpoint.onConnection(connection => connection.onMessage(raw => {
           const message = raw as Message;
@@ -502,6 +510,7 @@ export function createSync(options: Options): SyncApi {
         // The joining device takes the group's settings; its likes and playlists are added to the group's.
         for (const [key, value] of Object.entries(saved.meta.settings ?? {})) saved.meta.settings![key] = [0, value[1]];
         persist();
+        log('joined', { devices: Object.keys(saved.members).length });
         joining = undefined; start();
       } catch (error) {
         joining = { error: String(error).includes('timeout') || String(error).includes('closed') || String(error).includes('peer-unavailable') ? 'sync.error.notFound' : 'sync.error.server' };
@@ -510,7 +519,7 @@ export function createSync(options: Options): SyncApi {
     },
     unlink(deviceId) {
       const member = saved.members[deviceId]; if (!member || deviceId === saved.device.id) return;
-      saved.members[deviceId] = { ...member, del: true, t: now() }; persist();
+      saved.members[deviceId] = { ...member, del: true, t: now() }; persist(); log('unlinked', { device: short(deviceId) });
       for (const peer of authed()) peer.connection.send({ t: 'members', members: saved.members });
       // The removed device must still receive the news before the connection goes.
       setTimeout(() => { for (const [key, peer] of peers) if (peer.remote === deviceId) { peer.connection.close(); peers.delete(key); } publish(); }, 1500);

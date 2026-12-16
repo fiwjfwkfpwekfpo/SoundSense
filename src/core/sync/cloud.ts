@@ -42,6 +42,7 @@ export function cloudExchange(options: {
   apply(plain:string, device:string): void;
   interval(): number;
   status(value?:CloudStatus): void;
+  log?(event:string, data?:Record<string, unknown>, level?:'info'|'warn'): void;
 }) {
   let store: CloudStore | undefined, controller:AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined, pending:Promise<void> | undefined;
@@ -55,15 +56,18 @@ export function cloudExchange(options: {
     const mine = `device-${profile.device}.json`;
     const current = () => !signal.aborted && options.profile()?.group.id === profile.group.id;
     options.status({status:'syncing', lastSync});
+    const began = Date.now();
     pending = (async () => {
       const files = await transport.list(signal);
+      options.log?.('listed', {files: files.filter(file => deviceFile.test(file)).length});
       // Read our previous file too: it may hold newer changes after a local restore.
       for (const file of new Set(files)) {
         const match = deviceFile.exec(file);
         if (!match || !current()) continue;
         const document = await transport.read(file, signal);
         const plain = await decryptCloud(profile.group, file, document);
-        if (plain !== undefined && current()) options.apply(plain, match[1]!);
+        if (plain === undefined) options.log?.('decrypt.failed', {file}, 'warn');
+        else if (current()) options.apply(plain, match[1]!);
       }
       if (!current()) return;
       const snapshot = options.snapshot();
@@ -72,11 +76,13 @@ export function cloudExchange(options: {
         if (!current()) return;
         await transport.write(mine, document, signal);
         if (!current()) return;
+        options.log?.('uploaded', {bytes: document.length});
         lastUpload = snapshot;
       }
       lastSync = Date.now();
       options.status({status:'ready',lastSync});
-    })().catch(() => { if (current()) options.status({status:'error',lastSync}); }).finally(() => {
+      options.log?.('done', {ms: lastSync - began});
+    })().catch(error => { if (current()) { options.log?.('failed', {error: String(error)}, 'warn'); options.status({status:'error',lastSync}); } }).finally(() => {
       if (controller !== task) return;
       pending = undefined;
       timer = setTimeout(() => { void start(); }, Math.max(1,Math.min(1440,options.interval() || 15)) * 60_000);
