@@ -43,7 +43,7 @@
     if (tab) {
       sessionStorage.removeItem('ss_settings_after_reload');
       ui.nav.go({ name: 'settings' });
-      ui.nav.view.settingsTab = tab;
+      ui.nav.view.settingsTab = tab; ui.nav.view.settingsOpen = true;
     }
   } catch { /* Optional navigation state. */ }
   let scrollElement = $state<HTMLElement>();

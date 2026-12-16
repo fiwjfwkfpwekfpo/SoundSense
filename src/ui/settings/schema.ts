@@ -5,7 +5,7 @@ import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '.
 import type { AppearanceAxis } from '../appearance/schema';
 import { isDesktop } from '../../platform/desktop';
 import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics/lyrics';
-export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
+export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'lyrics' | 'files' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
 export type SettingDefinition = SettingDescriptor;
 export const settingsSchema: readonly SettingDefinition[] = [
   ...(['style', 'colors', 'motion'] as const).flatMap(axis => {
@@ -46,14 +46,14 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'waveform', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveform' },
   // Lyrics providers in priority order; "-id" = turned off. Edited in Settings → Sources.
   { key: 'mediaExtraAction', section: 'playback', type: 'select', default: 'shuffle', hidden: !Capacitor.isNativePlatform(), sync: false, label: 'media.extra', options: ['shuffle','repeat','forward','rewind'].map(value => ({ value, label: 'media.' + value })) },
-  { key: 'exportFormat', section: 'sources', type: 'select', default: 'original', sync: false, label: 'share.format', options: ['original','mp3','flac','opus'].map(value => ({ value, label: 'share.' + value })) },
-  { key: 'translationLanguage', section: 'sources', type: 'select', default: 'auto', sync: true, label: 'lyrics.language', options: [{ value: 'auto', label: 'lyrics.interfaceLanguage' }, { value: 'en', label: 'language.en' }, { value: 'ru', label: 'language.ru' }] },
-  { key: 'showTranslation', section: 'sources', type: 'toggle', default: false, sync: false, label: 'lyrics.translate', hidden: true },
-  { key: 'translationOrder', section: 'sources', type: 'text', default: 'source,yandex,google,mymemory,lingva', sync: true, label: 'lyrics.methods', hidden: true },
-  { key: 'lyricsOrder', section: 'sources', type: 'text', default: DEFAULT_LYRICS_ORDER, sync: true, label: 'lyricsSources.title', hidden: true },
-  { key: 'lyricsSmooth', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.lyricsSmooth', since: '1.0.2' },
+  { key: 'exportFormat', section: 'files', type: 'select', default: 'original', sync: false, label: 'share.format', options: ['original','mp3','flac','opus'].map(value => ({ value, label: 'share.' + value })) },
+  { key: 'translationLanguage', section: 'lyrics', type: 'select', default: 'auto', sync: true, label: 'lyrics.language', options: [{ value: 'auto', label: 'lyrics.interfaceLanguage' }, { value: 'en', label: 'language.en' }, { value: 'ru', label: 'language.ru' }] },
+  { key: 'showTranslation', section: 'lyrics', type: 'toggle', default: false, sync: false, label: 'lyrics.translate', hidden: true },
+  { key: 'translationOrder', section: 'lyrics', type: 'text', default: 'source,yandex,google,mymemory,lingva', sync: true, label: 'lyrics.methods', hidden: true },
+  { key: 'lyricsOrder', section: 'lyrics', type: 'text', default: DEFAULT_LYRICS_ORDER, sync: true, label: 'lyricsSources.title', hidden: true },
+  { key: 'lyricsSmooth', section: 'lyrics', type: 'toggle', default: true, sync: true, label: 'setting.lyricsSmooth', since: '1.0.2' },
   { key: 'waveformZoom', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveformZoom', since: '0.6.0' },
-  { key: 'waveCacheLimit', section: 'playback', type: 'slider', default: 32, min: 8, max: 128, step: 8, sync: false, label: 'setting.waveCacheLimit', unit: 'common.mb' },
+  { key: 'waveCacheLimit', section: 'files', type: 'slider', default: 32, min: 8, max: 128, step: 8, sync: false, label: 'setting.waveCacheLimit', unit: 'common.mb' },
   { key: 'crossfade', section: 'sound', type: 'slider', default: 3, min: 0, max: 12, step: 1, sync: true, label: 'setting.crossfade', unit: 'common.seconds' },
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },

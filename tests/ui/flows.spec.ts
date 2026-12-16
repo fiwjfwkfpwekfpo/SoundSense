@@ -29,7 +29,7 @@ test('theme, language and playback preferences persist and change immediately', 
   expect(await page.locator('html').evaluate(element => element.style.getPropertyValue('--palette-mainBg').trim())).toBe('#f6f2ea');
   await settingsTab(page, 'Плеер'); await page.getByRole('switch', { name: 'Вибрация', exact: true }).click();
   await settingsTab(page, 'Оформление'); await choose(page, 'Язык', 'English');
-  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByTestId('settings-title')).toHaveText('Appearance');
   await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-color-scheme', 'light');
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'My wave', exact: true })).toHaveCount(0);

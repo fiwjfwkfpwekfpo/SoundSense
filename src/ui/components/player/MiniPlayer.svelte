@@ -62,7 +62,7 @@
 </script>
 {#if ui.track && ui.player}
   <div class="mini-viewport" use:miniDrop role="group" aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><div bind:this={card} class="mini" use:rememberMiniPlayer role="group" aria-label={ui.t('player.title')} data-testid="mini-player" onclickcapture={event => { if (suppressClick && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); } }}>
-    <button class="info" aria-label={ui.t('player.open')} title={ui.t('player.swipeHint')} onclick={event => { if (event.detail === 0 || !suppressClick) ui.nav.open('player'); }}>
+    <button class="info" aria-label={ui.t('player.open')} onclick={event => { if (event.detail === 0 || !suppressClick) ui.nav.open('player'); }}>
       <span class="art"><Cover artwork={ui.track.artwork} animate={false} /></span><span class="text">{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-content" data-motion-content><strong data-title-text data-title={ui.track.title} aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}</span></span></span>{/key}</span>
     </button>
     <button class="icon-button" aria-label={ui.t(ui.player.playing ? 'player.pause' : 'player.play')} onclick={() => ui.api.player.toggle()}><Icon name={ui.player.playing ? 'pause' : 'play'} size="s" /></button>

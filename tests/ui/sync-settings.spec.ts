@@ -1,3 +1,4 @@
+import { settingsTab } from './helpers';
 import { expect, test } from '@playwright/test';
 
 for (const { language, width, mobile } of [
@@ -21,7 +22,7 @@ for (const { language, width, mobile } of [
       }, language);
       await page.goto('/');
       await page.getByRole('navigation').getByRole('button', { name: strings.settings, exact: true }).click();
-      await page.getByRole('tab', { name: strings.sync, exact: true }).click();
+      await settingsTab(page, strings.sync);
 
       const group = page.getByRole('group', { name: strings.group, exact: true });
       const playback = group.getByRole('checkbox', { name: strings.playback, exact: true });

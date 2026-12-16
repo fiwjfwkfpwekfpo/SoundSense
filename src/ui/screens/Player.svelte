@@ -110,7 +110,7 @@
   }
   onDestroy(() => { x.stop(); y.stop(); });
 </script>
-<section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} title={ui.t('player.swipeHint')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
+<section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
   {#if ui.track && ui.player}
     <PlayerBackground />
     {#if beatVisuals}{#await beatVisuals then { default: BeatVisuals }}<BeatVisuals />{/await}{/if}

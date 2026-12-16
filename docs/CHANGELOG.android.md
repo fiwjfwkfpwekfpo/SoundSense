@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.5.15 — 16 декабря 2026
+
+- Обновлено меню настроек. <!-- en: Updated the settings menu. -->
+
 ## 1.5.14 — 16 декабря 2026
 
 - Исправлено появление сообщения о подписке вместо текста песни. <!-- en: Fixed a subscription notice showing instead of the lyrics. -->

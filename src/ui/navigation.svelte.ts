@@ -14,6 +14,10 @@ export class Navigation {
   searchQuery = $state('');
   scrollElement?: HTMLElement;
   readonly views = new Map<number, Record<string, unknown>>();
+  private backHandlers = new Set<{ can: () => boolean; run: () => void }>();
+  /** A screen can take the back action for its own inner step (e.g. an opened settings section). */
+  onBack(handler: { can: () => boolean; run: () => void }) { this.backHandlers.add(handler); return () => { this.backHandlers.delete(handler); }; }
+  private innerBack() { if (this.state.sheet || this.state.overlays.length) return undefined; return [...this.backHandlers].find(handler => handler.can()); }
   private capture() { if (this.scrollElement) this.history.saveScroll(this.scrollElement.scrollTop); }
   private publish() { this.state = { ...this.history.state, route: this.history.entry.route }; }
   get scroll() { return this.history.entry.scroll; }
@@ -33,7 +37,7 @@ export class Navigation {
     this.capture();
     if (tab === this.state.activeTab) {
       if ((this.scrollElement?.scrollTop ?? 0) > 2) this.scrollElement?.scrollTo({ top: 0, behavior: 'smooth' });
-      else { this.history.root(); this.publish(); }
+      else { const inner = this.innerBack(); if (inner) inner.run(); else { this.history.root(); this.publish(); } }
     } else { this.history.switchTab(tab); this.publish(); }
   }
   open(overlay: Overlay) { this.history.open(overlay); this.publish(); }
@@ -41,8 +45,8 @@ export class Navigation {
   sheet(sheet: SheetState) { this.history.sheet(sheet); this.publish(); }
   replaceSheet(sheet: SheetState) { this.history.replaceSheet(sheet); this.publish(); }
   dismissSheet() { if (this.state.sheet) this.back(); }
-  back() { this.capture(); const result = this.history.back(); this.publish(); return result; }
+  back() { const inner = this.innerBack(); if (inner) { inner.run(); return true; } this.capture(); const result = this.history.back(); this.publish(); return result; }
   pop() { this.back(); }
-  get canBack() { return this.history.canBack; }
+  get canBack() { return !!this.innerBack() || this.history.canBack; }
   get overlay() { return this.state.overlays.at(-1); }
 }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ready, openPlayer } from './helpers';
+import { ready, openPlayer, goTab } from './helpers';
 
 test('smooth lyrics sweep through the words of the current line one after another', async ({ page }) => {
   await ready(page); await openPlayer(page);
@@ -18,7 +18,7 @@ test('smooth lyrics sweep through the words of the current line one after anothe
 
 test('choice lists open as a centred dialog', async ({ page }) => {
   await ready(page);
-  await page.getByRole('navigation').getByRole('button', { name: 'Настройки', exact: true }).click();
+  await goTab(page, 'Настройки');
   await page.getByRole('button', { name: 'Чарт по умолчанию', exact: true }).click();
   const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
   const box = (await dialog.boundingBox())!, viewport = page.viewportSize()!;

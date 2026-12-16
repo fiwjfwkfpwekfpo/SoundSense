@@ -15,11 +15,19 @@ export async function goTab(page: Page, name: string) {
     if (!await card.isVisible()) { await page.locator('main').evaluate(element => element.scrollTop = 0); await page.getByRole('navigation').getByRole('button', { name: 'Библиотека', exact: true }).click(); }
     await card.click();
   }
+  if (name === 'Настройки') {
+    // On a narrow screen settings open as a list of sections; tests start from the first one.
+    const title = page.getByTestId('settings-title');
+    await expect(page.getByRole('tablist').or(title).first()).toBeVisible();
+    if (!await title.isVisible()) await page.getByRole('tablist').getByRole('tab').first().click();
+  }
 }
 /** Settings are split into tabs; settings tests open the tab that holds what they need. */
 export async function settingsTab(page: Page, name: string) {
+  const back = page.getByTestId('settings-back');
+  if (await back.isVisible()) await back.click();
   await page.getByRole('tablist').getByRole('tab', { name, exact: true }).click();
-  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('settings-title')).toHaveText(name);
 }
 export async function openPlayer(page: Page) {
   await page.getByTestId('mini-player').getByRole('button', { name: 'Открыть плеер' }).click();
