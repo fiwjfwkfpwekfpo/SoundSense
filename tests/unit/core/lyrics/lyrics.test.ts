@@ -27,3 +27,9 @@ describe('lyrics', () => {
     expect((await extensions.lyrics.find('t'))?.creditKey).toBe('c');
   });
 });
+
+it('treats a subscription notice as no lyrics', () => {
+  expect(toLyrics('t', { plain: 'Чтобы смотреть текст, оплатите подписку' }, 'p')).toBeNull();
+  expect(toLyrics('t', { synced: '[00:01.00]Чтобы смотреть текст, оплатите подписку' }, 'p')).toBeNull();
+  expect(toLyrics('t', { plain: 'one\ntwo' }, 'p')).not.toBeNull();
+});

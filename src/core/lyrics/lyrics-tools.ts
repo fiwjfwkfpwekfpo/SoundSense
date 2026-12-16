@@ -3,12 +3,19 @@ import type { Lyrics } from '../types';
 
 export const translationMethods = ['source', 'yandex', 'google', 'mymemory', 'lingva'] as const;
 export type TranslationMethod = typeof translationMethods[number];
+// A method missing from a saved order (added in a later version) takes its default place, not the end.
 export function methodsInOrder(value: unknown): TranslationMethod[] {
-  return [...new Set([...String(value ?? '').split(','), ...translationMethods])].filter((id): id is TranslationMethod => translationMethods.some(method => method === id));
+  const order = [...new Set(String(value ?? '').split(','))].filter((id): id is TranslationMethod => translationMethods.some(method => method === id));
+  translationMethods.forEach((method, index) => {
+    if (order.includes(method)) return;
+    const before = translationMethods.slice(0, index).reverse().find(other => order.includes(other));
+    order.splice(before ? order.indexOf(before) + 1 : order.length, 0, method);
+  });
+  return order;
 }
 
 type CacheEntry = { at: number; lines?: string[]; original?: string; offset?: number };
-export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {
+export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }) {
   const key = 'ss_lyrics_tools_v1', translationsKey = 'ss_lyrics_translations_v1';
   let entries: Record<string, CacheEntry> = {}, translations: Record<string, CacheEntry> = {};
   try { entries = JSON.parse(storage?.getItem(key) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
@@ -44,14 +51,16 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
       const k = id(lyrics, [target, ...methods].join(',')), original = lyrics.lines.map(line => line.text), signature = JSON.stringify(original);
       const cached = translations[k];
       if (cached?.original === signature && cached.lines) { saveTranslation(k, cached); return cached.lines; }
+      diagnostics?.record('translation', 'start', { trackId: lyrics.trackId, target, methods: methods.join(',') });
       const lines = original.filter(text => text.trim());
+      const note = (method: string, outcome: string, started: number) => diagnostics?.record('translation', 'method', { trackId: lyrics.trackId, method, outcome, lines: lines.length, ms: Math.round(performance.now() - started) }, outcome === 'ok' || outcome === 'skipped' ? 'info' : 'warn');
       for (const method of methods) {
         signal.throwIfAborted();
-        const request = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+        const request = AbortSignal.any([signal, AbortSignal.timeout(8000)]), started = performance.now();
         try {
           let translated: string[];
           if (method === 'source') {
-            if (!lyrics.musixmatchId) continue;
+            if (!lyrics.musixmatchId) { note(method, 'skipped', started); continue; }
             const base = 'https://apic-desktop.musixmatch.com/ws/1.1/';
             const token = await getJson<{message:{body:{user_token:string}}}>(http, base + 'token.get?app_id=web-desktop-app-v1.0', request);
             const params = new URLSearchParams({ translation_fields_set: 'minimal', format: 'json', app_id: 'web-desktop-app-v1.0', usertoken: token.message.body.user_token, track_id: lyrics.musixmatchId, selected_language: target });
@@ -68,7 +77,7 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
             }
           } else {
             const separator = method === 'mymemory' ? ' ||| ' : '\n';
-            if (lines.some(text => text.includes(separator.trim() || '\n'))) continue;
+            if (lines.some(text => text.includes(separator.trim() || '\n'))) { note(method, 'skipped', started); continue; }
             const chunks = batchLines(lines, method === 'mymemory' ? 500 : 4500, separator.length);
             translated = [];
             for (const chunk of chunks) {
@@ -92,13 +101,14 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
               translated.push(...part);
             }
           }
-          if (translated.length !== lines.length || translated.some(line => !line.trim())) continue;
+          if (translated.length !== lines.length || translated.some(line => !line.trim())) { note(method, 'incomplete', started); continue; }
           let index = 0;
           const aligned = original.map(text => text.trim() ? translated[index++]! : '');
           signal.throwIfAborted();
           saveTranslation(k, { at: Date.now(), lines: aligned, original: signature });
+          note(method, 'ok', started);
           return aligned;
-        } catch { signal.throwIfAborted(); }
+        } catch (error) { signal.throwIfAborted(); note(method, request.aborted ? 'timeout' : 'failed: ' + String((error as Error)?.message ?? error).slice(0, 80), started); }
       }
       throw Error('Translation unavailable');
     },

@@ -71,8 +71,19 @@ export function fitsDuration(lines: readonly LyricsLine[], duration: number | un
   const first = lines.find(line => line.text);
   return !!first && first.time < duration && lines[lines.length - 1]!.time <= duration + 15;
 }
+// Services without a subscription answer with a short notice instead of the text.
+export function isPaywallNotice(lines: readonly { text: string }[]) {
+  const text = lines.map(line => line.text).join(' ').trim();
+  return text.length < 200 && /подписк|оплат|subscri|premium|плюс/i.test(text) && /текст|lyric/i.test(text);
+}
+
 export function toLyrics(trackId: string, raw: RawLyrics | null, creditKey: string, duration?: number): Lyrics | null {
   if (!raw) return null;
+  const result = buildLyrics(trackId, raw, creditKey, duration);
+  return result && isPaywallNotice(result.lines) ? null : result;
+}
+
+function buildLyrics(trackId: string, raw: RawLyrics, creditKey: string, duration?: number): Lyrics | null {
   const parsed = raw.lines?.length ? [...raw.lines].sort((a, b) => a.time - b.time) : raw.synced ? parseSynced(raw.synced) : [];
   const synced = fitsDuration(parsed, duration) ? parsed.filter((line, index, all) => line.text || index < all.length - 1) : [];
   if (synced.some(line => line.text)) {
@@ -132,7 +143,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   const STORE_KEY = 'ss_lyrics_cache_v1', STORE_LIMIT = 160, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
   let stored: Record<string, { v: Lyrics | null; at: number }> = {};
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
-  const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS)) return undefined; return entry.v; };
+  const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
   const toStore = (key: string, value: Lyrics | null) => {
     if (!storage) return;
     delete stored[key]; stored[key] = { v: value, at: Date.now() };

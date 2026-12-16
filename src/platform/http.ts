@@ -20,7 +20,9 @@ export function createHttp(): HttpClient {
       try { ({ status, text } = await nativeCloud.request({ ...options, id, url: url.href, method: options.method })); }
       finally { signal?.removeEventListener('abort', cancel); }
     } else if (Capacitor.isNativePlatform()) {
-      const response = await CapacitorHttp.request({ url: url.href, method: options?.method ?? 'GET', headers: { Accept: '*/*', ...options?.headers }, ...(options?.body !== undefined ? { data: options.body } : {}), responseType: 'text', connectTimeout: 12000, readTimeout: 20000 });
+      // The native request cannot be cancelled: stop waiting for it when the caller gives up.
+      const request = CapacitorHttp.request({ url: url.href, method: options?.method ?? 'GET', headers: { Accept: '*/*', ...options?.headers }, ...(options?.body !== undefined ? { data: options.body } : {}), responseType: 'text', connectTimeout: 12000, readTimeout: 20000 });
+      const response = await abortable(request, signal);
       status = response.status; text = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
       retryAfter = Object.entries(response.headers ?? {}).find(([key]) => key.toLowerCase() === 'retry-after')?.[1];
     } else {
@@ -32,4 +34,15 @@ export function createHttp(): HttpClient {
     if (status < 200 || status >= 300) { const seconds = retryAfter ? Number.isFinite(Number(retryAfter)) ? Number(retryAfter) : (Date.parse(retryAfter) - Date.now()) / 1000 : undefined; throw new HttpFailure(status, text, seconds && Number.isFinite(seconds) ? Math.min(300, Math.max(1, Math.ceil(seconds))) : undefined); }
     return text;
   } };
+}
+
+export function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  promise.catch(() => { /* Settled after the caller gave up. */ });
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
 }

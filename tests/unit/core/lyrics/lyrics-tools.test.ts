@@ -68,3 +68,10 @@ it('lets MyMemory detect the language when it is unknown', async () => {
   await createLyricsTools({ text }).translate(lyrics, 'ru', 'mymemory', new AbortController().signal);
   expect(text.mock.calls[0]?.[0]).toContain('langpair=Autodetect%7Cru');
 });
+
+it('puts a translation method missing from a saved order at its default place', async () => {
+  const { methodsInOrder } = await import('../../../../src/core/lyrics/lyrics-tools');
+  expect(methodsInOrder('source,google,mymemory,lingva')).toEqual(['source', 'yandex', 'google', 'mymemory', 'lingva']);
+  expect(methodsInOrder('google')[0]).toBe('google');
+  expect(methodsInOrder('')).toEqual(['source', 'yandex', 'google', 'mymemory', 'lingva']);
+});

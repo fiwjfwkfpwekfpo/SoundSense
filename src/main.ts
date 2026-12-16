@@ -258,7 +258,7 @@ async function start() {
   window.addEventListener('pagehide', persistBeforeBackground);
   document.addEventListener('visibilitychange', onHidden);
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
-  api.lyricsTools = createLyricsTools(createHttp(), storage);
+  api.lyricsTools = createLyricsTools(createHttp(), storage, diagnostics);
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
   api.imports.start = request => extensions.imports.run(request);
   const unbindEvents = bindCoreEvents(api, extensions);

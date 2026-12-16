@@ -1,5 +1,11 @@
 # Изменения SoundSense для ПК
 
+## 1.5.14 — 16 декабря 2026
+
+- Исправлено появление сообщения о подписке вместо текста песни. <!-- en: Fixed a subscription notice showing instead of the lyrics. -->
+- Оптимизирован перевод текста. <!-- en: Optimized lyrics translation. -->
+- Добавлены логи перевода во вкладке «Дебаг». <!-- en: Added translation logs to the Debug tab. -->
+
 ## 1.5.13 — 15 декабря 2026
 
 - Исправлен сброс сдвига таймингов текста. <!-- en: Fixed the lyrics timing offset resetting. -->
