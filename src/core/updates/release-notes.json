@@ -1,23 +1,21 @@
 {
-  "version": "1.5.16",
+  "version": "1.5.17",
   "android": {
     "ru": [
-      "Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV.",
-      "Добавлено время последней связи с каждым устройством."
+      "Обновлены настройки синхронизации.",
+      "Оптимизирован запуск трека после перемотки."
     ],
     "en": [
-      "Added sync through the cloud: Yandex Disk and other WebDAV drives.",
-      "Added when each device was last connected."
+      "Updated the sync settings.",
+      "Optimized playback start after seeking."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV.",
-      "Добавлено время последней связи с каждым устройством."
+      "Обновлены настройки синхронизации."
     ],
     "en": [
-      "Added sync through the cloud: Yandex Disk and other WebDAV drives.",
-      "Added when each device was last connected."
+      "Updated the sync settings."
     ]
   }
 }
