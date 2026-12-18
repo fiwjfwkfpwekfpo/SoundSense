@@ -3,7 +3,7 @@ import type { AccountSecrets } from '../core/providers/accounts';
 import { desktop } from './desktop';
 interface NativeAccounts { read(options: { key: string }): Promise<{ value?: string | null }>; write(options: { key: string; value: string }): Promise<void>; remove(options: { key: string }): Promise<void>; openAuthorization(options: { url: string }): Promise<void> }
 const native = registerPlugin<NativeAccounts>('Accounts');
-export function accountPorts(key: 'yandex' | 'sync-cloud' = 'yandex'): { secrets: AccountSecrets; open(url: string): Promise<void>; encrypted?: () => Promise<boolean> } {
+export function accountPorts(key: 'yandex' = 'yandex'): { secrets: AccountSecrets; open(url: string): Promise<void>; encrypted?: () => Promise<boolean> } {
   if (desktop) {
     const bridge = desktop;
     // desktop/secrets.mjs: system keyring when present, otherwise a 0600 file (no setup needed).

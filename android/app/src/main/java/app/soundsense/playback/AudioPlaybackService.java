@@ -256,7 +256,9 @@ public class AudioPlaybackService extends Service {
      */
     private androidx.media3.exoplayer.LoadControl loadControl() {
         return new androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(120_000, 300_000, 1_500, 4_000)
+            // Start after 0.4 s of audio: a seek into unloaded audio should be heard at once.
+            .setBufferDurationsMs(120_000, 300_000, 400, 4_000)
+            .setBackBuffer(30_000, true)
             .setTargetBufferBytes(48 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build();
@@ -400,7 +402,7 @@ public class AudioPlaybackService extends Service {
         if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
-    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
+    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
     private void pause(Slot target) {
         // The player is asked directly: a stale flag must not leave audio running after a pause.
         try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }

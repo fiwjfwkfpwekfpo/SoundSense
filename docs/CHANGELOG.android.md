@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.5.17 — 18 декабря 2026
+
+- Обновлены настройки синхронизации. <!-- en: Updated the sync settings. -->
+- Оптимизирован запуск трека после перемотки. <!-- en: Optimized playback start after seeking. -->
+
 ## 1.5.16 — 18 декабря 2026
 
 - Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV. <!-- en: Added sync through the cloud: Yandex Disk and other WebDAV drives. -->

@@ -123,7 +123,6 @@ export interface AppApi {
   stats?: import('./library/stats').StatsApi;
   /** Device-to-device sync (likes, playlists, history, synced settings). */
   sync?: import('./sync/engine').SyncApi;
-  cloudAccounts?: import('./sync/cloud-account').CloudAccounts;
   library: LibraryApi; search: SearchApi; player: PlayerApi;
   lyrics: LyricsApi; settings: SettingsApi; files: FilesApi; imports: ImportApi; environment: EnvironmentApi; haptics: HapticsApi;
   extensions: Extensions;

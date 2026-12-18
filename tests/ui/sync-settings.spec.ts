@@ -8,10 +8,10 @@ for (const { language, width, mobile } of [
   test.describe(`sync categories at ${width}px (${language})`, () => {
     test.use({ viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile });
 
-    test('all category checkboxes keep the standard square size', async ({ page }) => {
+    test('categories are switch rows that fit the width and toggle', async ({ page }) => {
       const strings = language === 'en'
-        ? { settings: 'Settings', sync: 'Sync', group: 'What to sync', playback: 'Continue playback' }
-        : { settings: 'Настройки', sync: 'Синхронизация', group: 'Что синхронизировать', playback: 'Продолжить воспроизведение' };
+        ? { sync: 'Sync', group: 'What to sync', playback: 'Continue playback' }
+        : { sync: 'Синхронизация', group: 'Что синхронизировать', playback: 'Продолжить воспроизведение' };
       await page.routeWebSocket('**/*', socket => socket.close());
       await page.addInitScript(locale => {
         localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, language: locale }));
@@ -21,25 +21,19 @@ for (const { language, width, mobile } of [
         }));
       }, language);
       await page.goto('/');
-      await page.getByRole('navigation').getByRole('button', { name: strings.settings, exact: true }).click();
+      await page.getByRole('navigation').getByRole('button', { name: language === 'en' ? 'Settings' : 'Настройки', exact: true }).click();
       await settingsTab(page, strings.sync);
 
       const group = page.getByRole('group', { name: strings.group, exact: true });
-      const playback = group.getByRole('checkbox', { name: strings.playback, exact: true });
-      await expect(playback).toBeVisible();
-      const checkboxes = group.getByRole('checkbox');
-      await expect(checkboxes).toHaveCount(7);
-      const sizes = await checkboxes.evaluateAll(nodes => nodes.map(node => {
-        const style = getComputedStyle(node);
-        const { width, height } = style;
-        const token = parseFloat(style.getPropertyValue('--space-5'));
-        return { width: parseFloat(width), height: parseFloat(height), token };
-      }));
-      const [reference] = sizes;
-      expect(reference!.width).toBeGreaterThan(0);
-      expect(reference!.width).toBe(reference!.token);
-      expect(reference!.height).toBe(reference!.token);
-      expect(sizes).toEqual(Array(7).fill(reference));
+      const switches = group.getByRole('switch');
+      await expect(switches).toHaveCount(7);
+      const boxes = await switches.evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { width: Math.round(r.width), overflow: node.scrollWidth > node.clientWidth }; }));
+      expect(new Set(boxes.map(box => box.width)).size).toBe(1);
+      expect(boxes.every(box => !box.overflow)).toBe(true);
+      const playback = group.getByRole('switch', { name: strings.playback, exact: true });
+      await expect(playback).toHaveAttribute('aria-checked', 'true');
+      await playback.click();
+      await expect(playback).toHaveAttribute('aria-checked', 'false');
     });
   });
 }

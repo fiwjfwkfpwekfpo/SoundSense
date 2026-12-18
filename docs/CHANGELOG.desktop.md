@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.5.17 — 18 декабря 2026
+
+- Обновлены настройки синхронизации. <!-- en: Updated the sync settings. -->
+
 ## 1.5.16 — 18 декабря 2026
 
 - Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV. <!-- en: Added sync through the cloud: Yandex Disk and other WebDAV drives. -->

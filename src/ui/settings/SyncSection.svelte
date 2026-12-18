@@ -6,7 +6,6 @@
   import { syncCategories } from '../../core/sync/engine';
   import { showCode } from '../../core/sync/merge';
   import Button from '../components/common/Button.svelte';
-  import CloudSync from './CloudSync.svelte';
   // Settings → device sync: pairing by code, the linked devices, "continue here".
   const ui = useModel();
   let current = $state<SyncState | undefined>(ui.api.sync?.getSnapshot());
@@ -25,9 +24,10 @@
   <header><h2>{ui.t('sync.title')}</h2></header>
   <p class="hint">{ui.t('sync.hint')}</p>
   {#if current.linked}
-    <fieldset class="categories"><legend>{ui.t('sync.categories')}</legend>
-      {#each syncCategories as category}<label><input type="checkbox" checked={current.categories[category] !== false} onchange={e => sync.setCategory(category,e.currentTarget.checked)} />{ui.t(`sync.category.${category}`)}</label>{/each}
-    </fieldset>
+    <h3 id="sync-categories">{ui.t('sync.categories')}</h3>
+    <div class="group categories" role="group" aria-labelledby="sync-categories">
+      {#each syncCategories as category}{@const on = current.categories[category] !== false}<button class="category" role="switch" aria-checked={on} onclick={() => sync.setCategory(category, !on)}><span>{ui.t(`sync.category.${category}`)}</span><span class="switch" class:on><i></i></span></button>{/each}
+    </div>
     <div class="group">
       <div class="device"><div><strong>{current.device.name}</strong><small>{ui.t('sync.thisDevice')}</small></div></div>
       {#each current.devices as device (device.id)}
@@ -46,7 +46,6 @@
     </div>
     {#if current.lastSync}<p class="hint">{ui.t('sync.lastSync', { time: when(current.lastSync) })}</p>{/if}
     {#if current.connecting}<p class="hint">{ui.t('sync.connecting')}</p>{/if}
-    {#if ui.api.cloudAccounts}<CloudSync sync={current} />{/if}
   {/if}
   {#if current.linking && 'code' in current.linking}
     <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><PairingQr code={current.linking.code} /><output aria-label={ui.t('sync.showCode')}>{showCode(current.linking.code)}</output><small>{remaining(current.linking.until)}</small>
@@ -70,9 +69,14 @@
 </section>
 {/if}
 <style>
-  .categories { display: grid; grid-template-columns: repeat(auto-fit,minmax(9rem,1fr)); gap: var(--space-2); padding: var(--space-3); border: var(--border-width) solid var(--color-border); }
-  .categories input { flex: none; width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent); }
-  .categories label { display: flex; overflow-wrap: anywhere; align-items: center; gap: var(--space-2); min-height: var(--touch-size); }
+  h3 { color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .06em; margin: var(--space-4) 0 var(--space-2); }
+  .category { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: calc(var(--touch-size) + var(--space-2)); text-align: start; font-size: calc(var(--font-size-sm) * var(--font-scale)); border-bottom: var(--border-width) solid var(--color-border); }
+  .category:last-child { border-bottom: 0; }
+  .category:focus:not(:focus-visible) { outline: none; }
+  .switch { position: relative; flex: none; width: var(--switch-width); height: var(--switch-height); background: var(--color-surface-3); border-radius: var(--radius-full); }
+  .switch i { position: absolute; left: var(--switch-inset); top: var(--switch-inset); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-full); background: var(--color-text-muted); transition: transform var(--motion-general-duration) var(--motion-general-easing); }
+  .switch.on { background: var(--color-accent); }
+  .switch.on i { background: var(--color-on-accent); transform: translateX(calc(var(--switch-width) - var(--switch-knob) - var(--switch-inset) * 2)); }
 
   .settings-section { margin-bottom: var(--space-6); }
   header { margin-bottom: var(--space-3); }

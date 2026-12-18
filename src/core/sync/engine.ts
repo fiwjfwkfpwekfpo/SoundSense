@@ -1,4 +1,3 @@
-import { cloudExchange, type CloudProvider, type CloudStatus, type CloudStore } from './cloud';
 import type { LibraryApi, SettingsApi } from '../api';
 import type { Track, SettingValue } from '../types';
 import { digest, fingerprint, isGone, newerHere, normalizeCode, pairingCode, prune, remoteWins, stamp } from './merge';
@@ -42,7 +41,7 @@ export type OpenEndpoint = (id: string) => Promise<SyncEndpoint>;
 export interface SyncDevice { id: string; name: string; kind: 'desktop' | 'phone' | 'web'; online: boolean; lastSeen?: number; playing?: NowPlaying }
 export interface NowPlaying { track: Track; position: number; playing: boolean; at: number }
 export interface SyncState {
-  categories: Partial<Record<SyncCategory,boolean>>; cloud?: CloudStatus; cloudProvider?: CloudProvider;
+  categories: Partial<Record<SyncCategory,boolean>>;
   linked: boolean; device: { id: string; name: string; kind: SyncDevice['kind'] }; devices: readonly SyncDevice[];
   linking?: { code: string; until: number } | { error: string };
   joining?: { busy: true } | { error: string };
@@ -51,8 +50,6 @@ export interface SyncState {
 export interface SyncApi {
   getSnapshot(): SyncState; subscribe(listener: (state: SyncState) => void): () => void;
   setCategory(category:SyncCategory, enabled:boolean):void;
-  setCloud(store:CloudStore|undefined, provider?:CloudProvider):void;
-  syncCloud():Promise<void>;
   /** Shows a pairing code; another device enters it to join this device's group. */
   showCode(): Promise<void>; stopCode(): void;
   join(code: string): Promise<void>;
@@ -64,7 +61,7 @@ export interface SyncApi {
   dispose(): void;
 }
 interface Member { name: string; kind: SyncDevice['kind']; t: number; del?: boolean }
-interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; seen?: Record<string, number>; cloudProvider?:CloudProvider; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
+interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; seen?: Record<string, number>; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
 interface Options {
   library: Pick<LibraryApi, 'getSnapshot' | 'subscribe' | 'getTrack'> & { applyRemote?: LibraryApi['applyRemote']; userUnlikes?: LibraryApi['userUnlikes'] };
   settings: Pick<SettingsApi, 'getSnapshot' | 'subscribe' | 'setMany'>;
@@ -113,14 +110,13 @@ export function createSync(options: Options): SyncApi {
   const enabled = (category:SyncCategory) => saved.categories?.[category] !== false;
   const active = (collection:Collection) => enabled(collection) || collection === 'settings' && enabled('theme');
   const include = (collection:Collection, key:string) => enabled(collection === 'settings' && themeKey(key) ? 'theme' : collection);
-  let cloudStatus: CloudStatus | undefined;
   let state = build();
   function build(): SyncState {
     const devices = Object.entries(saved.members).filter(([id, member]) => id !== saved.device.id && !member.del).map(([id, member]) => {
       const peer = [...peers.values()].find(value => value.authed && value.remote === id);
       return { id, name: member.name, kind: member.kind, online: !!peer, lastSeen: peer ? now() : saved.seen?.[id], ...(enabled('playing') && presence.get(id) ? { playing: presence.get(id)! } : {}) };
     });
-    return {categories:saved.categories ?? {}, cloud:cloudStatus, cloudProvider:saved.cloudProvider, linked: !!saved.group, device: saved.device, devices, ...(linking ? { linking } : {}), ...(joining ? { joining } : {}), ...(saved.lastSync ? { lastSync: saved.lastSync } : {}), connecting: !!opening };
+    return {categories:saved.categories ?? {}, linked: !!saved.group, device: saved.device, devices, ...(linking ? { linking } : {}), ...(joining ? { joining } : {}), ...(saved.lastSync ? { lastSync: saved.lastSync } : {}), connecting: !!opening };
   }
   const publish = () => { state = build(); for (const listener of listeners) listener(state); };
 
@@ -387,31 +383,9 @@ export function createSync(options: Options): SyncApi {
       .finally(() => { if (endpoint) opening = undefined; publish(); });
   }
   function stop() { clearInterval(redial); clearInterval(watcher); clearTimeout(retryTimer); retryTimer = undefined; dialing.clear(); for (const peer of peers.values()) peer.connection.close(); peers.clear(); presence.clear(); endpoint?.close(); endpoint = undefined; opening = undefined; }
-  function forget() { log('forgotten'); cloud.reset(); stop(); saved = { device: saved.device, members: {}, meta: {} }; persist(); publish(); }
+  function forget() { log('forgotten'); stop(); saved = { device: saved.device, members: {}, meta: {} }; persist(); publish(); }
   function touchSelf() { saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: now() }; }
 
-  const cloud = cloudExchange({
-    profile: () => saved.group && {group:saved.group, device:saved.device.id},
-    interval: () => Number(options.settings.getSnapshot().syncCloudInterval ?? 15),
-    status(value) { cloudStatus = value; publish(); },
-    log: (event, data, level) => log(`cloud.${event}`, data, level),
-    snapshot() {
-      restamp();
-      // Other devices' listens are in their own files.
-      const collections = Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, entries(collection, Object.keys(saved.meta[collection] ?? {}).filter(key => collection !== 'stats' || key.startsWith(`${saved.device.id}:`)))]));
-      return JSON.stringify({device:saved.device.id, members:saved.members, collections});
-    },
-    apply(plain, device) {
-      const document = JSON.parse(plain);
-      if (document.device !== device || !document.collections || typeof document.collections !== 'object') throw new Error('Invalid sync snapshot');
-      mergeMembers(document.members);
-      if (!saved.group || saved.members[device]?.del) return;
-      for (const collection of COLLECTIONS) {
-        const batch = document.collections[collection];
-        if (batch?.entries && Array.isArray(batch.tracks)) apply(collection,batch.entries,batch.tracks);
-      }
-    },
-  });
   function ensureGroup() {
     if (saved.group) return;
     saved.group = {id:hex(6),secret:hex(32)}; saved.meta = {}; touchSelf(); restamp(); persist(); start();
@@ -435,11 +409,8 @@ export function createSync(options: Options): SyncApi {
       for (const peer of authed()) peer.connection.send(playing ? { t: 'now', ...playing, track: portable(playing.track), at: now() } : { t: 'now' });
     }, 800);
   }));
-  let cloudNudged = 0;
   function nudge() {
     if (disposed || !saved.group) return;
-    // Coming back to the app happens often on a phone: the drive is checked at most every two minutes.
-    if (now() - cloudNudged > 120_000) { cloudNudged = now(); void cloud.start(); }
     if (endpoint) { dialing.clear(); dial(true); return; }
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined; opening = undefined; attempts = 0; start(); }
   }
@@ -450,12 +421,6 @@ export function createSync(options: Options): SyncApi {
 
   return {
     getSnapshot: () => state,
-    setCloud(store, provider) {
-      if (store) ensureGroup();
-      if (provider) saved.cloudProvider = provider;
-      persist(); cloud.reset(store); publish();
-    },
-    syncCloud() { restamp(); return cloud.start(); },
     setCategory(category, on) {
       if (!syncCategories.includes(category) || enabled(category) === on) return;
       saved.categories = {...saved.categories,[category]:on};
@@ -464,7 +429,6 @@ export function createSync(options: Options): SyncApi {
       }
       restamp(); persist(); publish();
       for (const peer of authed()) peer.connection.send({t:'digest',members:saved.members,hashes:hashes()});
-      void cloud.start();
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async showCode() {
@@ -480,7 +444,7 @@ export function createSync(options: Options): SyncApi {
           if (message?.t !== 'join' || typeof (message.device as { id?: unknown })?.id !== 'string' || !saved.group) return;
           const device = message.device as { id: string; name: string; kind: SyncDevice['kind'] };
           saved.members[device.id] = { name: String(device.name).slice(0, 60), kind: device.kind, t: now() }; touchSelf(); persist();
-          connection.send({ t: 'welcome', group: saved.group, members: saved.members, cloudProvider:saved.cloudProvider });
+          connection.send({ t: 'welcome', group: saved.group, members: saved.members });
           setTimeout(() => connection.close(), 2000);
           for (const peer of authed()) peer.connection.send({ t: 'members', members: saved.members });
           options.diagnostics?.record('sync', 'linked', { kind: device.kind });
@@ -505,8 +469,7 @@ export function createSync(options: Options): SyncApi {
         });
         const group = welcome.group as { id?: unknown; secret?: unknown };
         if (typeof group?.id !== 'string' || !/^[0-9a-f]{12}$/.test(group.id) || typeof group.secret !== 'string' || !/^[0-9a-f]{64}$/.test(group.secret)) throw new Error('bad welcome');
-        cloud.reset(); stop();
-        saved.cloudProvider = ['yandex','google','webdav'].includes(String(welcome.cloudProvider)) ? welcome.cloudProvider as CloudProvider : undefined;
+        stop();
         saved.group = { id: group.id, secret: group.secret }; saved.members = {}; saved.meta = {};
         mergeMembers(welcome.members); touchSelf(); restamp();
         // The joining device takes the group's settings; its likes and playlists are added to the group's.
@@ -546,6 +509,6 @@ export function createSync(options: Options): SyncApi {
       options.play?.(playing.track, Math.max(0, Math.min(position, playing.track.duration - 1)), true);
     },
     nudge,
-    dispose() { disposed = true; cloud.reset(); if (typeof globalThis.removeEventListener === 'function') { globalThis.removeEventListener('online', wake); globalThis.removeEventListener('focus', wake); } if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake); clearTimeout(changeTimer); clearTimeout(nowTimer); this.stopCode(); stop(); subscriptions.forEach(dispose => dispose()); if (persistTimer) { clearTimeout(persistTimer); try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Closing. */ } } listeners.clear(); },
+    dispose() { disposed = true; if (typeof globalThis.removeEventListener === 'function') { globalThis.removeEventListener('online', wake); globalThis.removeEventListener('focus', wake); } if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake); clearTimeout(changeTimer); clearTimeout(nowTimer); this.stopCode(); stop(); subscriptions.forEach(dispose => dispose()); if (persistTimer) { clearTimeout(persistTimer); try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Closing. */ } } listeners.clear(); },
   };
 }

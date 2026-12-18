@@ -6,7 +6,6 @@ import { join, normalize, relative, isAbsolute, extname, dirname } from 'node:pa
 import { fileURLToPath } from 'node:url';
 import { appPaths } from './paths.mjs';
 import { createStateStore } from './state.mjs';
-import { driveAuthorization } from './drive-auth.mjs';
 import { createSecrets } from './secrets.mjs';
 import { createHttp } from './http.mjs';
 import { createFiles } from './files.mjs';
@@ -105,10 +104,7 @@ function authorizationPage(input) {
   return url.href;
 }
 
-const driveAuth = driveAuthorization(url => shell.openExternal(url));
 function registerIpc() {
-  handle('accounts:drive', id => driveAuth.open(id));
-  handle('accounts:cancel-drive', () => driveAuth.cancel());
   handle('state:read', () => state.read());
   handle('state:write', (key, value) => state.write(key, value));
   handle('state:remove', key => state.remove(key));

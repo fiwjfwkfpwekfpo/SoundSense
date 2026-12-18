@@ -16,7 +16,7 @@ export interface DesktopBridge {
   };
   /** Encrypted by the system keyring when there is one, otherwise a file only this user can read. */
   secrets: { read(name: string): Promise<{ value?: string | null }>; write(name: string, value: string): Promise<object>; remove(name: string): Promise<void>; encrypted(): Promise<boolean> };
-  accounts: { open(url: string): Promise<void>; drive(id: string): Promise<{ code: string; verifier: string; redirect: string }>; cancelDrive(): Promise<void> };
+  accounts: { open(url: string): Promise<void> };
   files: {
     exportTrack(options: import('../core/importing/share').ExportOptions): Promise<void>;
     pickAudio(kind: 'files' | 'folder'): Promise<LocalFileSelection | { files: null }>;
