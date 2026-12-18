@@ -1,23 +1,23 @@
 {
-  "version": "1.5.15",
+  "version": "1.5.16",
   "android": {
     "ru": [
-      "Обновлено меню настроек.",
-      "Добавлены логи синхронизации во вкладке «Дебаг»."
+      "Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV.",
+      "Добавлено время последней связи с каждым устройством."
     ],
     "en": [
-      "Updated the settings menu.",
-      "Added sync logs to the Debug tab."
+      "Added sync through the cloud: Yandex Disk and other WebDAV drives.",
+      "Added when each device was last connected."
     ]
   },
   "desktop": {
     "ru": [
-      "Обновлено меню настроек.",
-      "Добавлены логи синхронизации во вкладке «Дебаг»."
+      "Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV.",
+      "Добавлено время последней связи с каждым устройством."
     ],
     "en": [
-      "Updated the settings menu.",
-      "Added sync logs to the Debug tab."
+      "Added sync through the cloud: Yandex Disk and other WebDAV drives.",
+      "Added when each device was last connected."
     ]
   }
 }
