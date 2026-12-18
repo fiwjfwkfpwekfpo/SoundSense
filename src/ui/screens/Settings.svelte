@@ -41,7 +41,7 @@
     { key: 'background', label: 'background.title', tab: 'playback' }, { key: 'soundPresets', label: 'settings.soundPresets', tab: 'sound' },
     { key: 'lyricsSources', label: 'lyricsSources.title', tab: 'playback' }, { key: 'lyricsMethods', label: 'lyrics.methods', tab: 'playback' }, { key: 'yandex', label: 'source.ya', tab: 'sources' },
     { key: 'waveCache', label: 'wave.cache', tab: 'storage' }, { key: 'offlineCache', label: 'offline.cache', tab: 'storage' },
-    { key: 'updates', label: 'update.title', tab: 'app' }, { key: 'import', label: 'import.title', tab: 'app' }, { key: 'reset', label: 'settings.reset', tab: 'app' }, { key: 'diagnostics', label: 'diagnostics.title', tab: 'debug' },
+    { key: 'updates', label: 'update.title', tab: 'app' }, { key: 'import', label: 'import.title', tab: 'app' }, { key: 'reset', label: 'settings.reset', tab: 'app' }, { key: 'diagnostics', label: 'diagnostics.title', tab: 'debug' }, { key: 'cloud', label: 'cloud.title', tab: 'sync' },
   ];
   let tab = $state<SettingsTab>((ui.nav.view.settingsTab as SettingsTab) ?? 'appearance');
   let opened = $state(Boolean(ui.nav.view.settingsOpen));

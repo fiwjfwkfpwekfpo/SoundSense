@@ -11,7 +11,7 @@ export function createHttp() {
     async request(id, { url, method = 'GET', headers = {}, body }) {
       const target = new URL(url);
       if (target.protocol !== 'https:' || target.username || target.password) throw new Error('HTTPS is required');
-      if (!['GET', 'POST', 'PUT', 'PATCH', 'PROPFIND'].includes(method)) throw new Error('Unsupported method');
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'PROPFIND', 'MKCOL'].includes(method)) throw new Error('Unsupported method');
       const controller = new AbortController(); active.set(id, controller);
       const timer = setTimeout(() => controller.abort(new Error('Request timed out')), 30_000);
       try {

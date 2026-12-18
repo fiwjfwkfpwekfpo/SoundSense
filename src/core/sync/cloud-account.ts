@@ -4,6 +4,8 @@ import type { CloudProvider, CloudStore } from './cloud';
 
 export interface CloudAccount {
   provider?: CloudProvider;
+  /** WebDAV server host, to name the connected disk. */
+  host?: string;
   persistent: boolean;
   canGoogle: boolean;
   canYandex: boolean;
@@ -69,7 +71,7 @@ export function createCloudAccounts(http: HttpClient, ports: CloudAccountPorts, 
   async function begin() { await ready; cancel(); return attempt.signal; }
   return {
     ready,
-    getSnapshot(): CloudAccount { return { provider: current?.provider, persistent, canGoogle: !!ports.google, canYandex: !!ports.yandexClientId }; },
+    getSnapshot(): CloudAccount { return { provider: current?.provider, host: current?.provider === 'webdav' ? new URL(current.folder).host : undefined, persistent, canGoogle: !!ports.google, canYandex: !!ports.yandexClientId }; },
     async webdav(folder: string, username: string, password: string) {
       const signal = await begin();
       if (!username.trim() || username.includes(':') || !password) throw new Error('Missing WebDAV credentials');

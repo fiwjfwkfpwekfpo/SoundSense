@@ -14,7 +14,7 @@ export function createHttp(): HttpClient {
       signal?.addEventListener('abort', cancel, { once: true });
       try { ({ status, text, retryAfter } = await desktop.http.request(id, { url: url.href, method: options?.method ?? 'GET', headers: options?.headers, body: options?.body })); }
       finally { signal?.removeEventListener('abort', cancel); }
-    } else if (Capacitor.isNativePlatform() && options?.method && ['PUT', 'PATCH', 'PROPFIND'].includes(options.method)) {
+    } else if (Capacitor.isNativePlatform() && options?.method && ['PUT', 'PATCH', 'PROPFIND', 'MKCOL'].includes(options.method)) {
       const id = crypto.randomUUID(), cancel = () => { void nativeCloud.cancel({ id }); };
       signal?.addEventListener('abort', cancel, { once: true });
       try { ({ status, text } = await nativeCloud.request({ ...options, id, url: url.href, method: options.method })); }

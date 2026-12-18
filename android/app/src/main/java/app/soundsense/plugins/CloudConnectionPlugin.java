@@ -67,7 +67,7 @@ public class CloudConnectionPlugin extends Plugin {
     @PluginMethod public void request(PluginCall call) {
         String id = call.getString("id", ""), method = call.getString("method", "");
         try {
-            if (!("PROPFIND".equals(method) || "PATCH".equals(method) || "PUT".equals(method)) || id.isEmpty()) throw new IllegalArgumentException();
+            if (!("PROPFIND".equals(method) || "MKCOL".equals(method) || "PATCH".equals(method) || "PUT".equals(method)) || id.isEmpty()) throw new IllegalArgumentException();
             HttpUrl url = HttpUrl.get(call.getString("url", ""));
             if (!url.isHttps() || !url.username().isEmpty() || !url.password().isEmpty()) throw new IllegalArgumentException();
             Request.Builder request = new Request.Builder().url(url);

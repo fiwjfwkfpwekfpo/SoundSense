@@ -6,6 +6,7 @@
   import { syncCategories } from '../../core/sync/engine';
   import { showCode } from '../../core/sync/merge';
   import Button from '../components/common/Button.svelte';
+  import CloudSync from './CloudSync.svelte';
   // Settings → device sync: pairing by code, the linked devices, "continue here".
   const ui = useModel();
   let current = $state<SyncState | undefined>(ui.api.sync?.getSnapshot());
@@ -33,7 +34,7 @@
         <div class="device">
           <div>
             <strong><span class="dot" class:online={device.online}></span>{device.name}</strong>
-            <small>{device.online ? ui.t('sync.online') : ui.t('sync.offline')}</small>
+            <small>{device.online ? ui.t('sync.online') : device.lastSeen ? ui.t('sync.seen', { time: when(device.lastSeen) }) : ui.t('sync.neverSeen')}</small>
             {#if device.playing}<small class="playing">{ui.t('sync.playing', { title: device.playing.track.title, artist: device.playing.track.artist.name })}</small>{/if}
           </div>
           <div class="actions">
@@ -45,6 +46,7 @@
     </div>
     {#if current.lastSync}<p class="hint">{ui.t('sync.lastSync', { time: when(current.lastSync) })}</p>{/if}
     {#if current.connecting}<p class="hint">{ui.t('sync.connecting')}</p>{/if}
+    {#if ui.api.cloudAccounts}<CloudSync sync={current} />{/if}
   {/if}
   {#if current.linking && 'code' in current.linking}
     <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><PairingQr code={current.linking.code} /><output aria-label={ui.t('sync.showCode')}>{showCode(current.linking.code)}</output><small>{remaining(current.linking.until)}</small>

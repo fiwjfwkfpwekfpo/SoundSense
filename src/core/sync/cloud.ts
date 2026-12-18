@@ -66,7 +66,7 @@ export function cloudExchange(options: {
         if (!match || !current()) continue;
         const document = await transport.read(file, signal);
         const plain = await decryptCloud(profile.group, file, document);
-        if (plain === undefined) options.log?.('decrypt.failed', {file}, 'warn');
+        if (plain === undefined) options.log?.('foreignGroup', {file}, 'warn');
         else if (current()) options.apply(plain, match[1]!);
       }
       if (!current()) return;

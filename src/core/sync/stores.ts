@@ -19,7 +19,13 @@ export function webdavStore(http: HttpClient, endpoint: string, username: string
   return {
     async list(signal) {
       const body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>';
-      const text = await http.text(folder.href, signal, { method: 'PROPFIND', headers: { ...headers, Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' }, body });
+      let text: string;
+      try { text = await http.text(folder.href, signal, { method: 'PROPFIND', headers: { ...headers, Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' }, body }); }
+      catch (error) {
+        if (!(error instanceof HttpFailure) || error.status !== 404) throw error;
+        await http.text(folder.href, signal, { method: 'MKCOL', headers });
+        return [];
+      }
       const xml = new DOMParser().parseFromString(text, 'application/xml');
       if (xml.documentElement.namespaceURI !== 'DAV:' || xml.documentElement.localName !== 'multistatus') throw new Error('Invalid WebDAV listing');
       const files = new Set<string>();

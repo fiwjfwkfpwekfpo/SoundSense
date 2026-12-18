@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.5.16 — 18 декабря 2026
+
+- Добавлена синхронизация через облако: Яндекс Диск и другие диски с WebDAV. <!-- en: Added sync through the cloud: Yandex Disk and other WebDAV drives. -->
+- Добавлено время последней связи с каждым устройством. <!-- en: Added when each device was last connected. -->
+
 ## 1.5.15 — 17 декабря 2026
 
 - Обновлено меню настроек. <!-- en: Updated the settings menu. -->

@@ -64,7 +64,7 @@ export interface SyncApi {
   dispose(): void;
 }
 interface Member { name: string; kind: SyncDevice['kind']; t: number; del?: boolean }
-interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; cloudProvider?:CloudProvider; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
+interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; seen?: Record<string, number>; cloudProvider?:CloudProvider; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
 interface Options {
   library: Pick<LibraryApi, 'getSnapshot' | 'subscribe' | 'getTrack'> & { applyRemote?: LibraryApi['applyRemote']; userUnlikes?: LibraryApi['userUnlikes'] };
   settings: Pick<SettingsApi, 'getSnapshot' | 'subscribe' | 'setMany'>;
@@ -118,7 +118,7 @@ export function createSync(options: Options): SyncApi {
   function build(): SyncState {
     const devices = Object.entries(saved.members).filter(([id, member]) => id !== saved.device.id && !member.del).map(([id, member]) => {
       const peer = [...peers.values()].find(value => value.authed && value.remote === id);
-      return { id, name: member.name, kind: member.kind, online: !!peer, lastSeen: member.t, ...(enabled('playing') && presence.get(id) ? { playing: presence.get(id)! } : {}) };
+      return { id, name: member.name, kind: member.kind, online: !!peer, lastSeen: peer ? now() : saved.seen?.[id], ...(enabled('playing') && presence.get(id) ? { playing: presence.get(id)! } : {}) };
     });
     return {categories:saved.categories ?? {}, cloud:cloudStatus, cloudProvider:saved.cloudProvider, linked: !!saved.group, device: saved.device, devices, ...(linking ? { linking } : {}), ...(joining ? { joining } : {}), ...(saved.lastSync ? { lastSync: saved.lastSync } : {}), connecting: !!opening };
   }
@@ -299,7 +299,7 @@ export function createSync(options: Options): SyncApi {
         if (!stale && keep(value) && !keep(peer)) { log('peer.duplicate', { device: short(peer.remote) }); peer.connection.close(); peers.delete(key); return; }
         value.connection.close(); peers.delete(other);
       }
-      peer.authed = true; peer.answered = now(); dialing.delete(peer.remote); publish();
+      peer.authed = true; peer.answered = now(); dialing.delete(peer.remote); saved.seen = { ...saved.seen, [peer.remote]: now() }; persist(); publish();
       log('peer.connected', { device: short(peer.remote), name: saved.members[peer.remote]?.name, outgoing: peer.outgoing });
       peer.connection.send({ t: 'digest', members: saved.members, hashes: hashes() });
       const playing = enabled('playing') && options.nowPlaying?.(); if (playing && syncable(playing.track)) peer.connection.send({ t: 'now', ...playing, track: portable(playing.track), at: now() });
@@ -337,7 +337,7 @@ export function createSync(options: Options): SyncApi {
     // follows it must not be looked at before the connection counts as trusted.
     let queue = Promise.resolve();
     connection.onMessage(message => { queue = queue.then(() => receive(key, message)).catch(error => options.diagnostics?.record('sync', 'message.failed', { error: String(error) }, 'warn')); });
-    connection.onClose(() => { const peer = peers.get(key); if (peer) log('peer.closed', { device: short(peer.remote), authed: peer.authed, seconds: Math.round((now() - peer.since) / 1000) }); peers.delete(key); if (peer?.remote) presence.delete(peer.remote); publish(); });
+    connection.onClose(() => { const peer = peers.get(key); if (peer?.authed && peer.remote) { saved.seen = { ...saved.seen, [peer.remote]: now() }; persist(); } if (peer) log('peer.closed', { device: short(peer.remote), authed: peer.authed, seconds: Math.round((now() - peer.since) / 1000) }); peers.delete(key); if (peer?.remote) presence.delete(peer.remote); publish(); });
     connection.send({ t: 'hello', id: saved.device.id, group: saved.group.id, nonce });
   }
   const peerId = (device: string) => `ss-${saved.group!.id}-${device}`;
@@ -435,9 +435,11 @@ export function createSync(options: Options): SyncApi {
       for (const peer of authed()) peer.connection.send(playing ? { t: 'now', ...playing, track: portable(playing.track), at: now() } : { t: 'now' });
     }, 800);
   }));
+  let cloudNudged = 0;
   function nudge() {
     if (disposed || !saved.group) return;
-    void cloud.start();
+    // Coming back to the app happens often on a phone: the drive is checked at most every two minutes.
+    if (now() - cloudNudged > 120_000) { cloudNudged = now(); void cloud.start(); }
     if (endpoint) { dialing.clear(); dial(true); return; }
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined; opening = undefined; attempts = 0; start(); }
   }
