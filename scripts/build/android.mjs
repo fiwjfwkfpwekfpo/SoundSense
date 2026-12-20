@@ -23,7 +23,8 @@ function run(cmd, list, cwd = root) {
   const result = spawnSync(cmd, list, { cwd, env, stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-run(process.execPath, ['scripts/build/web.mjs', 'build']);
+// The release builds the web part once for every platform.
+if (!process.env.SS_WEB_READY) run(process.execPath, ['scripts/build/web.mjs', 'build']);
 if (!existsSync(resolve(root, 'android'))) run('npx', ['cap', 'add', 'android']);
 writeFileSync(resolve(root, 'android/local.properties'), `sdk.dir=${sdk.replaceAll('\\', '\\\\')}\n`);
 run('npx', ['cap', 'sync', 'android']);

@@ -6,7 +6,9 @@
  */
 import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync, copyFileSync, readdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFile } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { promisify } from 'node:util';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVersionCode } from './release.mjs';
@@ -95,9 +97,25 @@ if (!args.has('--skip-tests')) {
   run('npm', ['run', 'check']); run('npm', ['run', 'lint']); run('npm', ['test']);
   if (args.has('--full-tests')) { run('npm', ['run', 'test:ui']); run('npm', ['run', 'test:build']); }
 }
+/** Builds the web part once, then the APK, the AppImage and the Windows packages at the same time. */
+async function buildAll() {
+  step('Build');
+  run(process.execPath, ['scripts/build/web.mjs', 'build']);
+  const jobs = [withAndroid && ['APK', 'android:apk'], withDesktop && ['AppImage', 'desktop:appimage'], withWindows && ['Windows x64', 'desktop:win']].filter(Boolean);
+  const logs = join(root, 'artifacts/release-logs'); mkdirSync(logs, { recursive: true });
+  const results = await Promise.all(jobs.map(([name, script]) => new Promise(done => {
+    const started = Date.now(), log = join(logs, `${script.replace(':', '-')}.log`), out = createWriteStream(log);
+    const child = spawn('npm', ['run', script], { cwd: root, env: { ...process.env, SS_WEB_READY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.pipe(out, { end: false }); child.stderr.pipe(out, { end: false });
+    child.on('close', code => { out.end(); console.log(`${code === 0 ? '✔' : '✘'} ${name}: ${Math.round((Date.now() - started) / 1000)} s`); done({ name, code, log }); });
+  })));
+  const failed = results.filter(result => result.code !== 0);
+  for (const result of failed) console.log(`\n--- ${result.name} (${result.log}) ---\n${readFileSync(result.log, 'utf8').split('\n').slice(-40).join('\n')}`);
+  if (failed.length) fail(`Build failed: ${failed.map(result => result.name).join(', ')}`);
+}
+if (!skipBuild) await buildAll();
 let sha = '';
 if (withAndroid) {
-  if (!skipBuild) { step('Build APK'); run('npm', ['run', 'android:apk']); }
   if (!existsSync(apk)) fail('APK not found');
   step('Verify APK');
   const { tools } = verifyApk(apk, version, versionCode);
@@ -112,7 +130,6 @@ const appImageUrl = `https://github.com/${REPO}/releases/download/v${version}/${
 // The APK is also a release asset: github.com release downloads work where raw.githubusercontent.com is blocked.
 const apkUrl = `https://github.com/${REPO}/releases/download/v${version}/${filename}`;
 if (withDesktop) {
-  if (!skipBuild) { step('Build AppImage'); run('npm', ['run', 'desktop:appimage']); }
   if (!existsSync(appImage)) fail('AppImage not found');
   console.log(`${basename(appImage)}: ${statSync(appImage).size} bytes`);
 }
@@ -120,7 +137,6 @@ if (withDesktop) {
 const windowsDir = join(root, 'artifacts/desktop/windows-x64');
 const windowsFiles = ['setup', 'portable'].map(kind => join(windowsDir, `SoundSense-${version}-windows-x64-${kind}.exe`));
 if (withWindows) {
-  if (!skipBuild) { step('Build Windows x64'); run('npm', ['run', 'desktop:win']); }
   for (const file of windowsFiles) { if (!existsSync(file)) fail(`${basename(file)} not found`); console.log(`${basename(file)}: ${statSync(file).size} bytes`); }
 }
 
@@ -170,8 +186,20 @@ function github(method, url, { json, file } = {}) {
   let body = null; try { body = JSON.parse(out.slice(0, cut)); } catch { /* No JSON body. */ }
   return { status: Number(out.slice(cut + 1)), body };
 }
+/** Uploads one release asset; several run at the same time. */
+async function upload(url, file) {
+  const token = readFileSync(TOKEN_FILE, 'utf8').trim();
+  const list = ['-sS', '--connect-timeout', '20', '-m', '3000', ...via, '-X', 'POST', '-H', `Authorization: Bearer ${token}`, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28', '-w', '\n%{http_code}',
+    '--limit-rate', '5M', '-H', 'Content-Type: application/octet-stream', '--data-binary', `@${file}`, url];
+  let out;
+  try { ({ stdout: out } = await promisify(execFile)('curl', list, { maxBuffer: 16 * 1024 * 1024 })); }
+  catch (error) { return { status: 0, body: { message: `curl: ${String(error.stderr || error.message).trim().split('\n').pop()}` } }; }
+  const cut = out.lastIndexOf('\n');
+  let body = null; try { body = JSON.parse(out.slice(0, cut)); } catch { /* No JSON body. */ }
+  return { status: Number(out.slice(cut + 1)), body };
+}
 /** Release assets of v<version>: the AppImage (over 100 MB, it cannot live in a git branch) and a copy of the APK. */
-function uploadAssets(files) {
+async function uploadAssets(files) {
   if (!existsSync(TOKEN_FILE)) fail(`Release assets are uploaded through the GitHub API: put a token with Contents: write in ${TOKEN_FILE}`);
   const base = `https://api.github.com/repos/${REPO}`, tag = `v${version}`;
   let release = github('GET', `${base}/releases/tags/${tag}`);
@@ -189,13 +217,13 @@ function uploadAssets(files) {
     release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: releaseName, body, draft: false, prerelease } });
   }
   if (![200, 201].includes(release.status) || !release.body?.id) fail(`GitHub release ${tag}: HTTP ${release.status} ${release.body?.message ?? ''} (is the commit pushed?)`);
-  for (const file of files) uploadAsset(release.body, file, tag);
+  await Promise.all(files.map(file => uploadAsset(release.body, file, tag)));
   if (release.body.prerelease !== prerelease) {
     const promoted = github('PATCH', `${base}/releases/${release.body.id}`, { json: { prerelease, name: releaseName } });
     if (promoted.status !== 200) fail(`GitHub release ${tag}: HTTP ${promoted.status} ${promoted.body?.message ?? ''}`);
   }
 }
-function uploadAsset(release, file, tag) {
+async function uploadAsset(release, file, tag) {
   const base = `https://api.github.com/repos/${REPO}`, name = basename(file);
   const digest = 'sha256:' + createHash('sha256').update(readFileSync(file)).digest('hex');
   function alreadyUploaded(asset) {
@@ -208,7 +236,7 @@ function uploadAsset(release, file, tag) {
   console.log(`Uploading ${name} to ${tag}…`);
   let uploaded;
   for (let attempt = 1; attempt <= 4; attempt++) {
-    uploaded = github('POST', `https://uploads.github.com/repos/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`, { file });
+    uploaded = await upload(`https://uploads.github.com/repos/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`, file);
     if (uploaded.status === 201) return;
     console.log(`Attempt ${attempt} failed: HTTP ${uploaded.status} ${uploaded.body?.message ?? ''}`);
     const current = github('GET', `${base}/releases/${release.id}/assets`);
@@ -220,7 +248,7 @@ function uploadAsset(release, file, tag) {
 }
 
 if (!dry) {
-  step('Upload release assets'); uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
+  step('Upload release assets'); await uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
   // The page lists a single build per platform; a formatting failure does not delay delivery.
   step('Release page');
   try { refreshReleases(makeGithub(), { tags: [`v${version}`] }); } catch (error) { console.log(`Release page not updated: ${error.message}. Run: node scripts/release/github-release.mjs v${version}`); }

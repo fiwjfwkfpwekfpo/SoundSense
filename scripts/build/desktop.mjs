@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -44,7 +44,7 @@ if (command === 'dev') {
   app.on('exit', code => { vite.kill(); process.exit(code ?? 0); });
 } else {
   const out = resolve(root, 'artifacts/desktop'), app = resolve(out, command === 'win' ? 'windows-x64/app' : 'app');
-  run(process.execPath, ['scripts/build/web.mjs', 'build']);
+  if (!process.env.SS_WEB_READY) run(process.execPath, ['scripts/build/web.mjs', 'build']);
   await rm(app, { recursive: true, force: true }); await mkdir(app, { recursive: true });
   run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--config', 'config/vite.desktop.config.ts', '--logLevel', 'warn'], { env: { ...env, SS_DESKTOP_OUT: app } });
   await cp(resolve(root, 'desktop/preload.cjs'), resolve(app, 'preload.cjs'));
@@ -59,13 +59,23 @@ if (command === 'dev') {
     // Builder downloads CommonJS helpers inside this ES-module project.
     await mkdir(env.ELECTRON_BUILDER_CACHE, { recursive: true });
     await writeFile(resolve(env.ELECTRON_BUILDER_CACHE, 'package.json'), '{"type":"commonjs"}\n');
-    const format = command === 'win' ? ['--win', 'nsis', 'portable'] : ['--linux', 'AppImage'];
-    run(process.execPath, ['node_modules/electron-builder/cli.js', ...format, '--x64', '--publish', 'never', '--config', 'config/electron-builder.json',
-      `-c.directories.app=${app}`, `-c.directories.output=${output}`, `-c.electronDist=${electronDist}`,
-      `-c.electronVersion=${JSON.parse(await readFile(resolve(root, 'node_modules/electron/package.json'), 'utf8')).version}`,
-      ...(command === 'win' ? [`-c.nsis.artifactName=SoundSense-\${version}-windows-x64-setup.exe`,
-        `-c.portable.artifactName=SoundSense-\${version}-windows-x64-portable.exe`]
-        : [`-c.artifactName=SoundSense-\${version}-\${arch}.\${ext}`])]);
+    const electronVersion = JSON.parse(await readFile(resolve(root, 'node_modules/electron/package.json'), 'utf8')).version;
+    const builder = (format, dir, extra) => new Promise((done, failed) => {
+      const child = spawn(process.execPath, ['node_modules/electron-builder/cli.js', ...format, '--x64', '--publish', 'never', '--config', 'config/electron-builder.json',
+        `-c.directories.app=${app}`, `-c.directories.output=${dir}`, `-c.electronDist=${electronDist}`, `-c.electronVersion=${electronVersion}`, ...extra], { cwd: root, env, stdio: 'inherit' });
+      child.on('close', code => code === 0 ? done() : failed(new Error(`electron-builder exited with ${code}`)));
+    });
+    if (command === 'win') {
+      // The installer and the portable build each compress the whole app: build them side by side.
+      const portable = resolve(output, 'portable');
+      await Promise.all([
+        builder(['--win', 'nsis'], output, [`-c.nsis.artifactName=SoundSense-\${version}-windows-x64-setup.exe`]),
+        builder(['--win', 'portable'], portable, [`-c.portable.artifactName=SoundSense-\${version}-windows-x64-portable.exe`]),
+      ]);
+      const name = `SoundSense-${manifest.version}-windows-x64-portable.exe`;
+      await rename(resolve(portable, name), resolve(output, name));
+      await rm(portable, { recursive: true, force: true });
+    } else await builder(['--linux', 'AppImage'], output, [`-c.artifactName=SoundSense-\${version}-\${arch}.\${ext}`]);
     await rm(resolve(output, 'builder-debug.yml'), { force: true });
     console.log(`Desktop packages are in ${output}`);
   }
