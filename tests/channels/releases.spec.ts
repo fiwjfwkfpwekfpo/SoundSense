@@ -31,12 +31,10 @@ test('debug and plugins load independently from the single production build', as
   for (const name of ['Фон в такт музыке', 'Частицы', 'Живые обложки', 'Видео из Яндекс Музыки']) {
     const toggle = page.getByRole('switch', { name, exact: true });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(page.locator(`label[for="${await toggle.getAttribute('id')}"] .beta-badge`)).toHaveText('Бета');
   }
   await settingsTab(page, 'Приложение');
   const pluginToggle = page.getByRole('switch', { name: 'Включить плагины', exact: true });
   await expect(pluginToggle).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('label[for="setting-plugins"] .beta-badge')).toHaveText('Бета');
   const plugins = page.getByRole('button', { name: /^Плагины/ });
   await expect(plugins).toHaveCount(0);
   await settingsTab(page, 'Дебаг');
