@@ -8,6 +8,8 @@ for (const outcome of ['content', 'absent', 'failure'] as const) {
     await page.route('**/public/lyrics/api/get**', route => accept(route));
     await page.route('**/public/lyrics/api/search**', route => route.fulfill({ json: [] }));
     await page.route(/\/public\/(genius|musixmatch)\//, route => route.fulfill({ status: 404, body: '' }));
+    await page.route('**/public/deezer/**', route => route.fulfill({ json: { data: [] } }));
+    await page.route('**/public/youtube-music/**', route => route.fulfill({ json: {} }));
     await actualApp(page);
     await importFiles(page, ['one.mp3']);
     await page.getByRole('button', { name: 'Добавить треки · 1', exact: true }).click();
