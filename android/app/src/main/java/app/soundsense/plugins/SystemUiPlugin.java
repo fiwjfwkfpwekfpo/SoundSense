@@ -65,6 +65,8 @@ public class SystemUiPlugin extends Plugin {
     private final ExecutorService io = Executors.newFixedThreadPool(2);
     private final ExecutorService analysis = Executors.newSingleThreadExecutor();
     private final ConcurrentHashMap<String, AtomicBoolean> waveJobs = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<AtomicBoolean, app.soundsense.playback.CachedMediaSource> waveSources = new ConcurrentHashMap<>();
+    private void cancelWave(AtomicBoolean job) { if (job == null) return; job.set(true); app.soundsense.playback.CachedMediaSource source = waveSources.get(job); if (source != null) source.abort(); }
     private WaveformCache waveCache;
     private boolean powerRegistered;
     private final FrameSampler frames = new FrameSampler();
@@ -263,7 +265,7 @@ public class SystemUiPlugin extends Plugin {
     @PluginMethod public void readWaveform(PluginCall call) {
         String uri = call.getString("uri"); Double duration = call.getDouble("duration");
         if (uri == null || duration == null) { call.reject("Audio document is required"); return; }
-        AtomicBoolean cancelled = new AtomicBoolean(false), previous = waveJobs.put(uri, cancelled); if (previous != null) previous.set(true);
+        AtomicBoolean cancelled = new AtomicBoolean(false), previous = waveJobs.put(uri, cancelled); cancelWave(previous);
         analysis.execute(() -> {
             try {
                 if (cancelled.get()) throw new InterruptedException("Waveform superseded");
@@ -283,7 +285,7 @@ public class SystemUiPlugin extends Plugin {
         String id = call.getString("id"); Double duration = call.getDouble("duration");
         if (id == null || duration == null) { call.reject("Track is required"); return; }
         String key = "stream:" + id;
-        AtomicBoolean cancelled = new AtomicBoolean(false), previous = waveJobs.put(key, cancelled); if (previous != null) previous.set(true);
+        AtomicBoolean cancelled = new AtomicBoolean(false), previous = waveJobs.put(key, cancelled); cancelWave(previous);
         analysis.execute(() -> {
             CachedMediaSource source = null;
             try {
@@ -295,19 +297,21 @@ public class SystemUiPlugin extends Plugin {
                 if (uri == null) { call.reject("Stream is not prepared yet", "NOT_READY"); return; }
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 5);
                 source = CachedMediaSource.create(music.source(id, offline != null), android.net.Uri.parse(uri), cancelled);
+                waveSources.put(cancelled, source); if (cancelled.get()) source.abort();
                 JSObject result = AudioWaveform.read(getContext(), key, source, duration, call.getBoolean("rhythm", false), cancelled, value -> notifyListeners("waveformProgress", value), cache());
                 result.put("uri", key); notifyListeners("waveformProgress", result); call.resolve(result);
             }
             catch (AudioWaveform.Incomplete error) {
+                if (cancelled.get()) { call.reject("Waveform superseded", error); return; }
                 // Usually a cached copy cut short by a dropped connection: let the missing part be fetched again.
                 MusicCache.get(getContext()).repairTruncated(id);
                 call.reject("Waveform incomplete", "INCOMPLETE", error);
             }
             catch (Exception error) { call.reject("Waveform unavailable", error); }
-            finally { if (source != null) source.close(); waveJobs.remove(key, cancelled); }
+            finally { waveSources.remove(cancelled); if (source != null) source.close(); waveJobs.remove(key, cancelled); }
         });
     }
-    @PluginMethod public void cancelWaveform(PluginCall call) { String uri = call.getString("uri"); AtomicBoolean job = uri == null ? null : waveJobs.get(uri); if (job != null) job.set(true); call.resolve(); }
+    @PluginMethod public void cancelWaveform(PluginCall call) { String uri = call.getString("uri"); AtomicBoolean job = uri == null ? null : waveJobs.get(uri); cancelWave(job); call.resolve(); }
     @PluginMethod public void getWaveCache(PluginCall call) { io.execute(() -> call.resolve(cache().stats())); }
     @PluginMethod public void clearWaveCache(PluginCall call) { io.execute(() -> { cache().clear(); call.resolve(); }); }
     @PluginMethod public void setWaveCacheLimit(PluginCall call) { Integer bytes = call.getInt("bytes"); if (bytes == null) { call.reject("Cache size required"); return; } io.execute(() -> { cache().setLimit(bytes); call.resolve(); }); }
@@ -528,5 +532,5 @@ public class SystemUiPlugin extends Plugin {
             } finally { staged.delete(); jsonExportPending.set(false); }
         });
     }
-    @Override protected void handleOnDestroy() { if (powerRegistered) getContext().unregisterReceiver(powerReceiver); frames.dispose(); for (AtomicBoolean cancelled : waveJobs.values()) cancelled.set(true); io.shutdownNow(); analysis.shutdownNow(); }
+    @Override protected void handleOnDestroy() { if (powerRegistered) getContext().unregisterReceiver(powerReceiver); frames.dispose(); for (AtomicBoolean cancelled : waveJobs.values()) cancelWave(cancelled); io.shutdownNow(); analysis.shutdownNow(); }
 }

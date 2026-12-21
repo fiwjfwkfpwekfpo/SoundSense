@@ -25,7 +25,7 @@ public final class CachedMediaSource extends MediaDataSource {
     private final List<Uri> parts;
     private final long[] starts, lengths;
     private final AtomicBoolean cancelled;
-    private DataSource open;
+    private volatile DataSource open;
     private int openPart = -1;
     private long openPosition = -1;
 
@@ -117,4 +117,7 @@ public final class CachedMediaSource extends MediaDataSource {
     }
 
     @Override public synchronized void close() { close(true); }
+
+    /** From another thread: a read waiting for the network or the cache fails at once, so a skipped track does not hold the analysis queue. */
+    public void abort() { DataSource current = open; if (current != null) try { current.close(); } catch (IOException ignored) {} }
 }
