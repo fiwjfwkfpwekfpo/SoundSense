@@ -6,6 +6,7 @@ import type { HapticsApi } from './haptics';
 import type { Extensions } from './runtime';
 import type { LocalAudioMetadata, LocalFileSelection, LocalAudioFile, LocalScanProgress } from './library/local';
 import type { ChartsApi } from './library/charts';
+import type { ArtistsApi } from './library/artists';
 import type { UpdatesApi } from './updates/updates';
 import type { DiagnosticsApi } from './diagnostics';
 export interface LibraryApi {
@@ -131,6 +132,7 @@ export interface AppApi {
   lyrics: LyricsApi; settings: SettingsApi; files: FilesApi; imports: ImportApi; environment: EnvironmentApi; haptics: HapticsApi;
   extensions: Extensions;
   charts?: ChartsApi;
+  artists?: ArtistsApi;
   recommendations?: import('./library/recommendations').RecommendationsApi;
   updates?: UpdatesApi;
   /** Plugins (beta channel only). */

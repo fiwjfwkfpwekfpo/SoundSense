@@ -9,6 +9,7 @@
   import Icon from '../icons/Icon.svelte';
   import Select from '../components/common/Select.svelte';
   import YandexAccount from '../components/accounts/YandexAccount.svelte';
+  import { primaryArtist } from '../../core/library/artists';
   const ui = useModel();
   let input: HTMLInputElement;
   let query = $state(ui.nav.searchQuery);
@@ -28,6 +29,7 @@
     return () => { clearTimeout(delay); controller.abort(); };
   });
   onMount(async () => { if (ui.nav.searchFocus) { await tick(); input.focus(); ui.nav.searchFocus = false; } });
+  let artists = $derived([...new Map(results.artists.map(artist => { const name = primaryArtist(artist.name); return [name.toLowerCase(), { ...artist, name }]; })).values()]);
   function remember() { ui.api.search.remember(query); recent = ui.api.search.getRecent(); }
   function selectRecent(value: string) { query = value; remember(); input.focus(); }
 </script>
@@ -39,9 +41,9 @@
   {#if !hasQuery && recent.length}<section class="recent"><div class="recent-heading"><h2>{ui.t('search.recent')}</h2><button class="icon-button" aria-label={ui.t('search.clear')} onclick={() => { ui.api.search.clearRecent(); recent = []; }}><Icon name="close" size="s" /></button></div>{#each recent as value}<button class="recent-row" onclick={() => selectRecent(value)}><Icon name="clock" size="s" /><span>{value}</span><Icon name="arrow-up-right" size="s" /></button>{/each}</section>{/if}
   {#if ui.pendingMatch}<p class="match-hint">{ui.t('import.matchHint')}</p><button class="text-action" onclick={() => { ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.returnResult')}</button>{/if}
   {#if hasQuery}
-  <div class="result-heading" aria-live="polite"><span class="eyebrow">{ui.t(loading ? 'search.loading' : 'search.results')}</span><span>{type === 'tracks' ? results.tracks.length : type === 'artists' ? results.artists.length : results.playlists.length}</span></div>
+  <div class="result-heading" aria-live="polite"><span class="eyebrow">{ui.t(loading ? 'search.loading' : 'search.results')}</span><span>{type === 'tracks' ? results.tracks.length : type === 'artists' ? artists.length : results.playlists.length}</span></div>
   {#if delayed}<div class="loading-rows" aria-busy="true" aria-label={ui.t('state.loading')}>{#each Array(6) as _}<div><i></i><span></span></div>{/each}</div>{:else if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} />{#if source === 'ya' && ui.api.account}<YandexAccount onconnected={() => { retry++; }} />{/if}<button class="text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{:else if type === 'tracks' && results.tracks.length}{#each results.tracks as track, index}{@const current = ui.library && ui.api.library.getTrack(track.id) || track}<TrackRow track={current} active={ui.player?.trackId === track.id} onplay={() => { remember(); ui.play(results.tracks.map(t => t.id), index); }} />{#if ui.pendingMatch}<button class="text-action" onclick={() => { if (ui.pendingMatch) ui.api.imports.resolve(ui.pendingMatch.index, track.id, ui.pendingMatch.kind); ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.useMatch')}</button>{/if}{/each}
-  {:else if type === 'artists' && results.artists.length}<div class="artists">{#each results.artists as artist}<button class="artist" aria-label={ui.t('search.openArtist', { name: artist.name })} onclick={() => { remember(); ui.nav.go({ name: 'artist', id: artist.id }); }}><span><Cover artwork={artist.artwork} round /></span><strong>{artist.name}</strong><small>{ui.t('common.artist')}</small></button>{/each}</div>
+  {:else if type === 'artists' && artists.length}<div class="artists">{#each artists as artist (artist.id)}<button class="artist" aria-label={ui.t('search.openArtist', { name: artist.name })} onclick={() => { remember(); ui.nav.go({ name: 'artist', id: artist.id }); }}><span><Cover artwork={artist.artwork} round /></span><strong>{artist.name}</strong><small>{ui.t('common.artist')}</small></button>{/each}</div>
   {:else if type === 'playlists' && results.playlists.length}<div class="playlists">{#each results.playlists as playlist}<PlaylistCard {playlist} />{/each}</div>
   {:else if !loading}<EmptyState title={ui.t('search.empty')} description={ui.t('search.emptySub')} icon="search" />{/if}
   {/if}

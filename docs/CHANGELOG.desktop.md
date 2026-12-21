@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.6.0 — 21 декабря 2026
+
+- Обновлены страницы исполнителей: фото, популярные треки, альбомы и синглы. <!-- en: Updated artist pages: photo, popular tracks, albums and singles. -->
+
 ## 1.5.18 — 21 декабря 2026
 
 - Добавлена замена трека другой версией: место в лайках, плейлистах и статистике сохраняется. <!-- en: Added replacing a track with another version: its place in likes, playlists and stats stays. -->

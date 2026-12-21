@@ -8,6 +8,7 @@ import { registerBuiltInUi } from './ui/extensions';
 import { createImports } from './core/importing/import-engine';
 import { createSoundCloud } from './core/providers/soundcloud';
 import { createCharts } from './core/library/charts';
+import { createArtistProfiles } from './core/library/artists';
 import { createRecommendations } from './core/library/recommendations';
 import { createStats } from './core/library/stats';
 import { createShareLinks, exportTags } from './core/importing/share';
@@ -173,7 +174,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {

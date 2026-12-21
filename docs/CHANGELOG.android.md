@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.6.0 — 21 декабря 2026
+
+- Обновлены страницы исполнителей: фото, популярные треки, альбомы и синглы. <!-- en: Updated artist pages: photo, popular tracks, albums and singles. -->
+- Исправлена незаконченная волна после пропуска трека. <!-- en: Fixed the waveform staying unfinished after skipping a track. -->
+
 ## 1.5.18 — 21 декабря 2026
 
 - Добавлена замена трека другой версией: место в лайках, плейлистах и статистике сохраняется. <!-- en: Added replacing a track with another version: its place in likes, playlists and stats stays. -->
