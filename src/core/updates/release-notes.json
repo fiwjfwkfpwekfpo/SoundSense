@@ -2,18 +2,22 @@
   "version": "1.6.1",
   "android": {
     "ru": [
-      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу."
+      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу.",
+      "Исправлена синхронизация текстов, из-за которой некоторые песни открывались с конца."
     ],
     "en": [
-      "Changed artist albums and singles: they are listed separately and a single plays at once."
+      "Changed artist albums and singles: they are listed separately and a single plays at once.",
+      "Fixed lyrics sync that opened some songs at the end."
     ]
   },
   "desktop": {
     "ru": [
-      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу."
+      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу.",
+      "Исправлена синхронизация текстов, из-за которой некоторые песни открывались с конца."
     ],
     "en": [
-      "Changed artist albums and singles: they are listed separately and a single plays at once."
+      "Changed artist albums and singles: they are listed separately and a single plays at once.",
+      "Fixed lyrics sync that opened some songs at the end."
     ]
   }
 }

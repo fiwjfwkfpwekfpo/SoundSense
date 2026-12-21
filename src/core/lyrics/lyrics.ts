@@ -248,7 +248,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
    * Answers are also kept across restarts: a found text for 30 days, "nothing found" for
    * 3 days. Replaying a track shows its lyrics at once instead of after 0.3–3 s of lookups.
    */
-  const STORE_KEY = 'ss_lyrics_cache_v2', STORE_LIMIT = 160, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
+  const STORE_KEY = 'ss_lyrics_cache_v3', STORE_LIMIT = 160, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
   let stored: Record<string, { v: Lyrics | null; at: number }> = {};
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
   const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
@@ -375,7 +375,10 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     if (!browseId) return null;
     const match = { title: hit.title, artist: hit.artist, duration: hit.duration };
     const timed: { lyricLine?: string; cueRange?: { startTimeMilliseconds?: string } }[] | undefined = (await ytm('browse', { browseId }, signal, ytmAndroid).catch(() => null))?.contents?.elementRenderer?.newElement?.type?.componentType?.model?.timedLyricsModel?.lyricsData?.timedLyricsData;
-    if (timed?.length) return { lines: timed.map(line => ({ time: Number(line.cueRange?.startTimeMilliseconds ?? 0) / 1000, text: (line.lyricLine ?? '').replace(/^♪$/, '').trim() })), match } as RawLyrics;
+    const lines = (timed ?? []).map(line => ({ time: Number(line.cueRange?.startTimeMilliseconds ?? 0) / 1000, text: (line.lyricLine ?? '').replace(/\uFEFF/g, '').replace(/^♪$/, '').trim() }));
+    // Some songs come in the timed layout without any times.
+    if (lines.some(line => line.time > 0)) return { lines, match } as RawLyrics;
+    if (lines.some(line => line.text)) return { plain: lines.map(line => line.text).join('\n'), match } as RawLyrics;
     const text = runsText((await ytm('browse', { browseId }, signal))?.contents?.sectionListRenderer?.contents?.[0]?.musicDescriptionShelfRenderer?.description?.runs);
     return text.trim() ? { plain: text, match } as RawLyrics : null;
   }));
