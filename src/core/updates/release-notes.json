@@ -1,21 +1,51 @@
 {
-  "version": "1.5.17",
+  "version": "1.5.18",
   "android": {
     "ru": [
-      "Обновлены настройки синхронизации.",
-      "Оптимизирован запуск трека после перемотки."
+      "Добавлена замена трека другой версией: место в лайках, плейлистах и статистике сохраняется.",
+      "Добавлено занятое место и очистка кэша без удаления лайков в настройках памяти.",
+      "Обновлены выпадающие списки.",
+      "Улучшен поиск текстов песен.",
+      "Добавлены тексты песен из YouTube Music.",
+      "Изменена кнопка «Повторить» в текстах: теперь она ищет шире.",
+      "Статистика, фон в такт музыке, частицы, живые обложки и плагины больше не в бете.",
+      "Изменено место настройки статистики: теперь она в разделе «Библиотека».",
+      "Исправлено уменьшение обложки в плеере при длинном названии трека."
     ],
     "en": [
-      "Updated the sync settings.",
-      "Optimized playback start after seeking."
+      "Added replacing a track with another version: its place in likes, playlists and stats stays.",
+      "Added used space and clearing the cache without removing likes in storage settings.",
+      "Updated dropdown lists.",
+      "Improved lyrics search.",
+      "Added lyrics from YouTube Music.",
+      "Changed the Retry button in lyrics: it now searches wider.",
+      "Stats, beat background, particles, live covers and plugins are no longer in beta.",
+      "Moved the stats setting to the Library section.",
+      "Fixed the player cover shrinking with a long track title."
     ]
   },
   "desktop": {
     "ru": [
-      "Обновлены настройки синхронизации."
+      "Добавлена замена трека другой версией: место в лайках, плейлистах и статистике сохраняется.",
+      "Добавлено занятое место и очистка кэша без удаления лайков в настройках памяти.",
+      "Обновлены выпадающие списки.",
+      "Улучшен поиск текстов песен.",
+      "Добавлены тексты песен из YouTube Music.",
+      "Изменена кнопка «Повторить» в текстах: теперь она ищет шире.",
+      "Статистика, фон в такт музыке, частицы, живые обложки и плагины больше не в бете.",
+      "Изменено место настройки статистики: теперь она в разделе «Библиотека».",
+      "Исправлено уменьшение обложки в плеере при длинном названии трека."
     ],
     "en": [
-      "Updated the sync settings."
+      "Added replacing a track with another version: its place in likes, playlists and stats stays.",
+      "Added used space and clearing the cache without removing likes in storage settings.",
+      "Updated dropdown lists.",
+      "Improved lyrics search.",
+      "Added lyrics from YouTube Music.",
+      "Changed the Retry button in lyrics: it now searches wider.",
+      "Stats, beat background, particles, live covers and plugins are no longer in beta.",
+      "Moved the stats setting to the Library section.",
+      "Fixed the player cover shrinking with a long track title."
     ]
   }
 }
