@@ -1,21 +1,19 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "android": {
     "ru": [
-      "Обновлены страницы исполнителей: фото, популярные треки, альбомы и синглы.",
-      "Исправлена незаконченная волна после пропуска трека."
+      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу."
     ],
     "en": [
-      "Updated artist pages: photo, popular tracks, albums and singles.",
-      "Fixed the waveform staying unfinished after skipping a track."
+      "Changed artist albums and singles: they are listed separately and a single plays at once."
     ]
   },
   "desktop": {
     "ru": [
-      "Обновлены страницы исполнителей: фото, популярные треки, альбомы и синглы."
+      "Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу."
     ],
     "en": [
-      "Updated artist pages: photo, popular tracks, albums and singles."
+      "Changed artist albums and singles: they are listed separately and a single plays at once."
     ]
   }
 }

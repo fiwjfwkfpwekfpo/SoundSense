@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.6.1 — 22 декабря 2026
+
+- Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу. <!-- en: Changed artist albums and singles: they are listed separately and a single plays at once. -->
+
 ## 1.6.0 — 21 декабря 2026
 
 - Обновлены страницы исполнителей: фото, популярные треки, альбомы и синглы. <!-- en: Updated artist pages: photo, popular tracks, albums and singles. -->

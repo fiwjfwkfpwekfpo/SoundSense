@@ -917,11 +917,9 @@
   "stats.mostSkippedValue": "{title} ×{count}",
   "sync.category.stats": "Listening stats",
   "artist.popular": "Popular",
-  "artist.releases": "Albums and singles",
   "artist.inLibrary": "In your library",
   "artist.showAll": "Show all",
   "artist.loading": "Loading profile…",
-  "artist.single": "Single",
-  "artist.ep": "EP",
-  "artist.album": "Album"
+  "artist.singles": "Singles",
+  "artist.notFound": "Track not found"
 }

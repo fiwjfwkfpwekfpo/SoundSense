@@ -917,11 +917,9 @@
   "stats.mostSkippedValue": "{title} ×{count}",
   "sync.category.stats": "Статистика прослушиваний",
   "artist.popular": "Популярное",
-  "artist.releases": "Альбомы и синглы",
   "artist.inLibrary": "У тебя в медиатеке",
   "artist.showAll": "Показать все",
   "artist.loading": "Загружаем профиль…",
-  "artist.single": "Сингл",
-  "artist.ep": "EP",
-  "artist.album": "Альбом"
+  "artist.singles": "Синглы",
+  "artist.notFound": "Трек не нашёлся"
 }

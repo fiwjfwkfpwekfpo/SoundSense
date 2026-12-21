@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { useModel } from '../context.svelte';
   import TrackRow from '../components/library/TrackRow.svelte';
   import VirtualList from '../components/library/VirtualList.svelte';
@@ -8,7 +9,7 @@
   import Icon from '../icons/Icon.svelte';
   import AlbumCard from '../components/library/AlbumCard.svelte';
   import { albumOrder, albums } from '../library-groups';
-  import { artistTracks, primaryArtist, type ArtistProfile, type ReleaseTracks } from '../../core/library/artists';
+  import { artistTracks, primaryArtist, type ArtistProfile, type ArtistRelease, type ReleaseTracks } from '../../core/library/artists';
   import type { Track } from '../../core/types';
   const ui = useModel();
   let { id, artist = false, album = false }: { id: string; artist?: boolean; album?: boolean } = $props();
@@ -16,7 +17,8 @@
   let artistName = $derived(artistData ? primaryArtist(artistData.name) : '');
   let releaseId = $derived(album && id.startsWith('dz-release:') ? id.slice('dz-release:'.length) : '');
   let profile = $state.raw<ArtistProfile | null>(null), popularIds = $state.raw<readonly string[]>([]), release = $state.raw<ReleaseTracks>();
-  let loading = $state(false), allReleases = $state(false);
+  let loading = $state(false), allAlbums = $state(false), allSingles = $state(false), starting = $state(''), alive = true;
+  onDestroy(() => { alive = false; });
   $effect(() => {
     const api = ui.api.artists, name = artist ? artistName : '', wanted = releaseId;
     if (!api || (!name && !wanted)) return;
@@ -43,7 +45,19 @@
   const saved = (t: Track) => t.liked || t.downloaded || listed.has(t.id) || t.sources.some(source => source.kind === 'local');
   let tracks = $derived(releaseId ? (ui.library ? byIds(release?.tracks.map(t => t.id) ?? []) : []) : album ? albumTracks : artist ? (profile || loading ? known.filter(saved) : known) : byIds((id === 'history' ? ui.library?.history : ui.library?.recommendations) ?? []));
   let artistAlbums = $derived(artist ? albums(tracks) : []);
-  let releases = $derived(allReleases ? profile?.releases ?? [] : profile?.releases.slice(0, 12) ?? []);
+  let sections = $derived([
+    { title: 'library.albums', items: profile?.releases.filter(item => item.kind !== 'single') ?? [], all: allAlbums, more: () => allAlbums = true },
+    { title: 'artist.singles', items: profile?.releases.filter(item => item.kind === 'single') ?? [], all: allSingles, more: () => allSingles = true },
+  ]);
+  // A single plays right away; only albums and EPs open as a page.
+  async function open(item: ArtistRelease) {
+    if (item.kind !== 'single') { ui.nav.go({ name: 'album', id: `dz-release:${item.id}` }); return; }
+    starting = item.id;
+    const found = await ui.api.artists!.release(item.id).then(value => value.tracks, () => []);
+    if (!alive || starting !== item.id) return;
+    starting = '';
+    if (found.length) ui.play(found.map(t => t.id)); else ui.notify('artist.notFound');
+  }
   let playing = $derived(popular.length ? popular : tracks);
   let title = $derived(releaseId ? release?.title ?? '' : album ? albumInfo?.title ?? '' : artist ? profile?.name ?? artistName : ui.t(id === 'history' ? 'library.history' : 'home.recommendations'));
   const artwork = (url: string | undefined) => ({ seed: 1, variant: 'orbit' as const, ...(url ? { url } : {}) });
@@ -53,7 +67,7 @@
   {#if releaseId}<p class="count">{release ? `${release.artist}${release.year ? ` · ${release.year}` : ''} · ${ui.count(tracks.length)}` : ui.t(loading ? 'common.loading' : 'state.error')}</p>{:else if album && albumInfo}<p class="count">{#if albumTracks[0]}<button class="link" onclick={() => ui.nav.go({ name: 'artist', id: albumTracks[0]!.artist.id })}>{albumInfo.artist}</button>{/if}{albumInfo.year ? ` · ${albumInfo.year}` : ''} · {ui.count(tracks.length)}</p>{:else if artist}<p class="count">{loading && !popular.length ? ui.t('artist.loading') : ''}</p>{:else}<p class="count">{ui.count(tracks.length)}</p>{/if}
   <Button wide disabled={!playing.length} onclick={() => ui.play(playing.map(t => t.id))}><Icon name="play" size="s" />{ui.t('playlist.listen')}</Button>
   {#if popular.length}<h2 class="section-title">{ui.t('artist.popular')}</h2>{#each popular as track, index (track.id)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(popular.map(t => t.id), index)} />{/each}{/if}
-  {#if releases.length}<h2 class="section-title">{ui.t('artist.releases')}</h2><div class="albums">{#each releases as item (item.id)}<button class="release" onclick={() => ui.nav.go({ name: 'album', id: `dz-release:${item.id}` })}><span><Cover artwork={artwork(item.cover)} /></span><strong>{item.title}</strong><small>{ui.t(`artist.${item.kind}`)}{item.date ? ` · ${item.date.slice(0, 4)}` : ''}</small></button>{/each}</div>{#if !allReleases && (profile?.releases.length ?? 0) > 12}<button class="text-action" onclick={() => allReleases = true}>{ui.t('artist.showAll')}</button>{/if}{/if}
+  {#each sections as section (section.title)}{#if section.items.length}<h2 class="section-title">{ui.t(section.title)}</h2><div class="albums">{#each section.all ? section.items : section.items.slice(0, 12) as item (item.id)}<button class="release" aria-busy={starting === item.id} onclick={() => open(item)}><span><Cover artwork={artwork(item.cover)} />{#if item.kind === 'single'}<i><Icon name="play" size="s" /></i>{/if}</span><strong>{item.title}</strong><small>{item.kind === 'ep' ? 'EP · ' : ''}{item.date.slice(0, 4)}</small></button>{/each}</div>{#if !section.all && section.items.length > 12}<button class="text-action" onclick={section.more}>{ui.t('artist.showAll')}</button>{/if}{/if}{/each}
   {#if artist && tracks.length}<h2 class="section-title">{ui.t('artist.inLibrary')} · {ui.count(tracks.length)}</h2>{/if}
   {#if artistAlbums.length}<div class="albums">{#each artistAlbums as item (item.id)}<AlbumCard album={item} />{/each}</div>{/if}
   <div class="tracks">{#if !tracks.length && !popular.length && !loading}<EmptyState title={ui.t('library.empty')} description={ui.t('library.emptySub')} /><Button wide onclick={() => ui.nav.go({ name: 'search' }, true)}>{ui.t('state.findMusic')}</Button>{/if}<VirtualList items={tracks} itemKey={t => t.id}>{#snippet children(track, index)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(tracks.map(t => t.id), index)} />{/snippet}</VirtualList></div>
@@ -67,7 +81,9 @@
   .link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .section-title { margin-top: var(--space-6); font-size: calc(var(--font-size-l) * var(--font-scale)); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); }
   .release { display: flex; flex-direction: column; min-width: 0; text-align: start; }
-  .release span { width: 100%; aspect-ratio: 1; border-radius: var(--radius-m); margin-bottom: var(--space-2); overflow: hidden; }
+  .release span { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--radius-m); margin-bottom: var(--space-2); overflow: hidden; }
+  .release i { position: absolute; right: var(--space-2); bottom: var(--space-2); display: grid; place-items: center; width: calc(var(--touch-size) * .75); aspect-ratio: 1; border-radius: var(--radius-full); background: var(--color-surface-1); }
+  .release[aria-busy='true'] span { opacity: .5; }
   .release strong { width: 100%; font-size: calc(var(--font-size-m) * var(--font-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .release small { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); margin-top: var(--space-1); }
   .albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cover-card), 1fr)); gap: var(--space-4); margin-bottom: var(--space-6); }
