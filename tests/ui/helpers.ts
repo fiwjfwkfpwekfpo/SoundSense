@@ -50,7 +50,7 @@ export async function ready(page: Page) {
 }
 export async function choose(page: Page, label: string, option: string) {
   await page.getByRole('button', { name: label, exact: true }).click();
-  await page.getByRole('option', { name: option, exact: true }).click();
+  await page.getByRole('listbox', { name: label, exact: true }).getByRole('option', { name: option, exact: true }).click();
   await expect(page.getByRole('listbox', { name: label, exact: true })).toHaveCount(0);
 }
 export async function chooseAppearance(page: Page, axis: string, preset: string) {

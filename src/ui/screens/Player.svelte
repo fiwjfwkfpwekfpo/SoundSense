@@ -150,12 +150,14 @@
   .sound-button { position: relative; }
   .sound-button.active { color: var(--color-accent); }
   .metadata { display: flex; gap: var(--space-4); justify-content: space-between; }
-  .track-info { position: relative; min-width: 0; flex: 1; padding-top: var(--space-1); }
-  .title-motion { width: 100%; }
-  h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; font-size: calc(var(--font-size-3xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-tight); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+  /* Fixed height for two title lines and the artist: a long title must not shrink the cover. */
+  .track-info { --title-size: calc(var(--font-size-3xl) * var(--font-scale)); position: relative; min-width: 0; flex: 1; padding-top: var(--space-1); }
+  .title-motion { width: 100%; height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--space-2) + var(--touch-size)); display: flex; flex-direction: column; justify-content: flex-end; }
+  h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-height: calc(2 * var(--title-size) * var(--line-height-tight)); font-size: var(--title-size); letter-spacing: var(--letter-spacing-tight); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+  h1 [data-title-text] { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; }
   h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
-  .artist { margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
-  .stream-source { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
+  .artist { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
+  .stream-source { display: flex; align-items: center; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
   .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }
   .side-actions button { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }
@@ -170,7 +172,7 @@
   .play-button { display: grid; place-items: center; width: var(--player-play-size); height: var(--player-play-size); flex-shrink: 0; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); }
   .queue-link { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-size); margin: var(--space-4) auto 0; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
   .queue-number { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-full); padding: 0 var(--space-2); }
-  @media (max-height: 650px) { .toolbar { margin-bottom: var(--space-3); } .controls { margin-top: var(--space-3); } .queue-link { margin-top: var(--space-1); } h1 { font-size: calc(var(--font-size-2xl) * var(--font-scale)); -webkit-line-clamp: 2; line-clamp: 2; } .artist { margin-top: 0; } .art-space { padding: var(--space-2) 0; } }
+  @media (max-height: 650px) { .toolbar { margin-bottom: var(--space-3); } .controls { margin-top: var(--space-3); } .queue-link { margin-top: var(--space-1); } .track-info { --title-size: calc(var(--font-size-2xl) * var(--font-scale)); } .title-motion { height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--touch-size)); } .artist { margin-top: 0; } .art-space { padding: var(--space-2) 0; } }
   /* No room for a recognisable cover: leave the space empty rather than show a stamp. */
   @container (max-height: 72px) { .art-space :global(.art-stack) { visibility: hidden; } }
   /* Very short window: the cover gives way first, the controls always stay visible. */

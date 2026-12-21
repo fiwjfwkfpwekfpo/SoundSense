@@ -44,6 +44,11 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
     clear() { entries = {}; translations = {}; storage?.removeItem(key); storage?.removeItem(translationsKey); },
     // The offset belongs to the track: a better lyrics source arriving later keeps it.
     offset(lyrics: Lyrics) { return read(offsetId(lyrics))?.offset ?? read(id(lyrics))?.offset ?? 0; },
+    forget(trackId: string) {
+      let changed = false;
+      for (const k of Object.keys(entries)) { try { if ((JSON.parse(k) as unknown[])[0] === trackId) { delete entries[k]; changed = true; } } catch { /* Not a track entry. */ } }
+      if (changed) try { storage?.setItem(key, JSON.stringify(entries)); } catch { /* Keep in memory. */ }
+    },
     setOffset(lyrics: Lyrics, offset: number) { delete entries[id(lyrics)]; save(offsetId(lyrics), { offset, at: Date.now() }); },
     async translate(lyrics: Lyrics, target: string, order: unknown, signal: AbortSignal) {
       signal.throwIfAborted();

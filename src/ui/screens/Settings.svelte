@@ -31,7 +31,7 @@
     { id: 'appearance', icon: 'sun' }, { id: 'playback', icon: 'play' }, { id: 'sound', icon: 'sliders' }, { id: 'sources', icon: 'music' },
     { id: 'sync', icon: 'share' }, { id: 'storage', icon: 'download' }, { id: 'app', icon: 'settings' }, { id: 'debug', icon: 'bell' },
   ];
-  const tabOf: Record<string, SettingsTab> = { appearance: 'appearance', home: 'appearance', playback: 'playback', sound: 'sound', sources: 'sources', lyrics: 'playback', files: 'storage', offline: 'storage', sync: 'sync', updates: 'app', plugins: 'app', debug: 'debug' };
+  const tabOf: Record<string, SettingsTab> = { appearance: 'appearance', home: 'appearance', library: 'appearance', playback: 'playback', sound: 'sound', sources: 'sources', lyrics: 'playback', files: 'storage', offline: 'storage', sync: 'sync', updates: 'app', plugins: 'app', debug: 'debug' };
   const groups: { id: string; tabs: SettingsTab[] }[] = [
     { id: 'look', tabs: ['appearance', 'playback'] }, { id: 'music', tabs: ['sound', 'sources', 'sync'] }, { id: 'system', tabs: ['storage', 'app', 'debug'] },
   ];
@@ -40,7 +40,7 @@
   const extras: { key: string; label: string; tab: SettingsTab }[] = [
     { key: 'background', label: 'background.title', tab: 'playback' }, { key: 'soundPresets', label: 'settings.soundPresets', tab: 'sound' },
     { key: 'lyricsSources', label: 'lyricsSources.title', tab: 'playback' }, { key: 'lyricsMethods', label: 'lyrics.methods', tab: 'playback' }, { key: 'yandex', label: 'source.ya', tab: 'sources' },
-    { key: 'waveCache', label: 'wave.cache', tab: 'storage' }, { key: 'offlineCache', label: 'offline.cache', tab: 'storage' },
+    { key: 'waveCache', label: 'wave.cache', tab: 'storage' }, { key: 'offlineCache', label: 'cache.clear', tab: 'storage' },
     { key: 'updates', label: 'update.title', tab: 'app' }, { key: 'import', label: 'import.title', tab: 'app' }, { key: 'reset', label: 'settings.reset', tab: 'app' }, { key: 'diagnostics', label: 'diagnostics.title', tab: 'debug' },
   ];
   let tab = $state<SettingsTab>((ui.nav.view.settingsTab as SettingsTab) ?? 'appearance');
@@ -102,6 +102,30 @@
   }
   function toggleLyrics(index: number) { saveLyrics(lyricsProviders.map((item, i) => ({ id: item.provider.id, enabled: i === index ? !item.enabled : item.enabled }))); }
   const providerName = (key: string) => { const text = ui.t(key); return text.replace(/^(?:Текст|Lyrics):\s*/, ''); };
+  // Listened-to cache is everything stored automatically; downloads are what the user saved.
+  let usage = $derived.by(() => {
+    const entries = ui.offlineState?.entries.filter(entry => entry.state === 'complete') ?? [];
+    const auto = entries.filter(entry => entry.manual === false), manual = entries.filter(entry => entry.manual !== false);
+    return { cached: auto.reduce((sum, entry) => sum + entry.bytes, 0), cachedCount: auto.length, saved: manual.reduce((sum, entry) => sum + entry.bytes, 0), savedCount: manual.length };
+  });
+  function size(bytes: number) {
+    if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} ${ui.t('common.gb')}`;
+    if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} ${ui.t('common.mb')}`;
+    return `${Math.round(bytes / 1024)} ${ui.t('common.kb')}`;
+  }
+  let clearingCache = $state(false);
+  async function clearCache() {
+    const offline = ui.api.offline; if (!offline || clearingCache) return;
+    clearingCache = true;
+    try {
+      const liked = new Set((ui.library?.tracks ?? []).filter(track => track.liked).map(track => track.id));
+      const ids = offline.getSnapshot().entries.filter(entry => entry.manual === false && !liked.has(entry.id)).map(entry => entry.id);
+      for (let i = 0; i < ids.length; i += 20) await Promise.all(ids.slice(i, i + 20).map(id => offline.remove(id)));
+      if (ui.api.waveCache) { await ui.api.waveCache.clear(); waveStats = await ui.api.waveCache.getStats(); }
+      ui.notify('cache.cleared');
+    } catch { ui.notify('wave.cacheError'); }
+    finally { clearingCache = false; }
+  }
   async function clearWaves() {
     if (!ui.api.waveCache || clearingWaves) return;
     clearingWaves = true;
@@ -159,14 +183,17 @@
   {#if tab === 'sync'}<SyncSection />{/if}
   {#if pluginSettings && tab !== 'debug'}{#await pluginSettings then { default: PluginSettings }}<PluginSettings {tab} />{/await}{/if}
   {#if tab === 'debug' && ui.api.diagnostics}<div class="group links" class:flash={flash === 'diagnostics'} data-search="diagnostics"><button class="link-row" onclick={() => ui.nav.go({ name: 'diagnostics' })}><Icon name="bell" size="s" /><span>{ui.t('diagnostics.title')}</span><Icon name="chevron-right" size="s" /></button></div>{/if}
+  {#if tab === 'storage' && ui.api.offline}<section class="settings-section" class:flash={flash === 'offlineCache'} data-search="offlineCache"><div class="group">
+    <div class="setting"><div class="setting-label"><span class="label">{ui.t('cache.used')}<small class="setting-hint">{ui.t('cache.breakdown', { cached: size(usage.cached), cachedCount: usage.cachedCount, saved: size(usage.saved), savedCount: usage.savedCount, waves: size(waveStats?.bytes ?? 0) })}</small></span></div><output class="usage">{size(usage.cached + usage.saved + (waveStats?.bytes ?? 0))}</output></div>
+    <div class="setting action"><div class="setting-label"><span class="label">{ui.t('cache.clear')}<small class="setting-hint">{ui.t('cache.clearHint')}</small></span></div><Button variant="secondary" disabled={clearingCache} onclick={clearCache}>{ui.t('settings.clear')}</Button></div>
+  </div></section>{/if}
   {#if tab === 'storage' && ui.api.waveCache}<section class="settings-section" class:flash={flash === 'waveCache'} data-search="waveCache"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('wave.cache')}<small class="setting-hint">{ui.t('wave.cacheHint', { count: waveStats?.count ?? 0, size: ((waveStats?.bytes ?? 0) / 1024).toFixed(1) })}</small></span></div><Button variant="secondary" disabled={clearingWaves} onclick={clearWaves}>{ui.t('settings.clear')}</Button></div></div></section>{/if}
-  {#if tab === 'storage' && ui.api.offline}<section class="settings-section" class:flash={flash === 'offlineCache'} data-search="offlineCache"><div class="group"><div class="setting action"><div class="setting-label"><span class="label">{ui.t('offline.cache')}<small class="setting-hint">{ui.t('offline.cacheHint', { count: ui.offlineState?.entries.filter(entry => entry.state === 'complete').length ?? 0, size: ((ui.offlineState?.bytes ?? 0) / 1048576).toFixed(1) })}</small></span></div><Button variant="secondary" onclick={() => { void ui.api.offline?.clear(); }}>{ui.t('settings.clear')}</Button></div></div></section>{/if}
   {#if tab === 'app'}
   <p class="hint">{ui.t('settings.localHint')}</p>{#if !ui.api.settings.isPersistent()}<p class="hint">{ui.t('settings.storageUnavailable')}</p>{/if}
   <div class="group links">
     <button data-search="updates" class:flash={flash === 'updates'} class="link-row" onclick={() => ui.nav.go({ name: 'updates' })}><Icon name="download" size="s" /><span>{ui.t(ui.updateState?.phase === 'available' ? 'update.availableMenu' : 'update.title')}</span><Icon name="chevron-right" size="s" /></button>
     <button data-search="import" class:flash={flash === 'import'} class="link-row" onclick={() => ui.nav.go({ name: 'import' })}><Icon name="plus" size="s" /><span>{ui.t('import.title')}</span><Icon name="chevron-right" size="s" /></button>
-    {#if ui.api.plugins}<button class="link-row" onclick={() => ui.nav.go({ name: 'plugins' })}><Icon name="sliders" size="s" /><span>{ui.t('plugins.title')}<span class="new-badge beta-badge">{ui.t('settings.beta')}</span>{#if isNew('screen.plugins')}<span class="new-badge">{ui.t('settings.new')}</span>{/if}</span><Icon name="chevron-right" size="s" /></button>{/if}
+    {#if ui.api.plugins}<button class="link-row" onclick={() => ui.nav.go({ name: 'plugins' })}><Icon name="sliders" size="s" /><span>{ui.t('plugins.title')}{#if isNew('screen.plugins')}<span class="new-badge">{ui.t('settings.new')}</span>{/if}</span><Icon name="chevron-right" size="s" /></button>{/if}
     <button data-search="reset" class:flash={flash === 'reset'} class="link-row danger" onclick={() => { ui.settings.reset(); ui.notify('settings.resetDone'); }}><Icon name="close" size="s" /><span>{ui.t('settings.reset')}</span></button>
   </div>
   {#if import.meta.env.DEV && developer}<Select label={ui.t('dev.title')} value={ui.environment?.scenario ?? 'normal'} options={scenarios.map(value => ({ value, label: ui.t(value.startsWith('import-') ? `import.error.${value.slice(7)}.title` : `dev.${value}`) }))} onchange={value => ui.api.environment.setScenario(value)} />{/if}
@@ -242,6 +269,7 @@
   .switch.on { background: var(--color-accent); }
   .switch.on i { background: var(--color-on-accent); transform: translateX(calc(var(--switch-width) - var(--switch-knob) - var(--switch-inset) * 2)); }
   .disabled label { opacity: var(--opacity-disabled); }
+  .usage { color: var(--color-text); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .section-hint { margin: 0 0 var(--space-3); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .lyrics-source { justify-content: start; gap: var(--space-1); }
   .lyrics-source .order { min-width: var(--space-5); color: var(--color-text-subtle); font-size: calc(var(--font-size-xs) * var(--font-scale)); font-variant-numeric: tabular-nums; }

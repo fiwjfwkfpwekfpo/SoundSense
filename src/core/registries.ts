@@ -116,7 +116,9 @@ export class SourceRegistry extends Registry<SourceProvider> {
     return { source: null, ...failure };
   }
 }
-export interface LyricsProvider { id: string; titleKey: string; find(trackId: string, signal?: AbortSignal): Promise<Lyrics | null> }
+/** deeper: the user asked again after nothing was found; providers that answered "nothing" search wider, failed ones just ask again. */
+export interface LyricsLookup { deeper?: boolean }
+export interface LyricsProvider { id: string; titleKey: string; find(trackId: string, signal?: AbortSignal, options?: LyricsLookup): Promise<Lyrics | null> }
 /** How precise a text is: word timings > line timings > plain text. */
 export function lyricsRank(lyrics: Lyrics | null | undefined): number { return !lyrics ? 0 : lyrics.synced === false ? 1 : lyrics.words ? 3 : 2; }
 /**
@@ -140,6 +142,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
   /** Where the saved order comes from (the settings value). Changing it drops remembered answers. */
   setOrder(source: () => string) { this.orderSource = source; this.answers.clear(); }
   orderChanged() { this.answers.clear(); }
+  forget(trackId: string) { this.answers.delete(trackId); }
   override register(entry: LyricsProvider): () => void { const dispose = super.register(entry); this.answers.clear(); return () => { dispose(); this.answers.clear(); }; }
   /** Providers in priority order, with the ones turned off marked. */
   ordered(): { provider: LyricsProvider; enabled: boolean }[] {
@@ -156,11 +159,12 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
    * listeners of onUpdate get it and the next find() returns it.
    * Concurrent requests for one track share one lookup; a caller's signal only stops that caller's wait.
    */
-  async find(trackId: string, signal?: AbortSignal): Promise<Lyrics | null> {
+  async find(trackId: string, signal?: AbortSignal, options?: LyricsLookup): Promise<Lyrics | null> {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (this.answers.has(trackId)) return this.answers.get(trackId)!;
-    let shared = this.running.get(trackId);
-    if (!shared) { shared = this.lookup(trackId).finally(() => this.running.delete(trackId)); this.running.set(trackId, shared); }
+    if (options?.deeper) this.answers.delete(trackId);
+    else if (this.answers.has(trackId)) return this.answers.get(trackId)!;
+    let shared = options?.deeper ? undefined : this.running.get(trackId);
+    if (!shared) { shared = this.lookup(trackId, options).finally(() => this.running.delete(trackId)); this.running.set(trackId, shared); }
     if (!signal) return shared;
     return new Promise((resolve, reject) => {
       const abort = () => reject(new DOMException('Aborted', 'AbortError'));
@@ -172,7 +176,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
     this.answers.delete(trackId); this.answers.set(trackId, value);
     while (this.answers.size > LYRICS_MEMORY) this.answers.delete(this.answers.keys().next().value!);
   }
-  private lookup(trackId: string): Promise<Lyrics | null> {
+  private lookup(trackId: string, options?: LyricsLookup): Promise<Lyrics | null> {
     const providers = this.ordered().filter(item => item.enabled).map(item => item.provider);
     if (!providers.length) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
@@ -195,7 +199,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
         else if (rank >= 2 && !graceTimer) graceTimer = setTimeout(() => { graceTimer = undefined; if (answered === undefined) { const current = best(); if (current.rank >= 2) answer(results[current.index]!); } }, LYRICS_GRACE);
       };
       providers.forEach((provider, i) => {
-        withTimeout(Promise.resolve().then(() => provider.find(trackId)), LYRICS_TIMEOUT, provider.id)
+        withTimeout(Promise.resolve().then(() => provider.find(trackId, undefined, options)), LYRICS_TIMEOUT, provider.id)
           .then(value => { results[i] = value ? { ...value, providerId: provider.id } : null; }, (error: unknown) => { results[i] = null; failed ??= error; })
           .finally(() => { pending--; settle(); });
       });

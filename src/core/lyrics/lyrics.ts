@@ -252,5 +252,12 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   }));
   return Object.assign(() => { dispose.reverse().forEach(fn => fn()); cache.clear(); }, {
     clear() { cache.clear(); stored = {}; storage?.setItem(STORE_KEY, '{}'); extensions.lyrics.orderChanged(); },
+    forget(trackId: string) {
+      const suffix = `:${trackId}`;
+      for (const key of [...cache.keys()]) if (key.endsWith(suffix)) cache.delete(key);
+      let changed = false; for (const key of Object.keys(stored)) if (key.endsWith(suffix)) { delete stored[key]; changed = true; }
+      if (changed) try { storage?.setItem(STORE_KEY, JSON.stringify(stored)); } catch { /* Memory only. */ }
+      extensions.lyrics.forget(trackId);
+    },
   });
 }

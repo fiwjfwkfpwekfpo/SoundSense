@@ -7,6 +7,21 @@ const memory = (values: Record<string, unknown> = {}) => { const data = new Map(
 const liked = (library: ReturnType<typeof createLibrary>) => library.getSnapshot().playlists.find(playlist => playlist.id === 'liked')!.trackIds;
 
 describe('Liked order', () => {
+  it('replacing a track keeps its id, like place, playlists and history', () => {
+    const library = createLibrary(memory());
+    library.addTracks([track('a', 1), track('b', 2)]);
+    library.setLiked('a', true); library.setLiked('b', true);
+    const playlist = library.createPlaylist('Mix'); library.addToPlaylist(playlist, 'a'); library.recordPlay('a');
+    const likedAt = library.getTrack('a')!.likedAt;
+    library.replaceTrack!('a', track('yt-a', 99, { title: 'Other', sources: [{ kind: 'yt', externalId: 'x' }], downloaded: true }));
+    const replaced = library.getTrack('a')!;
+    expect(replaced).toMatchObject({ id: 'a', title: 'Other', liked: true, likedAt, addedAt: 1, downloaded: false, sources: [{ kind: 'yt', externalId: 'x' }] });
+    expect(liked(library)).toEqual(['b', 'a']);
+    expect(library.getSnapshot().playlists.find(item => item.id === playlist)!.trackIds).toEqual(['a']);
+    expect(library.getSnapshot().history).toEqual(['a']);
+    expect(library.getTrack('yt-a')).toBeUndefined();
+  });
+
   it('puts the latest like first and keeps it there after a restart', () => {
     vi.useFakeTimers(); vi.setSystemTime(1000);
     const storage = memory(), library = createLibrary(storage);

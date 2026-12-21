@@ -5,7 +5,7 @@ import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '.
 import type { AppearanceAxis } from '../appearance/schema';
 import { isDesktop } from '../../platform/desktop';
 import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics/lyrics';
-export type SettingSection = 'appearance' | 'home' | 'playback' | 'sound' | 'lyrics' | 'files' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
+export type SettingSection = 'appearance' | 'home' | 'library' | 'playback' | 'sound' | 'lyrics' | 'files' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
 export type SettingDefinition = SettingDescriptor;
 export const settingsSchema: readonly SettingDefinition[] = [
   ...(['style', 'colors', 'motion'] as const).flatMap(axis => {
@@ -25,10 +25,10 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'navPosition', section: 'appearance', type: 'select', default: 'left', sync: false, hidden: !isDesktop(), label: 'setting.navPosition', since: '1.4.0', options: [
     { value: 'left', label: 'setting.navPosition.left' }, { value: 'bottom', label: 'setting.navPosition.bottom' }] },
   { key: 'fontSize', section: 'appearance', type: 'slider', default: 100, min: 85, max: 130, step: 5, sync: true, label: 'setting.fontSize', unit: 'common.percent' },
-  { key: 'beatPulse', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.beatPulse', hint: 'setting.beatPulseHint', since: '1.1.0' },
-  { key: 'beatParticles', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.beatParticles', hint: 'setting.beatParticlesHint', since: '1.1.0' },
-  { key: 'liveCovers', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
-  { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
+  { key: 'beatPulse', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.beatPulse', hint: 'setting.beatPulseHint', since: '1.1.0' },
+  { key: 'beatParticles', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.beatParticles', hint: 'setting.beatParticlesHint', since: '1.1.0' },
+  { key: 'liveCovers', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
+  { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
   { key: 'recommendations', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.recommendations', since: '0.6.0' },
   { key: 'charts', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.charts', since: '0.6.0' },
   { key: 'chartYa', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartYa' },
@@ -36,7 +36,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'chartSc', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartSc' },
   { key: 'chartDefault', section: 'home', type: 'select', default: 'ya', sync: true, label: 'setting.chartDefault', options: [
     { value: 'ya', label: 'source.ya' }, { value: 'spotify', label: 'source.spotify' }, { value: 'sc', label: 'source.sc' }] },
-  { key: 'listeningStats', section: 'home', type: 'toggle', default: false, sync: true, beta: true, label: 'setting.listeningStats', hint: 'setting.listeningStatsHint', since: '1.5.12' },
+  { key: 'listeningStats', section: 'library', type: 'toggle', default: false, sync: true, label: 'setting.listeningStats', hint: 'setting.listeningStatsHint', since: '1.5.12' },
   { key: 'onboardingDone', section: 'home', type: 'toggle', default: false, sync: false, label: 'onboarding.skip', hidden: true },
   { key: 'backgroundPromptSeen', section: 'playback', type: 'toggle', default: false, sync: false, label: 'background.title', hidden: true },
   // Desktop only: what the window's close button does (asked on the first close).
@@ -58,7 +58,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },
   { key: 'receivePrereleases', section: 'updates', type: 'toggle', default: false, sync: false, label: 'update.receivePrereleases', hint: 'update.receivePrereleasesHint' },
-  { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, beta: true, label: 'setting.plugins', hint: 'setting.pluginsHint' },
+  { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, label: 'setting.plugins', hint: 'setting.pluginsHint' },
   { key: 'debugTools', section: 'debug', type: 'toggle', default: false, sync: false, label: 'setting.debugTools', hint: 'setting.debugToolsHint' },
   { key: 'debugWebView', section: 'debug', type: 'toggle', default: false, sync: false, hidden: isDesktop(), label: 'setting.debugWebView', hint: 'setting.debugWebViewHint' },
   { key: 'normalize', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.normalize', since: '1.0.0' },

@@ -16,13 +16,14 @@ test('smooth lyrics sweep through the words of the current line one after anothe
   expect(delays.at(-1)!).toBeGreaterThan(delays[0]!);
 });
 
-test('choice lists open as a centred dialog', async ({ page }) => {
+test('choice lists open right at their button', async ({ page }) => {
   await ready(page);
   await goTab(page, 'Настройки');
-  await page.getByRole('button', { name: 'Чарт по умолчанию', exact: true }).click();
-  const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
-  const box = (await dialog.boundingBox())!, viewport = page.viewportSize()!;
-  expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(viewport.height * .2);
+  const button = page.getByRole('button', { name: 'Чарт по умолчанию', exact: true }); await button.click();
+  const list = page.getByRole('listbox', { name: 'Чарт по умолчанию', exact: true }); await expect(list).toBeVisible();
+  const from = (await button.boundingBox())!, box = (await list.boundingBox())!;
+  expect(Math.min(Math.abs(box.y - (from.y + from.height)), Math.abs(box.y + box.height - from.y))).toBeLessThan(24);
+  await page.keyboard.press('Escape'); await expect(list).toHaveCount(0);
 });
 
 test('a late word-timed version keeps the same verse and its visible position', async ({ page }) => {

@@ -1,5 +1,14 @@
 # Изменения SoundSense для ПК
 
+## 1.5.18 — 21 декабря 2026
+
+- Добавлена замена трека другой версией: место в лайках, плейлистах и статистике сохраняется. <!-- en: Added replacing a track with another version: its place in likes, playlists and stats stays. -->
+- Добавлено занятое место и очистка кэша без удаления лайков в настройках памяти. <!-- en: Added used space and clearing the cache without removing likes in storage settings. -->
+- Обновлены выпадающие списки. <!-- en: Updated dropdown lists. -->
+- Статистика, фон в такт музыке, частицы, живые обложки и плагины больше не в бете. <!-- en: Stats, beat background, particles, live covers and plugins are no longer in beta. -->
+- Изменено место настройки статистики: теперь она в разделе «Библиотека». <!-- en: Moved the stats setting to the Library section. -->
+- Исправлено уменьшение обложки в плеере при длинном названии трека. <!-- en: Fixed the player cover shrinking with a long track title. -->
+
 ## 1.5.17 — 18 декабря 2026
 
 - Обновлены настройки синхронизации. <!-- en: Updated the sync settings. -->

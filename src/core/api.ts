@@ -20,6 +20,8 @@ export interface LibraryApi {
   removeFromPlaylist(playlistId: string, trackId: string): void;
   deletePlaylist(playlistId: string): void;
   addTracks(tracks: readonly Track[]): void;
+  /** Puts another version of the song in the track's place: the id, likes, playlists and history stay. */
+  replaceTrack?(id: string, replacement: Track): void;
   recordPlay(trackId: string): void;
   /** How many times each track was started (for the taste profile). */
   getPlayCounts?(): Readonly<Record<string, number>>;
@@ -70,7 +72,7 @@ export interface PlayerApi {
   dispose(): void;
 }
 export interface LyricsApi {
-  getLyrics(trackId: string, signal?: AbortSignal): Promise<Lyrics | null>;
+  getLyrics(trackId: string, signal?: AbortSignal, options?: { deeper?: boolean }): Promise<Lyrics | null>;
   /** A more precise text arrived after the first answer (word timings after line timings). */
   onUpdate?(listener: (trackId: string, lyrics: Lyrics) => void): () => void;
 }
@@ -107,6 +109,8 @@ export interface ImportApi {
 export interface PlaybackPowerState { unrestricted: boolean; powerSave: boolean }
 export interface PlaybackPowerApi { getStatus(): Promise<PlaybackPowerState>; request(): Promise<void>; subscribe(listener: (value: PlaybackPowerState) => void): () => void }
 export interface AppApi {
+  /** Swaps a track's source and details for the chosen version and drops what was cached for the old one. */
+  replaceTrack?(id: string, replacement: Track): Promise<void>;
   restartInterface?(): Promise<void>;
   shareLinks?: ReturnType<typeof import('./importing/share').createShareLinks>;
   exportTrack?(track: Track, send: boolean): Promise<unknown>;

@@ -194,6 +194,12 @@ async function start() {
       },
     };
     const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics); api.capabilities!.downloads = true; }
+    api.replaceTrack = async (id, replacement) => {
+      if (!library.getTrack(id)) throw Error('Unknown track');
+      await api.offline?.remove(id).catch(() => {});
+      resolvedStreams.delete(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
+      library.replaceTrack!(id, replacement);
+    };
     if (desktop) { const bridge = desktop; api.waveCache = { getStats: () => bridge.waves.stats(), clear: () => bridge.waves.clear() }; }
     else if (Capacitor.isNativePlatform()) api.waveCache = { getStats: () => SystemUi.getWaveCache(), clear: () => SystemUi.clearWaveCache() };
     const installed = Capacitor.isNativePlatform() ? await NativeApp.getInfo().then(info => ({ version: info.version, versionCode: Number(info.build) })) : { version: APP_VERSION, versionCode: APP_VERSION_CODE };

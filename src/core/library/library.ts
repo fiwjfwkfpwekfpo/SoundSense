@@ -122,6 +122,12 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       for (const track of tracks) { const old = merged.get(track.id); merged.set(track.id, old ? { ...track, duration: track.duration || old.duration, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()], liked: old.liked, likedAt: old.likedAt, downloaded: old.downloaded, addedAt: old.addedAt } : track); }
       snapshot = { ...snapshot, tracks: [...merged.values()] }; emit();
     },
+    replaceTrack(id, replacement) {
+      const old = byId.get(id); if (!old || !replacement.sources.length) return;
+      const next: Track = { ...replacement, id, liked: old.liked, likedAt: old.likedAt, addedAt: old.addedAt, downloaded: false };
+      snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? next : track) }; emit();
+      commitLikes();
+    },
     recordPlay(id) {
       if (!byId.has(id) || snapshot.history[0] === id) return;
       plays[id] = (plays[id] ?? 0) + 1;
