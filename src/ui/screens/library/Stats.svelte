@@ -96,6 +96,7 @@
   .total.wide { grid-column: 1 / -1; background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1)); }
   .total strong { font-size: calc(var(--font-size-xl) * var(--font-scale)); overflow-wrap: anywhere; }
   .total.wide strong { font-size: calc(var(--font-size-2xl) * var(--font-scale)); color: var(--color-accent); }
+  @media (min-width: 700px) { .totals { grid-template-columns: repeat(4, minmax(0, 1fr)); } .total.wide { grid-column: auto; } .total.wide strong { font-size: calc(var(--font-size-xl) * var(--font-scale)); } }
   .total span { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .rows { display: grid; gap: var(--space-1); list-style: none; padding: 0; margin: 0; }
   .row { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2) 0; text-align: start; }
@@ -126,7 +127,7 @@
   .days .column { padding-bottom: calc(var(--font-size-xs) * var(--font-scale) * 1.6); position: relative; }
   .days small { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .axis { display: flex; justify-content: space-between; color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
-  .facts { display: grid; gap: var(--space-2); margin: 0; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); margin: 0; }
   .facts div { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--color-surface-1); }
   .facts dt { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .facts dd { margin: 0; overflow-wrap: anywhere; }

@@ -79,6 +79,7 @@
   .tracks { margin-top: var(--space-5); }
   .album-cover { width: calc(var(--cover-card) * 1.5); aspect-ratio: 1; border-radius: var(--radius-m); overflow: hidden; margin-bottom: var(--space-5); box-shadow: var(--shadow-cover, none); }
   .about { min-width: 0; flex: 1; }
+  .about :global(button.wide) { max-width: 340px; }
   .about h1 { overflow-wrap: anywhere; }
   @media (min-width: 700px) { .hero { display: flex; align-items: center; gap: var(--space-6); } .album-cover, .artist-cover { flex-shrink: 0; width: calc(var(--cover-card) * 1.5); height: auto; aspect-ratio: 1; margin-bottom: 0; } .count { margin-bottom: var(--space-4); } }
   .link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

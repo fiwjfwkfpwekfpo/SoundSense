@@ -103,5 +103,5 @@
   output { display: block; padding: var(--space-4); text-align: center; font-size: calc(var(--font-size-xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); font-family: var(--font-family-mono, ui-monospace, monospace); background: var(--color-surface-2); border-radius: var(--radius-m); user-select: all; }
   #sync-code { min-height: var(--touch-size); padding: 0 var(--space-3); border-radius: var(--radius-m); border: var(--border-width) solid var(--color-border); background: var(--color-surface-2); color: var(--color-text); font-size: calc(var(--font-size-l) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); text-transform: uppercase; }
   [role='alert'] { color: var(--color-danger); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
-  .buttons { display: grid; gap: var(--space-3); }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
 </style>

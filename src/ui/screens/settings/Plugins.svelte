@@ -99,6 +99,7 @@
   </div>
 </section>
 <style>
+  .screen { --content-width: var(--form-width); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { margin: var(--space-6) 0 var(--space-2); font-size: calc(var(--font-size-l) * var(--font-scale)); }
   .done { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-accent); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
@@ -110,7 +111,7 @@
   article > header { display: flex; align-items: center; gap: var(--space-3); }
   .summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); text-align: start; min-height: var(--touch-size); }
   .summary img, .placeholder { width: var(--space-8); height: var(--space-8); border-radius: var(--radius-s); flex-shrink: 0; display: grid; place-items: center; background: var(--color-surface-2); }
-  .title { display: flex; flex-direction: column; min-width: 0; }
+  .title { display: flex; flex: 1; flex-direction: column; min-width: 0; }
   .title strong { font-size: calc(var(--font-size-m) * var(--font-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title small { color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); margin-top: var(--space-1); }
   [data-status='crashed'] { color: var(--color-danger); }

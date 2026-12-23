@@ -70,7 +70,9 @@ for (const [width, height] of [[360, 640], [700, 480], [929, 489], [929, 994], [
   const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
   const inside = (locator: ReturnType<typeof page.locator>) => expect(async () => { const area = await box(locator); expect(area.x).toBeGreaterThanOrEqual(0); expect(area.y).toBeGreaterThanOrEqual(0); expect(area.x + area.width).toBeLessThanOrEqual(width + 1); expect(area.y + area.height).toBeLessThanOrEqual(height + 1); }).toPass({ timeout: 4000 });
   await page.getByRole('navigation').getByRole('button', { name: 'Библиотека', exact: true }).click(); await page.getByTestId('library-playlists').click();
-  const card = page.locator('.card-grid > button').first(); await expect(card).toBeVisible(); expect((await box(card)).width).toBeLessThanOrEqual(260);
+  const card = page.locator('.card-grid > button').first(); await expect(card).toBeVisible(); expect((await box(card)).width).toBeLessThanOrEqual(320);
+  const add = await box(page.locator('main .screen-header button').last()), bar = await box(page.getByTestId('dock')); expect(Math.abs(add.x + add.width - bar.x - bar.width)).toBeLessThanOrEqual(24);
+  await expect(page.getByRole('navigation').getByText('Библиотека', { exact: true })).toBeVisible({ visible: width > 760 });
   await expect.poll(() => page.locator('main').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByTestId('dock').getByRole('button', { name: 'Открыть плеер' }).first().click();
   const player = page.getByTestId('player'), cover = page.getByTestId('track-artwork').locator('.current'); await expect(player).toBeVisible();

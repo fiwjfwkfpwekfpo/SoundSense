@@ -96,5 +96,5 @@
   .side { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); min-width: 0; }
   .side > * { flex-shrink: 0; }
   .strip { display: none; }
-  @media (max-width: 1000px) { .row { grid-template-columns: minmax(0, 1fr) auto auto; } .center > .time { display: none; } .strip { display: block; } }
+  @media (max-width: 1000px) { .row { grid-template-columns: minmax(0, 1fr) auto auto; } .center > .time { display: none; } .strip { display: block; } .row { gap: var(--space-2); } .center :global(.icon-button), .side :global(.icon-button) { min-width: 0; width: calc(var(--touch-size) - var(--space-3)); } }
 </style>

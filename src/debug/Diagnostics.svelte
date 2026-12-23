@@ -34,7 +34,7 @@
   }
 </script>
 <section class="screen" aria-label={ui.t('diagnostics.title')}>
-  <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('diagnostics.title')}</h1></header>
+  <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('diagnostics.title')}</h1><span></span></header>
   <p class="hint">{ui.t('diagnostics.hint')}</p>
   <section class="profile" data-profiler><h2>{ui.t('profile.title')}</h2><p class="hint">{ui.t('profile.hint')}</p>
     {#if ui.profiler?.recording}<Button wide onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }); }}>{ui.t('profile.stop')}</Button>
@@ -60,7 +60,8 @@
   .profile h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   .hint, .count { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); margin: var(--space-4) 0; }
-  .actions { display: grid; gap: var(--space-3); }
+  .screen { --content-width: var(--form-width); }
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); }
   .filter { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-size); margin-top: var(--space-4); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .filter input { accent-color: var(--color-accent); }
   .entries { display: grid; gap: var(--space-3); }

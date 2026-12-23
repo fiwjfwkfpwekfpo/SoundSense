@@ -27,7 +27,7 @@
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); }
   p { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); line-height: var(--line-height-body); }
   .heading p { margin-top: var(--space-1); }
-  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); column-gap: var(--space-7); }
+  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(360px, 40%)), 1fr)); column-gap: var(--space-7); }
   .actions { display: flex; justify-content: space-between; gap: var(--space-3); }
   .skeleton { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
   .skeleton i { height: var(--cover-row); border-radius: var(--radius-s); background: var(--color-surface-1); }

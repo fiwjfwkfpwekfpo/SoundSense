@@ -127,7 +127,7 @@
   {/if}
 </section>
 <style>
-  .screen { --content-width: 760px; }
+  .screen { --content-width: var(--form-width); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); margin: var(--space-5) 0 var(--space-3); }
   .screen-header { margin-left: calc(-1 * var(--space-3)); }
@@ -150,7 +150,7 @@
   .collections label.chosen { border-color: var(--color-accent); }
   .collections input { flex-shrink: 0; width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent); }
   .collections small { display: block; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
-  .destination { margin-top: var(--space-6); display: flex; justify-content: space-between; align-items: center; }
+  .destination { margin: var(--space-6) 0 var(--space-4); display: flex; justify-content: space-between; align-items: center; }
   progress { width: 100%; height: var(--space-2); accent-color: var(--color-accent); margin: var(--space-5) 0; }
   progress::-webkit-progress-bar { background: var(--color-surface-2); border-radius: var(--radius-full); }
   progress::-webkit-progress-value { background: var(--color-accent); border-radius: var(--radius-full); }

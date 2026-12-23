@@ -77,7 +77,7 @@
   .local-symbol { display: grid; place-items: center; flex: 0 0 var(--touch-size); height: var(--touch-size); background: var(--color-surface-2); color: var(--color-accent); border-radius: var(--radius-m); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); margin-bottom: var(--space-2); }
   p, .formats, .file-meta, .selection-summary > span, .selection-tools > span { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); line-height: var(--line-height-body); }
-  .pick-actions { display: grid; gap: var(--space-3); }
+  .pick-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); }
   .formats { margin: var(--space-3) 0 var(--space-5); text-align: center; }
   .scan { display: grid; gap: var(--space-3); background: var(--color-surface-1); padding: var(--space-4); border-radius: var(--radius-m); }
   progress { width: 100%; accent-color: var(--color-accent); height: var(--space-2); }

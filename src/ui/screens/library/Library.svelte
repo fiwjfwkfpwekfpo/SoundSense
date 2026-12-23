@@ -82,9 +82,9 @@
   .section-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4); min-width: 0; text-align: start; border-radius: var(--radius-m); background: var(--color-surface-1); }
   .section-card:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-3); }
   .section-card:last-child:nth-child(odd) .section-icon { grid-row: 1 / 3; margin: 0; }
-  .section-icon { display: grid; place-items: center; width: var(--touch-size); height: var(--touch-size); color: var(--color-accent); margin-bottom: var(--space-2); }
+  .section-icon { display: grid; place-items: center; width: var(--touch-size); height: var(--touch-size); color: var(--color-accent); margin: 0 0 var(--space-1) calc(-1 * var(--space-3)); }
   .section-card strong { font-size: calc(var(--font-size-m) * var(--font-scale)); overflow-wrap: anywhere; }
-  @media (min-width: 900px) { .sections { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } .section-card:last-child:nth-child(odd) { grid-column: auto; display: flex; align-items: flex-start; } .section-card:last-child:nth-child(odd) .section-icon { margin-bottom: var(--space-2); } }
+  @media (min-width: 1100px) { .sections { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .section-card:last-child:nth-child(odd) { grid-column: auto; display: flex; align-items: flex-start; } .section-card:last-child:nth-child(odd) .section-icon { margin: 0 0 var(--space-1) calc(-1 * var(--space-3)); } }
   .recent { margin-top: var(--space-6); }
   .segments { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); padding: var(--space-1); border-radius: var(--radius-full); background: var(--color-surface-1); }
   .segments button { flex: 1; min-height: calc(var(--touch-size) - var(--space-2)); border-radius: var(--radius-full); color: var(--color-text-muted); font-weight: var(--font-weight-medium); }

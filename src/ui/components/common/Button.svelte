@@ -11,5 +11,4 @@
   .secondary { background: var(--color-surface-2); }
   .ghost { color: var(--color-text-muted); }
   .wide { width: 100%; }
-  @media (min-width: 700px) { .wide { max-width: 340px; } }
 </style>

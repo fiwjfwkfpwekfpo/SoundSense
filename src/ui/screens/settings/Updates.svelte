@@ -24,7 +24,7 @@
       </label>
       <p class="small" id="prerelease-hint">{ui.t('update.receivePrereleasesHint')}</p>
     </div>
-    <div class="update-card" aria-live="polite"><h2>{ui.t(`update.phase.${release.phase}`, { version: release.manifest?.version ?? '' })}</h2>
+    <div class="update-card status" aria-live="polite"><h2>{ui.t(`update.phase.${release.phase}`, { version: release.manifest?.version ?? '' })}</h2>
       {#if release.phase === 'error'}<p role="alert">{ui.t(`update.error.${release.error ?? 'network'}`)}</p>{/if}
       {#if release.phase === 'behind'}<p>{ui.t('update.behindHint')}</p>{/if}
       {#if release.phase === 'permission'}<p>{ui.t('update.permissionHint')}</p>{/if}
@@ -41,7 +41,7 @@
   {#if notes.length}<section class="notes"><h2>{ui.t('update.changelog', { version: release?.manifest?.version ?? APP_VERSION })}</h2><ul>{#each notes as line}<li>{line}</li>{/each}</ul></section>{/if}
 </section>
 <style>
-  .screen { --content-width: 760px; }
+  .screen { --content-width: var(--form-width); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); }
   .brand { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-4) 0 var(--space-6); }
@@ -50,9 +50,16 @@
   .update-card { padding: var(--space-4); background: var(--color-surface-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); }
   .preference { margin-bottom: var(--space-4); }
   .preference label { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-size); }
-  .preference input { width: var(--space-5); height: var(--space-5); }
+  .preference input { margin: 0; width: var(--space-5); height: var(--space-5); }
   .preference p { margin-top: 0; }
   .update-card :global(button) { margin-top: var(--space-3); }
+  @media (min-width: 700px) {
+    /* The state and its action share the first row, the details go under them. */
+    .status { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-4); }
+    .status > :global(*) { grid-column: 1 / -1; }
+    .status > h2 { grid-column: 1; }
+    .status > :global(button) { grid-area: 1 / 2; width: auto; min-width: 220px; margin: 0; }
+  }
   .small { font-size: calc(var(--font-size-xs) * var(--font-scale)); margin-bottom: 0; }
   .notes { margin-top: var(--space-7); }
   ul { padding-left: var(--space-5); color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }

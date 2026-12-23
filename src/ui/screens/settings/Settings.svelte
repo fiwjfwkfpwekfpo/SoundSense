@@ -202,7 +202,7 @@
   </div>{/if}</div>
 </section>
 <style>
-  .screen { --content-width: 1010px; container: settings / inline-size; }
+  .screen { --content-width: var(--form-width); container: settings / inline-size; }
   .layout.wide { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
   .layout.wide .menu { position: sticky; top: var(--space-2); }
   .content { transform-origin: top center; }
@@ -239,7 +239,7 @@
   .tab-hint { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); margin: 0 0 var(--space-4); line-height: var(--line-height-body); }
   .setting.action { gap: var(--space-4); padding: var(--space-3) 0; }
   .setting.action .label { display: block; }
-  .links { padding: 0; overflow: hidden; }
+  .group.links { padding: 0; overflow: hidden; }
   .link-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: calc(var(--touch-size) + var(--space-2)); padding: 0 var(--space-4); text-align: start; border-bottom: var(--border-width) solid var(--color-border); }
   .link-row:last-child { border-bottom: 0; }
   .link-row > span { flex: 1; }
@@ -254,7 +254,7 @@
   .settings-section header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
   h2 { font-size: calc(var(--font-size-m) * var(--font-scale)); font-weight: var(--font-weight-semibold); }
   .group { background: var(--color-surface-1); border-radius: var(--radius-m); padding: 0 var(--space-4); }
-  .setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: calc(var(--touch-size) + var(--space-4)); border-bottom: var(--border-width) solid var(--color-border); }
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: calc(var(--touch-size) + var(--space-4)); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--color-border); }
   .setting:last-child { border-bottom: 0; }
   .setting-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex: 1; }
   label { font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }

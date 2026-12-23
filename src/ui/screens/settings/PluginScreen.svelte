@@ -38,6 +38,7 @@
   {:else}<EmptyState title={ui.t(plugin?.status === 'running' ? 'plugins.noScreen' : 'plugins.notRunning')} description={plugin?.manifest.name ?? id} />{/if}
 </section>
 <style>
+  .screen { --content-width: var(--form-width); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   p { font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); margin: var(--space-3) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .muted { color: var(--color-text-muted); }

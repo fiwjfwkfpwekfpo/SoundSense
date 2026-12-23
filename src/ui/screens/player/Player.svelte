@@ -142,13 +142,13 @@
   .player { position: absolute; inset: 0; overflow: hidden; background: var(--color-bg); z-index: var(--z-player); touch-action: none; }
   .split { position: relative; height: 100%; }
   /* Two columns: the cover leads, the title sits between it and the waveform, the lyrics are on the right. */
-  .split.two { --cover-column: clamp(340px, 36vw, 560px); display: grid; grid-template: minmax(0, 1fr) / var(--cover-column) minmax(0, 1fr); gap: var(--space-8); max-width: 1500px; margin: 0 auto; padding: 0 var(--space-6); }
+  .split.two { --cover-column: clamp(340px, min(40vw, 50vh), 640px); display: grid; grid-template: minmax(0, 1fr) / var(--cover-column) minmax(0, 1fr); gap: var(--space-8); max-width: 1500px; margin: 0 auto; padding: 0 var(--space-6); }
   /* Text beside the cover lies on the brightest part of the background. */
   .dim { display: none; position: absolute; inset: 0; background: color-mix(in srgb, var(--color-bg) 58%, transparent); pointer-events: none; }
   .dim.two { display: block; }
   .two .player-content { min-width: 0; padding-inline: 0; }
   .two .toolbar { margin-bottom: 0; }
-  .two .art-space { order: 1; flex: 0 1 min(var(--cover-column), 58vh); margin-top: auto; padding: var(--space-3) 0 0; }
+  .two .art-space { order: 1; flex: 0 1 calc(var(--cover-column) + var(--space-3)); margin-top: auto; padding: var(--space-3) 0 0; }
   .two .art-space :global(.art-stack) { width: min(100cqw, 100cqh); }
   .two .metadata { order: 2; align-items: center; margin-top: var(--space-4); }
   .two .title-motion { height: calc(var(--title-size) * var(--line-height-tight) + var(--touch-size)); }

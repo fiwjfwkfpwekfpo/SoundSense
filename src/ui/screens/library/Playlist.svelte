@@ -49,12 +49,13 @@
   .shuffle[aria-pressed='true']::after { content: ''; position: absolute; bottom: calc(var(--space-1) / 2); left: 50%; transform: translateX(-50%); width: var(--space-1); height: var(--space-1); border-radius: var(--radius-full); background: var(--color-accent); }
   .filters { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
   .filters .search-field { min-height: var(--touch-size); background: var(--color-surface-1); }
+  @media (min-width: 700px) { .actions { max-width: 420px; } }
   @media (min-width: 900px) {
     .cover { width: calc(var(--cover-playlist) * 1.5); height: calc(var(--cover-playlist) * 1.5); }
-    .controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); margin-bottom: var(--space-4); }
+    .controls { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
     .controls > div { margin: 0; }
     .actions { flex: 0 1 300px; }
-    .filters { flex: 0 1 380px; }
+    .filters { flex: 1; }
   }
   .result-count { font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); margin: var(--space-3) 0; }
 </style>

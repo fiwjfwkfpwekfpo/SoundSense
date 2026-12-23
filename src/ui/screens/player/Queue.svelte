@@ -61,8 +61,8 @@
   </div>
 <Dock nav={!ui.sideNav} bar={layout.wide} /></section>
 <style>
-  .overlay-screen { position: absolute; inset: 0; z-index: var(--z-player); background: var(--color-bg); --dock-left: 0px; --content-width: 760px; }
-  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--space-4); animation: none; scrollbar-width: none; }
+  .overlay-screen { position: absolute; inset: 0; z-index: var(--z-player); background: var(--color-bg); --dock-left: 0px; }
+  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--space-4); padding-inline: max(var(--space-6), calc((100% - 760px) / 2)); animation: none; scrollbar-width: none; }
   .overlay-header { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); }
   .current { border-bottom: var(--border-width) solid var(--color-border); padding: var(--space-3) 0 var(--space-5); }

@@ -213,7 +213,7 @@
   .device.framed { --inset-top: var(--titlebar-height); }
   .device.nav-left { --side-nav-width: 216px; }
   .device.nav-left .main-scroll { left: calc(var(--side-nav-width) + var(--inset-left)); }
-  @media (max-width: 1000px) { .device.nav-left { --side-nav-width: calc(var(--touch-size) + var(--space-4)); } }
+  @media (max-width: 760px) { .device.nav-left { --side-nav-width: calc(var(--touch-size) + var(--space-4)); } }
   /* The bar sits under the content, next to the menu, which then runs the full height. */
   .device.nav-left.wide { --dock-left: var(--side-nav-width); --side-nav-bottom: 0px; }
   .overlay-host { position: absolute; inset: 0; z-index: var(--z-player); pointer-events: none; }
