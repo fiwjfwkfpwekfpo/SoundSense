@@ -13,6 +13,7 @@ const track = (id: string, kind: 'sc' | 'local' = 'sc'): Track => ({ id, title: 
 function network() {
   const endpoints = new Map<string, { accept(connection: SyncConnection): void }>();
   const deaths = new Map<string, (() => void)[]>();
+  let dials = 0;
   const pairs: { a: string; b: string; close(): void; mute(): void }[] = [];
   let blocked = false;
   const destroyed = new Set<string>();
@@ -34,7 +35,7 @@ function network() {
     let accept: (connection: SyncConnection) => void = () => {};
     endpoints.set(id, { accept: connection => accept(connection) });
     const endpoint: SyncEndpoint = {
-      async connect(target) { const remote = endpoints.get(target); if (blocked || destroyed.has(id) || !remote) throw new Error('peer-unavailable'); const [mine, theirs] = pair(id, target); setTimeout(() => remote.accept(theirs), 1); return mine; },
+      async connect(target) { dials++; const remote = endpoints.get(target); if (blocked || destroyed.has(id) || !remote) throw new Error('peer-unavailable'); const [mine, theirs] = pair(id, target); setTimeout(() => remote.accept(theirs), 1); return mine; },
       onConnection(listener) { accept = listener; },
       onClose(listener) { deaths.set(id, [...(deaths.get(id) ?? []), listener]); },
       close() { endpoints.delete(id); },
@@ -48,14 +49,16 @@ function network() {
     /** Every open connection silently stops delivering (no close event) and nobody can dial. */
     partition() { blocked = true; for (const link of pairs) link.mute(); },
     heal() { blocked = false; },
+    dials: () => dials,
   };
 }
-function device(name: string, net: ReturnType<typeof network>, tracks: Track[] = []) {
-  const library = createLibrary(), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false });
+function memory(values = new Map<string, string>()) { const writes: string[] = []; return { values, writes, getItem: (key: string) => values.get(key) ?? null, setItem(key: string, value: string) { writes.push(key); values.set(key, value); } }; }
+function device(name: string, net: ReturnType<typeof network>, tracks: Track[] = [], extra: { storage?: ReturnType<typeof memory>; now?: () => number } = {}) {
+  const library = createLibrary(extra.storage), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false });
   if (tracks.length) library.addTracks(tracks);
   const played: { id: string; position: number }[] = [];
   let now: { track: Track; position: number; playing: boolean } | null = null;
-  const sync = createSync({ library, settings, syncedSettings: () => ['language', 'fontSize', 'crossfade'], open: net.open, device: { name, kind: 'desktop' },
+  const sync = createSync({ library, settings, syncedSettings: () => ['language', 'fontSize', 'crossfade'], open: net.open, device: { name, kind: 'desktop' }, ...extra,
     nowPlaying: () => now, play: (value, position) => played.push({ id: value.id, position }) });
   return { library, settings, sync, played, setNow(value: typeof now) { now = value; } };
 }
@@ -253,6 +256,79 @@ describe('device sync under failures', () => {
     net.heal(); pc.sync.nudge(); await settle(3000);
     expect(pc.sync.getSnapshot().devices[0]!.online).toBe(true);
   });
+});
+
+const liked = (value: ReturnType<typeof device>) => value.library.getSnapshot().tracks.filter(item => item.liked).map(item => item.id).sort();
+const playlists = (value: ReturnType<typeof device>) => value.library.getSnapshot().playlists.filter(item => item.kind === 'playlist').map(item => ({ id: item.id, title: item.title, trackIds: item.trackIds })).sort((a, b) => a.id < b.id ? -1 : 1);
+
+describe('sync keeps what the user has', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('follows the last action even when another device has its clock a year ahead', async () => {
+    const net = network(), a = device('PC', net, [track('x')]), b = device('Phone', net, [track('x')], { now: () => Date.now() + 365 * 86_400_000 });
+    await link(a, b);
+    b.library.setLiked('x', true); await settle(); expect(liked(a)).toEqual(['x']);
+    b.library.setLiked('x', false); await settle(); expect(liked(a)).toEqual([]);
+    a.library.setLiked('x', true); await settle(); expect([liked(a), liked(b)]).toEqual([['x'], ['x']]);
+    a.library.setLiked('x', false); await settle(); expect([liked(a), liked(b)]).toEqual([[], []]);
+    const id = b.library.createPlaylist('Mix'); await settle();
+    a.library.addToPlaylist(id, 'x'); await settle(); expect(playlists(b)[0]?.trackIds).toEqual(['x']);
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it('asks for a playlist again when the app was killed before the library reached the disk', async () => {
+    const net = network(), a = device('PC', net, [track('x'), track('y')]), storage = memory(), b = device('Phone', net, [], { storage });
+    await link(a, b); b.library.flush(); const before = storage.values.get('ss_library_v2')!;
+    const id = a.library.createPlaylist('Mix'); a.library.addToPlaylist(id, 'y'); a.library.setLiked('x', true); await settle();
+    expect(playlists(b)).toHaveLength(1);
+    b.sync.dispose(); b.library.dispose(); storage.values.set('ss_library_v2', before);
+    const restarted = device('Phone', net, [], { storage }); await settle(20_000);
+    expect(playlists(a)).toEqual([{ id, title: 'Mix', trackIds: ['y'] }]); expect(playlists(restarted)).toEqual(playlists(a));
+    expect([liked(a), liked(restarted)]).toEqual([['x'], ['x']]);
+    a.sync.dispose(); restarted.sync.dispose();
+  });
+
+  it('dials an absent device rarely, and coming back to the window does not pile up dials', async () => {
+    const net = network(), a = device('PC', net, [track('x')]), b = device('Phone', net);
+    await link(a, b); b.sync.dispose(); await settle(1000);
+    let before = net.dials(); await vi.advanceTimersByTimeAsync(3_600_000); expect(net.dials() - before).toBeLessThanOrEqual(14);
+    before = net.dials(); a.sync.nudge(); a.sync.nudge(); a.sync.nudge(); expect(net.dials() - before).toBe(1);
+    a.sync.dispose();
+  });
+
+  it('neither rewrites its state nor reads the library when a setting that is not synced changes', async () => {
+    const net = network(), storage = memory(), a = device('PC', net, [track('x')], { storage }), b = device('Phone', net);
+    a.library.setLiked('x', true); await link(a, b); storage.writes.length = 0;
+    const read = vi.spyOn(a.library.getSnapshot().tracks as Track[], 'filter');
+    a.settings.set('onboardingDone', true); await settle(2000);
+    expect(read).not.toHaveBeenCalled(); expect(storage.writes).not.toContain('ss_sync_v1');
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it.each(Array.from({ length: 12 }, (_, index) => index + 1))('three devices agree after lost connections and mixed edits (seed %i)', async seed => {
+    let state = seed * 7919; const random = (count: number) => { state = Math.imul(state, 48271) % 0x7fffffff; return Math.abs(state) % count; };
+    const net = network(), ids = Array.from({ length: 12 }, (_, index) => `t${index}`), skew = [0, 40 * 86_400_000, -3 * 86_400_000];
+    // Playlist ids come from the time the library was opened.
+    const all = skew.map((offset, index) => { vi.setSystemTime(Date.now() + 60_000); return device(`D${index}`, net, ids.map(id => track(id)), { now: () => Date.now() + offset }); });
+    await link(all[0]!, all[1]!); await link(all[0]!, all[2]!);
+    const removed = new Set<string>(), everLiked = new Set<string>();
+    for (let step = 0; step < 40; step++) {
+      const { library } = all[random(3)]!, id = ids[random(ids.length)]!, own = library.getSnapshot().playlists.filter(item => item.kind === 'playlist');
+      const action = random(10);
+      if (action < 4) { library.setLiked(id, true); everLiked.add(id); }
+      else if (action < 5) { if (library.getTrack(id)!.liked) { library.setLiked(id, false); removed.add(id); } }
+      else if (action < 6) library.createPlaylist(`P${step}`);
+      else if (action < 8 && own.length) library.addToPlaylist(own[random(own.length)]!.id, id);
+      else if (action < 9) net.partition();
+      else net.heal();
+      await settle(random(3) * 400, 100);
+    }
+    net.heal(); await settle(80_000, 1000);
+    for (const value of all.slice(1)) { expect(liked(value)).toEqual(liked(all[0]!)); expect(playlists(value)).toEqual(playlists(all[0]!)); }
+    for (const id of everLiked) if (!removed.has(id)) expect(liked(all[0]!)).toContain(id);
+    for (const value of all) value.sync.dispose();
+  }, 60_000);
 });
 
 describe('listening stats sync', () => {

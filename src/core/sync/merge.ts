@@ -18,6 +18,12 @@ export function fingerprint(value: unknown): string {
 }
 
 /**
+ * The time of a new edit. An edit follows what it changes, even if that came from a device whose clock
+ * runs ahead: otherwise the old version would win over the user's latest action.
+ */
+export const after = (now: number, known?: Stamp): number => known && known[0] >= now ? known[0] + 1 : now;
+
+/**
  * Notes what changed since the last look. On the first look (`previous` undefined) everything is
  * dated `base` (long ago): data that existed before linking never overrides a real edit elsewhere.
  * `base` may be a function, so existing items can keep a relative order (history).
@@ -26,9 +32,9 @@ export function stamp(previous: Meta | undefined, values: ReadonlyMap<string, un
   const meta: Record<string, Stamp> = {}, first = !previous, old = previous ?? {};
   for (const [key, value] of values) {
     const print = fingerprint(value), known = old[key];
-    meta[key] = known && !isGone(known) && known[1] === print ? known : [first ? typeof base === 'function' ? base(key) : base : now, print];
+    meta[key] = known && !isGone(known) && known[1] === print ? known : [first ? typeof base === 'function' ? base(key) : base : after(now, known), print];
   }
-  for (const [key, known] of Object.entries(old)) if (!values.has(key)) meta[key] = isGone(known) ? known : [now, '', 1];
+  for (const [key, known] of Object.entries(old)) if (!values.has(key)) meta[key] = isGone(known) ? known : [after(now, known), '', 1];
   return meta;
 }
 

@@ -1,6 +1,6 @@
 import type { LibraryApi, SettingsApi } from '../api';
 import type { Track, SettingValue } from '../types';
-import { digest, fingerprint, isGone, newerHere, normalizeCode, pairingCode, prune, remoteWins, stamp } from './merge';
+import { after, digest, fingerprint, isGone, newerHere, normalizeCode, pairingCode, prune, remoteWins, stamp } from './merge';
 import type { Meta, Stamp } from './merge';
 /*
  * Device-to-device sync (SPEC §9, "напрямую"). Devices of one group meet through a signalling
@@ -18,7 +18,7 @@ const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'se
 /** Fingerprint slot of a like tombstone the user made by hand; the only removal other devices adopt. */
 export const USER_REMOVAL = 'u';
 const MASS_REMOVAL = 50;
-const STORAGE_KEY = 'ss_sync_v1', LINK_TTL = 5 * 60_000, KEEP_TOMBSTONES = 120 * 86_400_000, BATCH = 80, REDIAL = 15_000, PING = 15_000, DEAD = 40_000, HANDSHAKE = 10_000, WATCH = 5_000, BACKOFF = 5_000, BACKOFF_MAX = 60_000;
+const STORAGE_KEY = 'ss_sync_v1', LINK_TTL = 5 * 60_000, KEEP_TOMBSTONES = 120 * 86_400_000, BATCH = 80, REDIAL = 15_000, PING = 15_000, DEAD = 40_000, HANDSHAKE = 10_000, WATCH = 5_000, BACKOFF = 5_000, BACKOFF_MAX = 60_000, DIAL_MAX = 10 * 60_000;
 
 export interface RemoteChanges {
   tracks?: readonly Track[];
@@ -143,7 +143,7 @@ export function createSync(options: Options): SyncApi {
     for (const [key, value] of Object.entries(next)) {
       const old = before[key];
       if (!isGone(value) || !old || isGone(old)) continue;
-      if (manual[key]) { next[key] = [time, USER_REMOVAL, 1]; continue; }
+      if (manual[key]) { next[key] = [after(time, old), USER_REMOVAL, 1]; continue; }
       next[key] = old;
       const track = options.library.getTrack(key);
       if (track && !track.liked && syncable(track)) restore.push(key);
@@ -152,29 +152,47 @@ export function createSync(options: Options): SyncApi {
     options.diagnostics?.record('sync', 'likes.restored', { count: restore.length }, 'warn');
     if (!applying && options.library.applyRemote) queueMicrotask(() => { if (!disposed) options.library.applyRemote?.({ liked: { add: restore, remove: [] } }); });
   }
-  /** Restamps changed items; returns what changed since the last look, per collection. */
-  let stampedStats: ReadonlyMap<string, unknown> | undefined;
-  function restamp(): Partial<Record<Collection, string[]>> {
-    const time = now(), changed: Partial<Record<Collection, string[]>> = {};
+  /** What a collection is made of: while it stays the same, there is nothing to fingerprint. */
+  function sources(collection: Collection): readonly unknown[] {
+    if (collection === 'stats') return [options.stats?.syncValues(saved.device.id)];
+    if (collection === 'settings') { const settings = options.settings.getSnapshot(); return options.syncedSettings().map(key => settings[key]); }
+    const { tracks, playlists, history } = options.library.getSnapshot();
+    return collection === 'likes' ? [tracks] : collection === 'playlists' ? [tracks, playlists] : [tracks, history];
+  }
+  const stamped = new Map<Collection, { meta: unknown; from: readonly unknown[] }>();
+  /**
+   * Restamps changed items; returns what changed since the last look, per collection.
+   * At `startup` a missing item was not removed by the user: the app was closed before the library reached
+   * the disk. It is forgotten instead of buried, so the other devices send it again.
+   */
+  function restamp(startup = false): Partial<Record<Collection, string[]>> {
+    const time = now(), changed: Partial<Record<Collection, string[]>> = {}; let touched = false;
     for (const collection of COLLECTIONS) {
       if (!active(collection)) continue;
-      const before = saved.meta[collection], current = values(collection);
-      // Stats are the largest collection: fingerprint them only after they changed.
-      if (collection === 'stats') { if (before && current === stampedStats) continue; stampedStats = current; }
+      const from = sources(collection), last = stamped.get(collection);
+      if (last && last.meta === saved.meta[collection] && last.from.length === from.length && last.from.every((value, index) => value === from[index])) continue;
+      const current = values(collection); let before = saved.meta[collection];
+      if (startup && before) {
+        const manual = collection === 'likes' ? options.library.userUnlikes?.() ?? {} : {}, all = Object.entries(before);
+        const kept = all.filter(([key, value]) => isGone(value) || current.has(key) || manual[key] || collection === 'likes' && !!options.library.getTrack(key));
+        if (kept.length < all.length && collection !== 'history') log('items.missing', { collection, count: all.length - kept.length }, 'warn');
+        before = Object.fromEntries(kept);
+      }
       let next: Record<string, Stamp>;
       if (collection === 'history') {
         // History is ordered by play time. Entries that fall off the end are not "removed".
         const order = [...current.keys()];
         next = stamp(before && Object.fromEntries(Object.entries(before).filter(([key]) => current.has(key))), current, time, key => 1 + (order.length - order.indexOf(key)));
-        const top = order[0]; if (before && top && top !== lastTop && !applying) next[top] = [time, fingerprint(1)];
+        const top = order[0]; if (before && top && top !== lastTop && !applying) next[top] = [after(time, before[top]), fingerprint(1)];
         lastTop = top;
       } else next = prune(stamp(before, current, time), time, KEEP_TOMBSTONES);
       if (collection === 'likes' && before) guardLikes(before, next, time);
       const keys = Object.keys(next).filter(key => !before || before[key]?.[0] !== next[key]![0] || before[key]?.[1] !== next[key]![1]);
       if (keys.length && before) changed[collection] = keys;
-      saved.meta[collection] = next;
+      if (keys.length || !before || Object.keys(saved.meta[collection] ?? {}).length !== Object.keys(next).length) touched = true;
+      saved.meta[collection] = next; stamped.set(collection, { meta: next, from });
     }
-    persist();
+    if (touched) persist();
     return changed;
   }
 
@@ -306,10 +324,10 @@ export function createSync(options: Options): SyncApi {
     if (message.t === 'pong') { peer.answered = now(); return; }
     if (message.t === 'digest') {
       mergeMembers(message.members);
-      const theirs = (message.hashes ?? {}) as Record<string, string>;
-      log('digest.received', { device: short(peer.remote), differs: COLLECTIONS.filter(collection => theirs[collection] !== digest(saved.meta[collection] ?? {})) });
-      for (const collection of COLLECTIONS) if (theirs[collection] !== digest(saved.meta[collection] ?? {})) peer.connection.send({ t: 'meta', collection, meta: saved.meta[collection] ?? {} });
-      if (COLLECTIONS.every(collection => theirs[collection] === digest(saved.meta[collection] ?? {}))) { saved.lastSync = now(); persist(); publish(); }
+      const theirs = (message.hashes ?? {}) as Record<string, string>, differs = COLLECTIONS.filter(collection => theirs[collection] !== digest(saved.meta[collection] ?? {}));
+      log('digest.received', { device: short(peer.remote), differs });
+      for (const collection of differs) peer.connection.send({ t: 'meta', collection, meta: saved.meta[collection] ?? {} });
+      if (!differs.length) { saved.lastSync = now(); persist(); publish(); }
     } else if (message.t === 'meta' && COLLECTIONS.includes(message.collection as Collection)) {
       const collection = message.collection as Collection;
       sendItems([peer.connection], collection, newerHere(saved.meta[collection] ?? {}, (message.meta ?? {}) as Meta));
@@ -337,7 +355,8 @@ export function createSync(options: Options): SyncApi {
     connection.send({ t: 'hello', id: saved.device.id, group: saved.group.id, nonce });
   }
   const peerId = (device: string) => `ss-${saved.group!.id}-${device}`;
-  /** Dials every known device that is not connected; failures back off per device (5 s … 60 s). */
+  /** Dials every known device that is not connected; failures back off per device (10 s … 10 min).
+   *  An absent device dials by itself as soon as it is back, so there is no hurry here. */
   function dial(force = false) {
     if (!endpoint || !saved.group) return;
     const current = endpoint;
@@ -347,7 +366,7 @@ export function createSync(options: Options): SyncApi {
       if (info.busy || (!force && now() < info.next)) continue;
       info.busy = true;
       void current.connect(peerId(id)).then(connection => { info.fails = 0; info.next = 0; if (endpoint === current) attach(connection, true); else connection.close(); })
-        .catch(error => { info.fails++; info.next = now() + Math.min(BACKOFF_MAX, BACKOFF * 2 ** info.fails); if (info.fails <= 3 || info.fails % 10 === 0) log('dial.failed', { device: short(id), fails: info.fails, error: String(error) }); })
+        .catch(error => { info.fails++; info.next = now() + Math.min(DIAL_MAX, BACKOFF * 2 ** info.fails); if (info.fails <= 3 || info.fails % 10 === 0) log('dial.failed', { device: short(id), fails: info.fails, error: String(error) }); })
         .finally(() => { info.busy = false; });
     }
   }
@@ -384,7 +403,9 @@ export function createSync(options: Options): SyncApi {
   }
   function stop() { clearInterval(redial); clearInterval(watcher); clearTimeout(retryTimer); retryTimer = undefined; dialing.clear(); for (const peer of peers.values()) peer.connection.close(); peers.clear(); presence.clear(); endpoint?.close(); endpoint = undefined; opening = undefined; }
   function forget() { log('forgotten'); stop(); saved = { device: saved.device, members: {}, meta: {} }; persist(); publish(); }
-  function touchSelf() { saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: now() }; }
+  /** A later note about a device than the one known here, whatever the clocks say. */
+  const noted = (id: string) => Math.max(now(), (saved.members[id]?.t ?? 0) + 1);
+  function touchSelf() { saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: noted(saved.device.id) }; }
 
   function ensureGroup() {
     if (saved.group) return;
@@ -411,13 +432,14 @@ export function createSync(options: Options): SyncApi {
   }));
   function nudge() {
     if (disposed || !saved.group) return;
-    if (endpoint) { dialing.clear(); dial(true); return; }
+    // A dial in progress goes on: the window gets its focus back many times while a device is away.
+    if (endpoint) { for (const [id, info] of dialing) if (!info.busy) dialing.delete(id); dial(true); return; }
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined; opening = undefined; attempts = 0; start(); }
   }
   const wake = () => { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') nudge(); };
   if (typeof globalThis.addEventListener === 'function') { globalThis.addEventListener('online', wake); globalThis.addEventListener('focus', wake); }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', wake);
-  if (saved.group) { restamp(); start(); }
+  if (saved.group) { restamp(true); start(); }
 
   return {
     getSnapshot: () => state,
@@ -443,7 +465,7 @@ export function createSync(options: Options): SyncApi {
           const message = raw as Message;
           if (message?.t !== 'join' || typeof (message.device as { id?: unknown })?.id !== 'string' || !saved.group) return;
           const device = message.device as { id: string; name: string; kind: SyncDevice['kind'] };
-          saved.members[device.id] = { name: String(device.name).slice(0, 60), kind: device.kind, t: now() }; touchSelf(); persist();
+          saved.members[device.id] = { name: String(device.name).slice(0, 60), kind: device.kind, t: noted(device.id) }; touchSelf(); persist();
           connection.send({ t: 'welcome', group: saved.group, members: saved.members });
           setTimeout(() => connection.close(), 2000);
           for (const peer of authed()) peer.connection.send({ t: 'members', members: saved.members });
@@ -484,7 +506,7 @@ export function createSync(options: Options): SyncApi {
     },
     unlink(deviceId) {
       const member = saved.members[deviceId]; if (!member || deviceId === saved.device.id) return;
-      saved.members[deviceId] = { ...member, del: true, t: now() }; persist(); log('unlinked', { device: short(deviceId) });
+      saved.members[deviceId] = { ...member, del: true, t: noted(deviceId) }; persist(); log('unlinked', { device: short(deviceId) });
       for (const peer of authed()) peer.connection.send({ t: 'members', members: saved.members });
       // The removed device must still receive the news before the connection goes.
       setTimeout(() => { for (const [key, peer] of peers) if (peer.remote === deviceId) { peer.connection.close(); peers.delete(key); } publish(); }, 1500);
@@ -492,7 +514,7 @@ export function createSync(options: Options): SyncApi {
     },
     leave() {
       if (!saved.group) return;
-      saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: now(), del: true };
+      saved.members[saved.device.id] = { name: saved.device.name, kind: saved.device.kind, t: noted(saved.device.id), del: true };
       for (const peer of authed()) peer.connection.send({ t: 'members', members: saved.members });
       setTimeout(forget, 300);
     },

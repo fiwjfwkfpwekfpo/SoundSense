@@ -14,7 +14,7 @@ export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.nextcloud.com:443' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
-const KIND = 29233, CHUNK = 16_000, GATHER = 4_000, ANSWER = 15_000, OPEN = 20_000;
+const KIND = 29233, CHUNK = 16_000, GATHER = 4_000, ANSWER = 15_000, OPEN = 20_000, STABLE = 60_000, MAX_PARTS = 4096, BUFFER = 1024 * 1024;
 type Note = { type: 'offer' | 'answer'; from: string; cid: string; sdp: string };
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
@@ -55,15 +55,18 @@ function relays(urls: readonly string[], tag: string, onEvent: (event: { id: str
   const connect = (url: string, delay = 0) => setTimeout(() => {
     if (closed) return;
     let socket: WebSocket; try { socket = new WebSocket(url); } catch { connect(url, Math.min(60_000, (delay || 2000) * 2)); return; }
+    let opened = 0;
     sockets.set(url, socket);
-    socket.onopen = () => { socket.send(JSON.stringify(['REQ', 'ss', { kinds: [KIND], '#t': [tag], since: Math.floor(Date.now() / 1000) - 30 }])); ready.add(url); for (const done of waiters.splice(0)) done(); };
+    socket.onopen = () => { opened = Date.now(); socket.send(JSON.stringify(['REQ', 'ss', { kinds: [KIND], '#t': [tag], since: Math.floor(Date.now() / 1000) - 30 }])); ready.add(url); for (const done of waiters.splice(0)) done(); };
     socket.onmessage = message => {
       try {
         const data = JSON.parse(String(message.data));
         if (data[0] === 'EVENT' && data[2]?.kind === KIND && typeof data[2].content === 'string' && !seen.has(data[2].id)) { seen.add(data[2].id); if (seen.size > 500) seen.delete(seen.values().next().value!); onEvent(data[2]); }
       } catch { /* Not ours. */ }
     };
-    socket.onclose = () => { ready.delete(url); if (sockets.get(url) === socket) sockets.delete(url); if (!closed) connect(url, Math.min(60_000, (delay || 1000) * 2)); };
+    socket.onclose = () => { ready.delete(url); if (sockets.get(url) === socket) sockets.delete(url); if (closed) return;
+      // A relay that served for a while starts over; one that hangs up at once is asked less and less often.
+      connect(url, opened && Date.now() - opened > STABLE ? 2000 : Math.min(60_000, (delay || 1000) * 2)); };
     socket.onerror = () => { try { socket.close(); } catch { /* Closing anyway. */ } };
   }, delay);
   for (const url of urls) connect(url);
@@ -84,27 +87,33 @@ function gathered(pc: RTCPeerConnection) {
   });
 }
 /** Messages are JSON, cut into 16 KB pieces (data channels drop large messages on some stacks). */
-function wrap(peer: string, pc: RTCPeerConnection, channel: RTCDataChannel): SyncConnection {
+export function wrapChannel(peer: string, pc: Pick<RTCPeerConnection, 'connectionState' | 'addEventListener' | 'close'>, channel: RTCDataChannel): SyncConnection {
   const early: unknown[] = [], parts = new Map<string, string[]>(); let deliver: ((message: unknown) => void) | undefined, counter = 0;
   const closers: (() => void)[] = []; let ended = false;
-  const end = () => { if (ended) return; ended = true; for (const listener of closers) listener(); try { channel.close(); } catch { /* Gone. */ } try { pc.close(); } catch { /* Gone. */ } };
+  const end = () => { if (ended) return; ended = true; queue.length = 0; for (const listener of closers) listener(); try { channel.close(); } catch { /* Gone. */ } try { pc.close(); } catch { /* Gone. */ } };
   channel.onmessage = event => {
     const text = String(event.data), [head, ...rest] = text.split('\n'), body = rest.join('\n');
-    const [id, index, count] = head!.split(':'), list = parts.get(id!) ?? Array<string>(Number(count));
-    list[Number(index)] = body; parts.set(id!, list);
-    if (list.filter(item => item !== undefined).length < Number(count)) return;
+    const [id, at, total] = head!.split(':'), index = Number(at), count = Number(total);
+    if (!Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > MAX_PARTS || index < 0 || index >= count) return;
+    const list = parts.get(id!) ?? []; list[index] = body; parts.set(id!, list);
+    if (list.filter(item => item !== undefined).length < count) return;
     parts.delete(id!);
     let message: unknown; try { message = JSON.parse(list.join('')); } catch { return; }
     if (deliver) deliver(message); else early.push(message);
   };
   channel.onclose = end; channel.onerror = end;
+  // A first exchange of a large library overflows the channel, which then closes: pieces wait for room here.
+  const queue: string[] = []; channel.bufferedAmountLowThreshold = BUFFER / 4;
+  const pump = () => { try { while (queue.length && channel.readyState === 'open' && channel.bufferedAmount < BUFFER) { channel.send(queue[0]!); queue.shift(); } } catch { end(); } };
+  channel.onbufferedamountlow = pump;
   pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') end(); });
   return {
     peer,
     send(message) {
       if (channel.readyState !== 'open') return;
       const text = JSON.stringify(message), id = `${++counter}`, count = Math.max(1, Math.ceil(text.length / CHUNK));
-      try { for (let index = 0; index < count; index++) channel.send(`${id}:${index}:${count}\n${text.slice(index * CHUNK, (index + 1) * CHUNK)}`); } catch { /* Closed. */ }
+      for (let index = 0; index < count; index++) queue.push(`${id}:${index}:${count}\n${text.slice(index * CHUNK, (index + 1) * CHUNK)}`);
+      pump();
     },
     onMessage(listener) { const previous = deliver; deliver = previous ? message => { previous(message); listener(message); } : listener; for (const message of early.splice(0)) listener(message); },
     onClose(listener) { closers.push(listener); },
@@ -122,7 +131,7 @@ export function relayTransport(urls: readonly string[] = DEFAULT_RELAYS, iceServ
     const note = async (target: string, value: Note) => hub.publish(await sign(await topic(target), await seal(target, value)));
     async function answer(offer: Note) {
       const pc = new RTCPeerConnection({ iceServers });
-      pc.ondatachannel = event => { const channel = event.channel; const ready = () => accept(wrap(offer.from, pc, channel)); if (channel.readyState === 'open') ready(); else channel.onopen = ready; };
+      pc.ondatachannel = event => { const channel = event.channel; const ready = () => accept(wrapChannel(offer.from, pc, channel)); if (channel.readyState === 'open') ready(); else channel.onopen = ready; };
       setTimeout(() => { if (pc.connectionState !== 'connected') try { pc.close(); } catch { /* Gone. */ } }, OPEN + GATHER);
       await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
       await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc);
@@ -138,7 +147,7 @@ export function relayTransport(urls: readonly string[] = DEFAULT_RELAYS, iceServ
       connect: target => new Promise<SyncConnection>((resolve, reject) => {
         const pc = new RTCPeerConnection({ iceServers }), channel = pc.createDataChannel('ss', { ordered: true }), cid = crypto.randomUUID();
         let finished = false;
-        const done = (error?: Error) => { if (finished) return; finished = true; clearTimeout(timer); answers.delete(cid); if (error) { try { pc.close(); } catch { /* Gone. */ } reject(error); } else resolve(wrap(target, pc, channel)); };
+        const done = (error?: Error) => { if (finished) return; finished = true; clearTimeout(timer); answers.delete(cid); if (error) { try { pc.close(); } catch { /* Gone. */ } reject(error); } else resolve(wrapChannel(target, pc, channel)); };
         // No answer at all: the device is offline (same meaning as PeerJS "peer-unavailable").
         let timer = setTimeout(() => done(new Error('peer-unavailable')), ANSWER + GATHER);
         answers.set(cid, value => { clearTimeout(timer); timer = setTimeout(() => done(new Error('timeout')), OPEN); void pc.setRemoteDescription({ type: 'answer', sdp: value.sdp }).catch(error => done(error instanceof Error ? error : new Error(String(error)))); });
