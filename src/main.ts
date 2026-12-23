@@ -36,6 +36,7 @@ import { peerTransport } from './platform/sync-transport';
 import { combinedTransport, relayTransport } from './platform/relay-transport';
 import { createLibrary } from './core/library/library';
 import { createPlayer } from './core/playback/player';
+import { createStreamLinks } from './core/playback/stream-links';
 import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/app-settings';
 import type { AppApi } from './core/api';
 import { createUpdates } from './core/updates/updates';
@@ -108,28 +109,14 @@ async function start() {
     library.getWaveform = (id, signal) => { const source = library.getTrack(id)?.sources.find(source => source.kind === 'sc'); return source ? sc.waveform(`sc-${source.externalId}`, signal).catch(() => null).then(wave => wave ?? localWaves.get(id, signal)) : localWaves.get(id, signal); };
     library.getLoudness = id => localWaves.loudness(id);
     library.subscribeWaveform = localWaves.subscribe; library.setWaveformTargets = localWaves.setTargets; library.getRhythm = localWaves.rhythm;
-    // Resolved stream links are kept briefly so skipping back and forth starts instantly.
-    // An entry is used once: if that link fails, the player's retry resolves a fresh one.
-    const resolvedStreams = new Map<string, { value: import('./core/audio/audio-engine').AudioStream; until: number }>();
-    const linkLifetime = (uri: string) => { try { const expire = Number(new URL(uri).searchParams.get('expire')); if (expire > 0) return Math.min(expire * 1000 - 120_000, Date.now() + 60 * 60_000); } catch {} return Date.now() + 4 * 60_000; };
-    const resolveFresh = async (track: import('./core/types').Track, signal?: AbortSignal) => { const result = await extensions.sources.resolve(track, signal); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; };
-    const pendingStreams = new Map<string, Promise<import('./core/audio/audio-engine').AudioStream>>();
-    const preresolve = (track: import('./core/types').Track) => {
-      if (resolvedStreams.has(track.id) || pendingStreams.has(track.id) || track.downloaded || track.sources.some(source => source.kind === 'local')) return;
-      const task = resolveFresh(track).then(value => { resolvedStreams.set(track.id, { value, until: linkLifetime(value.uri) }); if (resolvedStreams.size > 8) resolvedStreams.delete(resolvedStreams.keys().next().value!); return value; }).finally(() => pendingStreams.delete(track.id));
-      pendingStreams.set(track.id, task); task.catch(() => {});
-    };
-    const resolve = async (track: import('./core/types').Track, signal?: AbortSignal) => { const cached = await offlineSource(track.id); signal?.throwIfAborted(); if (cached) return cached;
-      const ready = resolvedStreams.get(track.id); resolvedStreams.delete(track.id);
-      if (ready && ready.until > Date.now()) return ready.value;
-      const pending = pendingStreams.get(track.id); if (pending) { try { return await pending; } catch { signal?.throwIfAborted(); } finally { resolvedStreams.delete(track.id); } }
-      const result = await extensions.sources.resolve(track, signal); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; };
+    const links = createStreamLinks({ stored: offlineSource, online: () => environment.getSnapshot().online, diagnostics,
+      async resolve(track, signal) { const result = await extensions.sources.resolve(track, signal); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; } });
     // Desktop: the waveform of a streamed track is decoded from the same address the player uses
     // (Android reads it from the playback cache, which registers it the same way).
-    const playbackResolve: typeof resolve = desktop ? async (track, signal) => { const value = await resolve(track, signal); const stream = typeof value === 'string' ? { uri: value } : value; if (/^https:/.test(stream.uri)) void desktop!.waves.register(track.id, stream.uri, stream.headers, stream.provider).catch(() => {}); return value; } : resolve;
+    const playbackResolve: typeof links.take = desktop ? async (track, signal) => { const value = await links.take(track, signal); const stream = typeof value === 'string' ? { uri: value } : value; if (/^https:/.test(stream.uri)) void desktop!.waves.register(track.id, stream.uri, stream.headers, stream.provider).catch(() => {}); return value; } : links.take;
     const audio = createAudioEngine(playbackResolve, { diagnostics, errorText: reason => translate(String(settings.getSnapshot().language), `player.error.${reason}`),
       // Android: the playback service continues the queue by itself while this WebView is frozen in the background.
-      soundCloudClient: () => sc.clientId(), peekStream: id => { const ready = resolvedStreams.get(id); return ready && ready.until > Date.now() ? { ...ready.value, until: ready.until } : undefined; } });
+      soundCloudClient: () => sc.clientId(), peekStream: links.peek });
     if (Capacitor.isNativePlatform()) {
       let pending = Promise.resolve();
       const drain = () => {
@@ -164,12 +151,12 @@ async function start() {
     player.subscribe(state => {
       if (state.trackId === lookaheadTrack || state.resolving || !state.playing) return; lookaheadTrack = state.trackId; clearTimeout(lookahead);
       // Lyrics of the playing track are looked up right away, so the lyrics screen opens filled.
-      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing) void extensions.lyrics.find(playing).catch(() => undefined); }, 600);
-      lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) preresolve(track); } }, 5000);
+      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) void extensions.lyrics.find(playing).catch(() => undefined); }, 600);
+      lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) links.prepare(track); } }, 5000);
     });
     api = { shareLinks: createShareLinks(http, services), async exportTrack(track, send) {
       if (track.playbackHint === 'protected' || track.playbackHint === 'preview') throw Error('Full track unavailable');
-      const value = await resolve(track);
+      const value = await links.take(track);
       const opts = { ...(typeof value === 'string' ? { uri: value } : value), id: track.id, tags: exportTags(track), artwork: track.artwork.url, format: String(settings.getSnapshot().exportFormat ?? 'original'), send };
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
@@ -198,7 +185,7 @@ async function start() {
     api.replaceTrack = async (id, replacement) => {
       if (!library.getTrack(id)) throw Error('Unknown track');
       await api.offline?.remove(id).catch(() => {});
-      resolvedStreams.delete(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
+      links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
       library.replaceTrack!(id, replacement);
     };
     if (desktop) { const bridge = desktop; api.waveCache = { getStats: () => bridge.waves.stats(), clear: () => bridge.waves.clear() }; }
@@ -222,7 +209,7 @@ async function start() {
       });
 
     }
-    flush = () => { try { library.flush(); audioSettings.flush(); stats.flush(); } catch { /* Storage can become unavailable while closing. */ } };
+    flush = () => { try { library.flush(); audioSettings.flush(); stats.flush(); unregisterLyrics.flush(); } catch { /* Storage can become unavailable while closing. */ } };
   }
   window.addEventListener('online', () => api.environment.setOnline(true)); window.addEventListener('offline', () => api.environment.setOnline(false));
   api.diagnostics = diagnostics;

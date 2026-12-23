@@ -61,7 +61,7 @@ export function createWaveforms(paths, emit, music) {
   async function trim() { const list = await entries(); let bytes = list.reduce((sum, item) => sum + item.size, 0); if (bytes <= limit) return; for (const item of list.sort((a, b) => a.at - b.at)) { await rm(item.path, { force: true }); bytes -= item.size; if (bytes <= limit) break; } }
   const values = (squares, peaks, measured) => { const out = new Float64Array(POINTS); let maximum = .001; for (let index = 0; index < POINTS; index++) { out[index] = Math.sqrt(squares[index] / Math.max(1, measured[index])) * .65 + peaks[index] * .35; maximum = Math.max(maximum, out[index]); } return Array.from(out, value => value / maximum); };
   /** One decode. `input` is a file path or an https URL with optional request headers. */
-  function decode(key, input, headers, duration, cancelled, local, rhythm) {
+  function decode(key, input, headers, duration, cancelled, local, rhythm, progress) {
     return new Promise((resolve, reject) => {
       // Streams are fetched here and piped in: the bundled ffmpeg has no network code at all.
       const remote = /^https:/.test(input);
@@ -94,7 +94,7 @@ export function createWaveforms(paths, emit, music) {
           rhythm?.add(value, sample);
         }
         const now = Date.now();
-        if (now - lastProgress >= 250 && completed > 0) { lastProgress = now; emit({ uri: key, samples: values(squares, peaks, measured), progress: completed / POINTS, status: 'building' }); }
+        if (progress && now - lastProgress >= 250 && completed > 0) { lastProgress = now; emit({ uri: key, samples: values(squares, peaks, measured), progress: completed / POINTS, status: 'building' }); }
       };
       child.stderr.setEncoding('utf8');
       child.stderr.on('data', text => {
@@ -131,10 +131,12 @@ export function createWaveforms(paths, emit, music) {
         if (cancelled.value) return { error: 'CANCELLED' };
         const rhythm = options.rhythm ? (await import('./waveform-rhythm.mjs')).createWaveformRhythm(duration, RHYTHM_FPS, MAX_RHYTHM) : undefined;
         if (cancelled.value) return { error: 'CANCELLED' };
-        const started = Date.now(), result = await decode(key, input, headers, duration, cancelled, local, rhythm);
+        const started = Date.now(), result = await decode(key, input, headers, duration, cancelled, local, rhythm, !options.loudness);
         await writeCache(key, result.values, result.loudness, result.rhythm);
         const value = { uri: key, samples: result.values, progress: 1, status: 'ready', loudness: result.loudness, ...(result.rhythm ? { rhythm: result.rhythm.toString('base64') } : {}), computeMs: Date.now() - started };
-        emit(value); return value;
+        // The window shows no progress of a loudness or rhythm analysis.
+        if (!options.loudness) emit(value);
+        return value;
       } finally { release(); }
     } catch (error) { if (error?.code === 'CANCELLED') return { error: 'CANCELLED' }; throw error; }
     finally { if (jobs.get(key) === cancelled) jobs.delete(key); }

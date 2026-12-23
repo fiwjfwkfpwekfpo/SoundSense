@@ -7,7 +7,7 @@ type VideoTrack = YaTrack & { backgroundVideoUri?: string };
 
 /** Look up the signed-in Yandex track video, using a recording match when it has no Yandex ID. */
 export function createYandexLiveCovers(request: <T>(path: string, signal?: AbortSignal) => Promise<T>): LiveCoversApi {
-  const found = new Map<string, string>();
+  const found = new Map<string, string | null>();
   async function lookup(track: Track, signal?: AbortSignal) {
     const id = track.sources.find(source => source.kind === 'ya')?.externalId?.replace(/^ya-/, '');
     if (id && /^\d+(?::\d+)?$/.test(id)) {
@@ -24,12 +24,15 @@ export function createYandexLiveCovers(request: <T>(path: string, signal?: Abort
   return {
     async find(track, signal) {
       const cached = found.get(track.id);
-      if (cached) return cached;
-      const video = await lookup(track, signal).catch(() => undefined);
-      if (!video || !/^https:\/\//.test(video) || signal?.aborted) return undefined;
+      if (cached !== undefined) return cached ?? undefined;
+      let video: string | null;
+      // A failed request is asked again; "this track has no video" is remembered.
+      try { video = await lookup(track, signal) ?? null; } catch { return undefined; }
+      if (signal?.aborted) return undefined;
+      if (video && !/^https:\/\//.test(video)) video = null;
       found.set(track.id, video);
       if (found.size > 300) found.delete(found.keys().next().value!);
-      return video;
+      return video ?? undefined;
     },
   };
 }

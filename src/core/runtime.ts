@@ -37,13 +37,18 @@ export function bindCoreEvents(api: Omit<AppApi, 'extensions'>, extensions: Exte
     events.on('command:after', command => { if (command.domain === 'player' && command.action === 'seek') events.emit('player:seek', { position: api.player.getSnapshot().position }); }),
     api.library.subscribe(next => {
       if (next.history !== library.history) events.emit('history:change', next.history);
-      const previous = new Map(library.tracks.map(track => [track.id, track]));
-      const changed = next.tracks.filter(track => previous.get(track.id) !== track);
-      for (const track of changed) if (track.liked !== (previous.get(track.id)?.liked ?? false)) events.emit(track.liked ? 'library:like' : 'library:unlike', track);
-      if (changed.length) events.emit('library:change', { trackIds: changed.map(track => track.id) });
-      const playlists = new Map(library.playlists.map(playlist => [playlist.id, playlist]));
-      for (const playlist of next.playlists) if (playlists.get(playlist.id) !== playlist) events.emit('playlist:change', { playlistId: playlist.id, playlist });
-      for (const id of playlists.keys()) if (!next.playlists.some(playlist => playlist.id === id)) events.emit('playlist:change', { playlistId: id, playlist: null });
+      // History and recommendations change on every play and leave the tracks and playlists alone.
+      if (next.tracks !== library.tracks) {
+        const previous = new Map(library.tracks.map(track => [track.id, track]));
+        const changed = next.tracks.filter(track => previous.get(track.id) !== track);
+        for (const track of changed) if (track.liked !== (previous.get(track.id)?.liked ?? false)) events.emit(track.liked ? 'library:like' : 'library:unlike', track);
+        if (changed.length) events.emit('library:change', { trackIds: changed.map(track => track.id) });
+      }
+      if (next.playlists !== library.playlists) {
+        const playlists = new Map(library.playlists.map(playlist => [playlist.id, playlist]));
+        for (const playlist of next.playlists) if (playlists.get(playlist.id) !== playlist) events.emit('playlist:change', { playlistId: playlist.id, playlist });
+        for (const id of playlists.keys()) if (!next.playlists.some(playlist => playlist.id === id)) events.emit('playlist:change', { playlistId: id, playlist: null });
+      }
       library = next;
     }),
     api.settings.subscribe(next => { for (const [key, value] of Object.entries(next)) if (settings[key] !== value) events.emit('settings:change', { key, value }); settings = next; }),

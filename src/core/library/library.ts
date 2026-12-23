@@ -11,6 +11,13 @@ function syncedLikeTimes(storage?: Pick<Storage, 'getItem'>): Record<string, num
   try { const likes = JSON.parse(storage?.getItem('ss_sync_v1') ?? 'null')?.meta?.likes ?? {}; return Object.fromEntries(Object.entries(likes).flatMap(([id, stamp]) => Array.isArray(stamp) && typeof stamp[0] === 'number' && stamp[0] > 1 && stamp[2] !== 1 ? [[id, stamp[0]]] : [])); }
   catch { return {}; }
 }
+/** Same content, whatever the key order; a missing key equals undefined, as after a save and load. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  return Object.keys(left).every(key => same(left[key], right[key])) && Object.keys(right).every(key => right[key] === undefined || left[key] !== undefined);
+}
 const fingerprintSeed = (id: string) => { let hash = 0; for (let index = 0; index < id.length; index++) hash = (hash * 31 + id.charCodeAt(index)) | 0; return Math.abs(hash) % 1000; };
 export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & { flush?(keys: readonly string[]): Promise<void> }): LibraryApi & SearchApi & { flush(): void; dispose(): void } {
   let snapshot: LibrarySnapshot = { tracks: [], playlists: [{ id: 'liked', title: '', titleKey: 'nav.liked', trackIds: [], artwork: { seed: 0, variant: 'ribbon' }, kind: 'liked' }], recommendations: [], history: [] };
@@ -118,8 +125,10 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
     },
     deletePlaylist(id) { if (id === 'liked') return; snapshot = { ...snapshot, playlists: snapshot.playlists.filter(playlist => playlist.id !== id) }; emit(false); },
     addTracks(tracks) {
-      const merged = new Map(byId);
-      for (const track of tracks) { const old = merged.get(track.id); merged.set(track.id, old ? { ...track, duration: track.duration || old.duration, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()], liked: old.liked, likedAt: old.likedAt, downloaded: old.downloaded, addedAt: old.addedAt } : track); }
+      const merged = new Map(byId); let changed = false;
+      for (const track of tracks) { const old = merged.get(track.id), next = old ? { ...track, duration: track.duration || old.duration, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()], liked: old.liked, likedAt: old.likedAt, downloaded: old.downloaded, addedAt: old.addedAt } : track; if (old && same(old, next)) continue; merged.set(track.id, next); changed = true; }
+      // Search, charts and artist pages mostly bring tracks the library already holds.
+      if (!changed) return;
       snapshot = { ...snapshot, tracks: [...merged.values()] }; emit();
     },
     replaceTrack(id, replacement) {
@@ -137,7 +146,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
     getPlayCounts: () => plays,
     userUnlikes: () => unliked,
     setRecommendations(ids) { snapshot = { ...snapshot, recommendations: [...new Set(ids.filter(id => byId.has(id)))].slice(0, 100) }; emit(false, false); },
-    setDownloaded(id, downloaded) { snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? { ...track, downloaded } : track) }; emit(); },
+    setDownloaded(id, downloaded) { const old = byId.get(id); if (!old || old.downloaded === downloaded) return; snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? { ...track, downloaded } : track) }; emit(); },
     setDownloadedBatch(updates) {
       const states = new Map(updates.map(update => [update.id, update.downloaded]));
       if (!snapshot.tracks.some(track => states.has(track.id) && states.get(track.id) !== track.downloaded)) return;
@@ -166,7 +175,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
         playlists = playlists.filter(playlist => playlist.id === 'liked' || !removed.has(playlist.id)).map(playlist => {
           const next = upserts.get(playlist.id); if (!next) return playlist; upserts.delete(playlist.id);
           // Tracks that exist only on this device (local files) are not synced: keep them.
-          const own = playlist.trackIds.filter(id => !next.trackIds.includes(id) && changes.deviceOnly?.(id));
+          const incoming = new Set(next.trackIds), own = playlist.trackIds.filter(id => !incoming.has(id) && changes.deviceOnly?.(id));
           return { ...playlist, title: next.title, trackIds: [...next.trackIds.filter(id => known.has(id)), ...own] };
         });
         for (const next of upserts.values()) playlists = [...playlists, { id: next.id, title: next.title, trackIds: next.trackIds.filter(id => known.has(id)), artwork: { seed: fingerprintSeed(next.id), variant: 'ribbon' }, kind: 'playlist' }];

@@ -35,7 +35,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     const { crossfade: _crossfade, transition: _transition, notice: _notice, resolving: _resolving, sleepTimer: _sleepTimer, ...resume } = state;
     try {
       // The queue can hold thousands of entries. Rewrite it only when it changes;
-      // the resume position goes to its own tiny key every couple of seconds.
+      // the resume position goes to its own tiny key every few seconds (each save is a synced file write).
       const key = `${resume.trackId}|${resume.currentIndex}|${resume.shuffle}|${resume.repeat}`;
       if (savedQueue !== resume.queue || savedKey !== key) { storage?.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ ...resume, playing: false })); savedQueue = resume.queue; savedKey = key; }
       storage?.setItem(POSITION_STORAGE_KEY, JSON.stringify({ trackId: resume.trackId, position: resume.position }));
@@ -49,7 +49,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     const running = state.playing || !!state.sleepTimer;
     if (running && !timer) { lastTick = performance.now(); timer = setInterval(tick, tickEvery()); }
     if (!running && timer) { clearInterval(timer); timer = undefined; }
-    if (!saveTimer && (!state.playing || Date.now() - lastSaved > 2000)) saveTimer = setTimeout(() => { saveTimer = undefined; persist(); }, 500);
+    if (!saveTimer && (!state.playing || Date.now() - lastSaved > 5000)) saveTimer = setTimeout(() => { saveTimer = undefined; persist(); }, 500);
     syncArm(); syncQueue();
     for (const listener of listeners) listener(state);
   }
@@ -58,9 +58,13 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
    * hours, and then the service continues alone (see AudioEngine.queue). Sent when it changes,
    * and every 15 s anyway (links resolved ahead of time become available meanwhile).
    */
-  let queueKey = '', queueSentAt = 0;
+  let queueKey = '', queueSentAt = 0, queueInputs: readonly unknown[] = [], queueRevision = 0;
   function syncQueue() {
     if (!audio.queue || disposed) return;
+    // Called on every tick: build the plan only when something it is made of has changed.
+    const inputs = [state.queue, state.currentIndex, state.trackId, state.repeat, !!state.sleepTimer, settings.getSnapshot(), processing?.getSnapshot(), fixed, queueRevision];
+    if (Date.now() - queueSentAt < 15_000 && inputs.every((value, index) => value === queueInputs[index])) return;
+    queueInputs = inputs;
     // Also while paused: playback can be resumed from the lock screen with this WebView still frozen.
     const auto = !!state.trackId && state.repeat !== 'one' && !state.sleepTimer;
     const ids: string[] = [];
@@ -190,7 +194,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     // Gone for good (or failing again with a fresh link): skip it now and check the one after.
     const permanent = ['region', 'protected', 'preview', 'unavailable', 'unsupported', 'file'].includes(reason) || ['auth', 'decoder'].includes(reason) && preloadFailures.count >= 2;
     if (permanent && entryId && state.queue.some(item => item.id === entryId)) {
-      unplayable.add(entryId); preloadFailed = 0;
+      unplayable.add(entryId); queueRevision++; preloadFailed = 0;
       diagnostics?.record('player', 'skip.preload', { trackId: id, reason }, 'warn');
       queueMicrotask(() => { if (!disposed) void prepareNext(); });
       return;
@@ -211,7 +215,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   function fix(id: string, started = false) { fixed = { id, gain: normalizationGain(id), started }; }
   function processingFor(id: string) { const value = processing!.get(id); const gain = fixed?.id === id ? fixed.gain : normalizationGain(id); return gain === 1 ? value : { ...value, volume: value.volume * gain }; }
   function learnLoudness(id: string, level: number) {
-    if (loudness.get(id) === level) return; loudness.set(id, level); if (loudness.size > 200) loudness.delete(loudness.keys().next().value!);
+    if (loudness.get(id) === level) return; loudness.set(id, level); queueRevision++; if (loudness.size > 200) loudness.delete(loudness.keys().next().value!);
     if (!processing) return;
     if (state.trackId === id) {
       if (fixed?.id === id) { if (fixed.started) return; fixed = { ...fixed, gain: normalizationGain(id) }; }
@@ -260,7 +264,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       const selected = active;
       await Promise.all([reuseNext ? Promise.resolve() : pendingNext ? pendingNext.catch(error => { if (token !== generation || disposed) throw error; return audio.prepare(selected, track, 'play'); }) : audio.prepare(active, track, 'play'), minimumFade]);
       if (token !== generation || disposed) return;
-      audio.stop(old); prepared = track.id; syncLoop(); skipped = 0; unplayable.delete(item.id);
+      audio.stop(old); prepared = track.id; syncLoop(); skipped = 0; if (unplayable.delete(item.id)) queueRevision++;
       if (state.playing) { if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, state.position); }
       diagnostics?.record('player', 'prepare.ready', { trackId: track.id, ms: Math.round(performance.now() - started) });
       publish({ ...state, resolving: false }); void prepareNext();
@@ -274,7 +278,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       audio.stop(old);
       // The queue moved here by itself and this track cannot be played: go on to the next one (not when the network is down).
       const following = nextIndex();
-      if (automatic && playing && following !== null && following !== index && skipped < 3 && !['network', 'timeout'].includes(reason)) { skipped++; unplayable.add(item.id); diagnostics?.record('player', 'skip.unplayable', { trackId: track.id, reason }, 'warn'); state = { ...state, notice: { id: ++noticeId, key: `player.error.${reason}` } }; void change(following, true, false, 1, 0, true); return; }
+      if (automatic && playing && following !== null && following !== index && skipped < 3 && !['network', 'timeout'].includes(reason)) { skipped++; unplayable.add(item.id); queueRevision++; diagnostics?.record('player', 'skip.unplayable', { trackId: track.id, reason }, 'warn'); state = { ...state, notice: { id: ++noticeId, key: `player.error.${reason}` } }; void change(following, true, false, 1, 0, true); return; }
       publish({ ...state, playing: false, resolving: false, notice: { id: ++noticeId, key: `player.error.${reason}` } });
     }
   }
@@ -416,7 +420,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       return index === null ? undefined : state.queue[index]?.trackId;
     },
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    play(ids, index = 0) { const queue = ids.filter(id => library.getTrack(id)).map(entry); if (!queue.length) return; originalOrder = null; unplayable.clear(); state = { ...state, queue, shuffle: false }; void change(Math.max(0, Math.min(queue.length - 1, index)), true); },
+    play(ids, index = 0) { const queue = ids.filter(id => library.getTrack(id)).map(entry); if (!queue.length) return; originalOrder = null; unplayable.clear(); queueRevision++; state = { ...state, queue, shuffle: false }; void change(Math.max(0, Math.min(queue.length - 1, index)), true); },
     toggle() {
       if (!state.trackId) return;
       if (state.playing) { audio.pause(active); audio.pause(other(active)); publish({ ...state, playing: false }); }

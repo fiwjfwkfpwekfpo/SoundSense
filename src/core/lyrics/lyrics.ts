@@ -248,16 +248,25 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
    * Answers are also kept across restarts: a found text for 30 days, "nothing found" for
    * 3 days. Replaying a track shows its lyrics at once instead of after 0.3–3 s of lookups.
    */
-  const STORE_KEY = 'ss_lyrics_cache_v3', STORE_LIMIT = 160, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
+  const STORE_KEY = 'ss_lyrics_cache_v3', STORE_LIMIT = 160, NONE_LIMIT = 600, SAVE_MS = 2000, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
   let stored: Record<string, { v: Lyrics | null; at: number }> = {};
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
   const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
   const toStore = (key: string, value: Lyrics | null) => {
     if (!storage) return;
     delete stored[key]; stored[key] = { v: value, at: Date.now() };
-    const keys = Object.keys(stored); for (const old of keys.slice(0, Math.max(0, keys.length - STORE_LIMIT))) delete stored[old];
-    try { storage.setItem(STORE_KEY, JSON.stringify(stored)); } catch { /* Memory only. */ }
+    // "Nothing found" takes a few bytes: counted apart, it does not push texts out.
+    const same = Object.keys(stored).filter(item => !stored[item]!.v === !value), limit = value ? STORE_LIMIT : NONE_LIMIT;
+    for (const old of same.slice(0, Math.max(0, same.length - limit))) delete stored[old];
+    // Every provider answers within seconds of the others and the texts take megabytes: one write covers them all.
+    saveTimer ??= setTimeout(flush, SAVE_MS);
   };
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function flush() {
+    if (saveTimer === undefined) return;
+    clearTimeout(saveTimer); saveTimer = undefined;
+    try { storage?.setItem(STORE_KEY, JSON.stringify(stored)); } catch { /* Memory only. */ }
+  }
   const wrap = (id: string, titleKey: string, find: (track: Lookup, signal?: AbortSignal) => Promise<RawLyrics | null>) => extensions.lyrics.register({ id, titleKey, async find(trackId, signal, options) {
     const track = library.getTrack(trackId); if (!track) return null;
     // Asked again: a service that answered "nothing" searches wider; one that failed is simply asked again.
@@ -278,7 +287,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
       diagnostics?.record('lyrics', 'provider', { trackId, provider: id, outcome: value ? (value.words ? 'words' : value.synced ? 'synced' : 'plain') : 'none', lines: value?.lines.length ?? 0, ms: Math.round(performance.now() - started) });
       cache.set(key, value); if (cache.size > 200) cache.delete(cache.keys().next().value!);
       // "Nothing" from Yandex (signed out) or Musixmatch (temporarily blocked) may change soon: only keep real answers there.
-      if (value || (!deep && (id === 'lrclib' || id === 'genius' || id === 'deezer'))) toStore(key, value);
+      if (value || (!deep && (id === 'lrclib' || id === 'genius' || id === 'deezer' || id === 'ytmusic'))) toStore(key, value);
       return value;
     } catch (error) { signal?.throwIfAborted(); diagnostics?.record('lyrics', 'provider', { trackId, provider: id, outcome: 'failed', status: (error as { status?: number }).status ?? null, message: String((error as Error)?.message ?? error).slice(0, 120), ms: Math.round(performance.now() - started) }, 'warn'); if ((error as { status?: number }).status === 404) { cache.set(key, null); return null; } throw error; }
   } });
@@ -410,8 +419,9 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     const text = extractGenius(await http.text(hit.url, signal, { headers: { 'User-Agent': UA } }));
     return text ? { plain: text, match: { title: hit.title, artist: hit.artist_names } } as RawLyrics : null;
   }));
-  return Object.assign(() => { dispose.reverse().forEach(fn => fn()); cache.clear(); }, {
-    clear() { cache.clear(); stored = {}; storage?.setItem(STORE_KEY, '{}'); extensions.lyrics.orderChanged(); },
+  return Object.assign(() => { flush(); dispose.reverse().forEach(fn => fn()); cache.clear(); }, {
+    flush,
+    clear() { clearTimeout(saveTimer); saveTimer = undefined; cache.clear(); stored = {}; storage?.setItem(STORE_KEY, '{}'); extensions.lyrics.orderChanged(); },
     forget(trackId: string) {
       const suffix = `:${trackId}`;
       for (const key of [...cache.keys()]) if (key.endsWith(suffix)) cache.delete(key);

@@ -12,6 +12,7 @@ import { errorDetails } from '../diagnostics';
 import { samePlaybackRecording } from '../importing/matching';
 
 interface Transcoding { url: string; preset: string; snipped?: boolean; duration?: number; format?: { protocol?: string; mime_type?: string } }
+const RENEW_MS = 10 * 60_000;
 const nominalBitrate = (format: Transcoding) => Number(/(?:^|_)(\d{2,3})k(?:_|$)/i.exec(format.preset)?.[1] ?? 0);
 interface SoundCloudTrack { id: number; kind?: string; title?: string; duration?: number; full_duration?: number; permalink_url?: string; artwork_url?: string; waveform_url?: string;
   user?: { id?: number; username?: string; avatar_url?: string }; publisher_metadata?: { artist?: string; explicit?: boolean }; policy?: string; track_authorization?: string; media?: { transcodings?: readonly Transcoding[] } }
@@ -48,13 +49,26 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
   // A failed lookup must never stay cached: the next request tries again.
   function keepClient(promise: Promise<string>): Promise<string> { client = promise; promise.catch(() => { if (client === promise) client = undefined; }); return promise; }
   function clientId(): Promise<string> { if (!client) { let cached = publicClient.clientId; try { cached = storage?.getItem('ss_sc_public_client') || cached; } catch {} keepClient(/^[a-zA-Z0-9]{32}$/.test(cached) ? Promise.resolve(cached) : discover()); } return client!; }
+  /*
+   * A refused key is looked up again, once for all the requests it failed. A track that stays
+   * refused with a key just found is refused for its own reasons: the site is not read for it again.
+   */
+  let renewing: Promise<string> | undefined, renewedAt = 0;
+  async function renewed(used: string): Promise<boolean> {
+    const current = client && await client.catch(() => undefined);
+    if (renewing || current && current !== used) { diagnostics?.record('soundcloud', 'client.shared'); return true; }
+    if (Date.now() - renewedAt < RENEW_MS) { diagnostics?.record('soundcloud', 'client.kept', {}, 'warn'); return false; }
+    const task = renewing = discover(); keepClient(task);
+    task.then(() => { renewedAt = Date.now(); }, () => {}).finally(() => { renewing = undefined; });
+    return true;
+  }
   async function api<T>(path: string, parameters: Record<string, string> = {}, signal?: AbortSignal, retry = true): Promise<T> {
     const url = new URL(path.startsWith('https:') ? path : `https://api-v2.soundcloud.com/${path}`);
     if (url.hostname !== 'api-v2.soundcloud.com') throw new ImportFailure('invalid_link');
     for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
-    url.searchParams.set('client_id', await clientId()); signal?.throwIfAborted();
+    const used = await clientId(); url.searchParams.set('client_id', used); signal?.throwIfAborted();
     try { return await getJson<T>(http, url.href, signal); }
-    catch (error) { if (retry && [401, 403].includes(Number((error as { status?: number }).status))) { keepClient(discover()); return api<T>(path, parameters, signal, false); } throw error; }
+    catch (error) { if (retry && [401, 403].includes(Number((error as { status?: number }).status)) && await renewed(used)) return api<T>(path, parameters, signal, false); throw error; }
   }
   function remember(data: SoundCloudTrack): Track | null { const track = soundCloudTrack(data); if (track) { records.set(track.id, data); if (records.size > 200) records.delete(records.keys().next().value!); } return track; }
   async function getTrack(id: string, signal?: AbortSignal): Promise<Track> { const data = await api<SoundCloudTrack>(`tracks/${encodeURIComponent(id.replace(/^sc-/, ''))}`, {}, signal); const track = remember(data); if (!track) throw new ImportFailure('not_found'); return track; }

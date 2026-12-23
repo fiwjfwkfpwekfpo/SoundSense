@@ -37,6 +37,8 @@ interface EngineOptions {
 }
 /** A decision event older than this was not answered in time: the service has gone on by itself (AudioPlaybackService.DECISION_MS is 2.5 s). */
 const DECISION_STALE_MS = 2000;
+/** The output sleeps after this long without playback, so a short pause resumes at once. */
+const IDLE_MS = 10_000;
 type Resolve = (track: Track, signal?: AbortSignal) => Promise<string | AudioStream>;
 const streamValue = (value: string | AudioStream): AudioStream => typeof value === 'string' ? { uri: value } : value;
 export function createAudioEngine(resolve: Resolve, options: EngineOptions = {}): AudioEngine {
@@ -150,7 +152,12 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
     monitored = slot; overlapping = from;
     if (diagnostics) outputPort?.postMessage(slot ? { trackId: slots[slot].trackId, overlapFrom: from ? slots[from].trackId : undefined } : null);
   }
-  let disposed = false;
+  let disposed = false, idleTimer: ReturnType<typeof setTimeout> | undefined;
+  // A running context renders silence and holds the sound device: it sleeps while nothing plays.
+  const idle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (disposed || context.state !== 'running' || !slots.a.media.paused || !slots.b.media.paused) return; diagnostics?.record('audio', 'output.suspended'); void context.suspend().catch(() => {}); }, IDLE_MS);
+  };
   // Both slots feed the same peak limiter, including the sum during a crossfade.
   const make = () => {
     const media = new Audio(); media.preload = 'auto'; media.crossOrigin = 'anonymous';
@@ -236,8 +243,8 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       await readyOutput;
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
     },
-    start(slot, position) { const target = slots[slot]; meter(slot); void context.resume(); target.media.currentTime = position; void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); },
-    pause(slot) { slots[slot].media.pause(); if (monitored === slot) meter(); }, stop(slot) { if (monitored === slot) meter(); else if (overlapping === slot) meter(monitored); const target = slots[slot]; target.generation++; target.resolving?.abort(); target.media.pause(); target.hls?.destroy(); target.hls = undefined; target.media.removeAttribute('src'); target.media.load(); },
+    start(slot, position) { const target = slots[slot]; clearTimeout(idleTimer); meter(slot); void context.resume(); target.media.currentTime = position; void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); },
+    pause(slot) { slots[slot].media.pause(); if (monitored === slot) meter(); idle(); }, stop(slot) { idle(); if (monitored === slot) meter(); else if (overlapping === slot) meter(monitored); const target = slots[slot]; target.generation++; target.resolving?.abort(); target.media.pause(); target.hls?.destroy(); target.hls = undefined; target.media.removeAttribute('src'); target.media.load(); },
     seek(slot, position) { const media = slots[slot].media; if (media.readyState >= 1) media.currentTime = position; },
     loop(slot, enabled) { slots[slot].media.loop = enabled; },
     gain(slot, value) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(Math.max(0, Math.min(1, value)), context.currentTime); },
@@ -267,6 +274,6 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       });
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    dispose() { disposed = true; for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].tone.disconnect(); slots[slot].gain.disconnect(); } void context.close(); listeners.clear(); },
+    dispose() { disposed = true; clearTimeout(idleTimer); for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].tone.disconnect(); slots[slot].gain.disconnect(); } void context.close(); listeners.clear(); },
   };
 }

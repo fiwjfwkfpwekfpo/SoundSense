@@ -47,7 +47,14 @@ export function youtubeAudioRendition(master: string, origin: string): string {
 
 export function createYouTube(http: HttpClient) {
   let session: Promise<import('youtubei.js/web').Innertube> | undefined;
-  let visitor: { value: string; at: number } | undefined;
+  let visitor: { value: string; at: number } | undefined, visiting: Promise<string> | undefined;
+  /** The home page is large: streams resolved at the same time read it once. */
+  function visitorId(): Promise<string> {
+    if (visitor && Date.now() - visitor.at <= 10 * 60_000) return Promise.resolve(visitor.value);
+    return visiting ??= http.text('https://www.youtube.com/', undefined, { headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US' } }).then(page => {
+      visitor = { value: /"VISITOR_DATA"\s*:\s*"([^"\\]+)"/.exec(page)?.[1] ?? '', at: Date.now() }; return visitor.value;
+    }).finally(() => { visiting = undefined; });
+  }
   const ready = () => session ??= import('youtubei.js/web').then(({ Innertube }) => Innertube.create({
     generate_session_locally: true, retrieve_player: false, enable_session_cache: false,
     fetch: async (input, init) => {
@@ -98,13 +105,10 @@ export function createYouTube(http: HttpClient) {
       source = candidates.find(candidate => sameRecording({ title: track.title, artist: track.artist.name, duration: track.duration }, { title: candidate.title, artist: candidate.artist.name, duration: candidate.duration }))?.sources[0];
     }
     if (!source) return null;
-    if (!visitor || Date.now() - visitor.at > 10 * 60_000) {
-      const page = await http.text('https://www.youtube.com/', signal, { headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US' } });
-      visitor = { value: /"VISITOR_DATA"\s*:\s*"([^"\\]+)"/.exec(page)?.[1] ?? '', at: Date.now() };
-    }
+    const visitorData = await visitorId(); signal?.throwIfAborted();
     const response = JSON.parse(await http.text('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', signal, {
-      method: 'POST', headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json', 'X-Youtube-Client-Name': '101', 'X-Youtube-Client-Version': '1.02', Origin: 'https://www.youtube.com', ...(visitor.value ? { 'X-Goog-Visitor-Id': visitor.value } : {}) },
-      body: JSON.stringify({ context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', userAgent: USER_AGENT, osName: 'visionOS', osVersion: '26.5.23O471', hl: 'en', timeZone: 'UTC', utcOffsetMinutes: 0, visitorData: visitor.value || undefined } }, videoId: source.externalId, contentCheckOk: true, racyCheckOk: true }),
+      method: 'POST', headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json', 'X-Youtube-Client-Name': '101', 'X-Youtube-Client-Version': '1.02', Origin: 'https://www.youtube.com', ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}) },
+      body: JSON.stringify({ context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', userAgent: USER_AGENT, osName: 'visionOS', osVersion: '26.5.23O471', hl: 'en', timeZone: 'UTC', utcOffsetMinutes: 0, visitorData: visitorData || undefined } }, videoId: source.externalId, contentCheckOk: true, racyCheckOk: true }),
     })) as { streamingData?: { hlsManifestUrl?: string; adaptiveFormats?: readonly { url?: string; mimeType?: string; bitrate?: number; averageBitrate?: number; audioTrack?: { id?: string; audioIsDefault?: boolean }; drmFamilies?: unknown; signatureCipher?: string; cipher?: string }[] }; playabilityStatus?: { status?: string } };
     const master = response.streamingData?.hlsManifestUrl;
     if (master) { const origin = mediaUrl(master), manifest = await http.text(origin, signal, { headers: { 'User-Agent': USER_AGENT } }); return { uri: youtubeAudioRendition(manifest, origin), headers: { 'User-Agent': USER_AGENT }, source }; }

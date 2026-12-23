@@ -58,15 +58,25 @@ export function createArtistProfiles(options: {
     return best.hits || known.length < 5 ? best.item : null;
   }
 
+  /** Searches already answered in this session; a failed one is asked again. */
+  const matches = new Map<string, Track | null>();
+  async function find(item: DeezerTrack, artist: string, signal?: AbortSignal): Promise<Track | undefined> {
+    const by = item.artist?.name || artist, title = item.title ?? '', key = JSON.stringify([by, title, item.duration]);
+    const known = matches.get(key); if (known !== undefined) return known ?? undefined;
+    const found = await options.searchMusic(`${by} ${title}`, signal).catch(() => undefined);
+    if (!found) return undefined;
+    const match = found.slice(0, 6).find(track => sameTitleExactly(track.title, title) && sameArtist(by, track.artist.name) && (!item.duration || !track.duration || Math.abs(item.duration - track.duration) <= 5));
+    matches.set(key, match ?? null); if (matches.size > 500) matches.delete(matches.keys().next().value!);
+    return match;
+  }
   /** Deezer gives names only: find the same recording on YouTube Music to make it playable. */
   async function playable(items: readonly DeezerTrack[], artist: string, signal?: AbortSignal): Promise<Track[]> {
     const results: (Track | undefined)[] = []; let next = 0;
     await Promise.all(Array.from({ length: Math.min(4, items.length) }, async () => {
       while (next < items.length) {
-        const index = next++, item = items[index]!, by = item.artist?.name || artist, title = item.title ?? '';
+        const index = next++;
         signal?.throwIfAborted();
-        const found = await options.searchMusic(`${by} ${title}`, signal).catch(() => []);
-        results[index] = found.slice(0, 6).find(track => sameTitleExactly(track.title, title) && sameArtist(by, track.artist.name) && (!item.duration || !track.duration || Math.abs(item.duration - track.duration) <= 5));
+        results[index] = await find(items[index]!, artist, signal);
       }
     }));
     signal?.throwIfAborted();

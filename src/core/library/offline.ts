@@ -40,8 +40,8 @@ export function createOffline(library: LibraryApi, settings: SettingsApi, port: 
     if (key === configured) return; configured = key;
     void port.configure(options).catch(error => { if (configured === key) configured = ''; diagnostics?.record('offline', 'configure.failed', { message: String(error) }, 'error'); });
   };
-  let preferredKey = '';
-  const prefer = () => { const ids = library.getSnapshot().tracks.filter(track => track.liked).map(track => track.id), key = ids.join(','); if (key === preferredKey || !port.setPreferred) return; preferredKey = key; void port.setPreferred({ ids }).catch(() => { preferredKey = ''; }); };
+  let preferredKey = '', preferredFrom: readonly Track[] | undefined;
+  const prefer = () => { const { tracks } = library.getSnapshot(); if (tracks === preferredFrom) return; preferredFrom = tracks; const ids = tracks.filter(track => track.liked).map(track => track.id), key = ids.join(','); if (key === preferredKey || !port.setPreferred) return; preferredKey = key; void port.setPreferred({ ids }).catch(() => { preferredKey = ''; preferredFrom = undefined; }); };
   const unsubscribeLibrary = library.subscribe(prefer); prefer();
   configure(); const unsubscribe = port.subscribe(accept), unsubscribeSettings = settings.subscribe(configure);
   void port.getSnapshot().then(accept).catch(error => diagnostics?.record('offline', 'index.failed', { message: String(error) }, 'error'));
