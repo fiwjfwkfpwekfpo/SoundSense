@@ -22,4 +22,19 @@ public class SessionControlsTest {
         assertFalse(SessionControls.liked(next,true));
         assertTrue(SessionControls.liked(null,true));
     }
+    @Test public void steadyPlaybackSendsItsStateOnce() {
+        SessionControls controls = new SessionControls(); int sent = 0;
+        for (int second = 0; second < 600; second++) if (controls.stateChanged("playing", 5_000 + second * 1000L, 1, 90_000 + second * 1000L)) sent++;
+        assertEquals(1, sent);
+    }
+
+    @Test public void seekPauseAndSpeedReachTheSystem() {
+        SessionControls controls = new SessionControls();
+        assertTrue(controls.stateChanged("playing", 0, 1, 1000));
+        assertTrue("seek", controls.stateChanged("playing", 60_000, 1, 2000));
+        assertTrue("speed", controls.stateChanged("playing", 61_000, 1.25f, 3000));
+        assertTrue("pause", controls.stateChanged("paused", 62_250, 0, 4000));
+        assertFalse("paused stays paused", controls.stateChanged("paused", 62_250, 0, 900_000));
+        assertTrue("like", controls.stateChanged("paused+liked", 62_250, 0, 901_000));
+    }
 }

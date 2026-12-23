@@ -13,12 +13,17 @@ import java.util.concurrent.ExecutorService;
 public class MusicCachePlugin extends Plugin {
     private final java.util.concurrent.ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor();
     private MusicCache cache;
-    private final java.util.concurrent.atomic.AtomicBoolean scheduled = new java.util.concurrent.atomic.AtomicBoolean();
+    private java.util.concurrent.ScheduledFuture<?> scheduled;
+    private boolean hidden;
     /**
      * Download progress fires several times a second; each event carries the whole index
-     * through the WebView bridge (evaluated on the UI thread). Coalesce to one per second.
+     * through the WebView bridge (evaluated on the UI thread). Coalesce to one per second, or one per five seconds while nobody sees the screen.
      */
-    private void changed() { if (scheduled.compareAndSet(false, true)) io.schedule(() -> { scheduled.set(false); MusicCache value = cache; if (value != null) notifyListeners("change", value.snapshot()); }, 1000, java.util.concurrent.TimeUnit.MILLISECONDS); }
+    private synchronized void changed() { if (scheduled == null && !io.isShutdown()) schedule(hidden ? 5000 : 1000); }
+    private void schedule(long delay) { scheduled = io.schedule(this::publish, delay, java.util.concurrent.TimeUnit.MILLISECONDS); }
+    private void publish() { synchronized (this) { scheduled = null; } MusicCache value = cache; if (value != null) notifyListeners("change", value.snapshot()); }
+    @Override protected synchronized void handleOnPause() { hidden = true; }
+    @Override protected synchronized void handleOnResume() { hidden = false; if (scheduled != null && scheduled.cancel(false)) schedule(0); }
     @Override public void load() { io.execute(() -> { cache = MusicCache.get(getContext()); cache.setListener(this::changed); }); }
     private interface Task { void run(MusicCache cache); }
     private void access(PluginCall call, Task task) { io.execute(() -> { try { task.run(MusicCache.get(getContext())); } catch (Exception error) { call.reject("Music cache operation failed", error); } }); }

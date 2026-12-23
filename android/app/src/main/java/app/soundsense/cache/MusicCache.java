@@ -15,6 +15,7 @@ import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.cache.ContentMetadata;
 import androidx.media3.datasource.cache.ContentMetadataMutations;
 import androidx.media3.datasource.PlaceholderDataSource;
+import androidx.media3.datasource.cache.CacheDataSink;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.NoOpCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
@@ -30,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.Map;
 import java.util.HashMap;
@@ -65,6 +67,12 @@ public final class MusicCache {
     private long limit = 4L * 1024 * 1024 * 1024;
     private boolean automatic = true, wifiOnly = true;
     private volatile Runnable listener;
+    /** Media bytes read from the network since start, by playback and downloads together. */
+    final java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
+    /** When bytes of a track last came from the network. */
+    private final Map<String, Long> arrivals = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Without new bytes for this long, a reader that follows the download fetches by itself. */
+    long stalledMs = 3_000;
     MusicCache(Context context, File root) {
         this.context = context;
         cache = new SimpleCache(new File(root, "music-cache"), new NoOpCacheEvictor(), new StandaloneDatabaseProvider(context));
@@ -112,6 +120,8 @@ public final class MusicCache {
         for (String name : uri.getQueryParameterNames()) if (!name.matches("(?i)policy|signature|key-pair-id|expires|token|authorization|client_id|track_authorization")) for (String value : uri.getQueryParameters(name)) clean.appendQueryParameter(name, value);
         return clean.build().toString();
     }
+    /** Other readers see cached bytes only once their fragment is closed; the 5 MB default is a whole track. */
+    private static final long FRAGMENT = 1024 * 1024;
     private static boolean playlist(Uri uri) { String path = uri.getPath(); return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".m3u8"); }
     private boolean cached(String key) { return !cache.getCachedSpans(key).isEmpty(); }
     /*
@@ -128,15 +138,76 @@ public final class MusicCache {
         for (String key : cache.getKeys()) if (key.startsWith(id + "|") && cached(key)) try { if (plain.equals(id + "|" + canonical(Uri.parse(key.substring(id.length() + 1))))) return key; } catch (Exception ignored) {}
         return exact;
     }
+    private static long now() { return System.nanoTime() / 1_000_000; }
     public CacheDataSource.Factory source(String id, boolean offline) {
         Map<String, String> headers = new HashMap<>();
         synchronized (this) { JSONObject record = entries.optJSONObject(id), saved = record == null ? null : record.optJSONObject("headers"); if (saved != null) for (String key : new String[] {"User-Agent", "Referer", "Origin"}) { String value = saved.optString(key, ""); if (!value.isEmpty()) headers.put(key, value); } }
-        return new CacheDataSource.Factory().setCache(cache).setCacheKeyFactory(spec -> key(id, spec.uri, offline))
-            .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : strict(new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
+        return new CacheDataSource.Factory().setCache(cache).setCacheWriteDataSinkFactory(new CacheDataSink.Factory().setCache(cache).setFragmentSize(FRAGMENT)).setCacheKeyFactory(spec -> key(id, spec.uri, offline))
+            .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : strict(id, new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
             // Playback must not wait for the low-priority downloader holding a
             // cache span. Downloaders use createDataSourceForDownloading(),
             // which applies blocking independently of this playback flag.
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+    }
+    /**
+     * The same bytes for a reader that is in no hurry (the waveform). While the track is being fetched, a
+     * plain reader finds the cache span locked and downloads a second copy; this one waits for the bytes to
+     * land and goes to the network only when nothing arrives.
+     */
+    public DataSource.Factory follow(String id, java.util.concurrent.atomic.AtomicBoolean cancelled) {
+        CacheDataSource.Factory plain = source(id, false);
+        return () -> new DataSource() {
+            private final List<TransferListener> listeners = new ArrayList<>();
+            private DataSpec spec;
+            private volatile DataSource part;
+            private volatile boolean closed;
+            private long position, end;
+            /** The open part runs to the end of the file, not just to the end of the cached bytes. */
+            private boolean last;
+            @Override public void addTransferListener(TransferListener listener) { listeners.add(listener); }
+            private long total(String key) { return ContentMetadata.getContentLength(cache.getContentMetadata(key)); }
+            /** False at the end of the file. */
+            private boolean next() throws java.io.IOException {
+                String key = key(id, spec.uri, false); long from = now(), length;
+                while (true) {
+                    if (closed || cancelled.get()) throw new java.io.InterruptedIOException("Reader cancelled");
+                    long total = total(key);
+                    if (total != C.LENGTH_UNSET && position >= total) return false;
+                    length = cache.getCachedLength(key, position, C.LENGTH_UNSET);
+                    if (length > 0) break;
+                    Long arrived = arrivals.get(id);
+                    if (now() - (arrived == null ? from : Math.max(from, arrived)) >= stalledMs) { length = C.LENGTH_UNSET; break; }
+                    try { Thread.sleep(40); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException("Reader cancelled"); }
+                }
+                last = length == C.LENGTH_UNSET;
+                if (last) PlaybackDiagnostics.record("waveform.fetch", id, Long.toString(position / 1024) + "KB", "stalled", null);
+                if (end != C.LENGTH_UNSET) length = length == C.LENGTH_UNSET ? end - position : Math.min(length, end - position);
+                DataSource opened = plain.createDataSource(); for (TransferListener listener : listeners) opened.addTransferListener(listener);
+                part = opened; opened.open(spec.buildUpon().setPosition(position).setLength(length).build());
+                return true;
+            }
+            @Override public long open(DataSpec value) throws java.io.IOException {
+                spec = value; position = value.position; end = value.length == C.LENGTH_UNSET ? C.LENGTH_UNSET : value.position + value.length; closed = false;
+                if (!next()) return 0;
+                if (end != C.LENGTH_UNSET) return value.length;
+                long total = total(key(id, value.uri, false)); return total == C.LENGTH_UNSET ? C.LENGTH_UNSET : total - position;
+            }
+            @Override public int read(byte[] buffer, int offset, int size) throws java.io.IOException {
+                if (size == 0) return 0;
+                while (true) {
+                    if (closed) throw new java.io.InterruptedIOException("Reader cancelled");
+                    if (end != C.LENGTH_UNSET && position >= end) return C.RESULT_END_OF_INPUT;
+                    DataSource current = part;
+                    if (current == null) { if (!next()) return C.RESULT_END_OF_INPUT; continue; }
+                    int count = current.read(buffer, offset, size);
+                    if (count != C.RESULT_END_OF_INPUT) { position += count; return count; }
+                    part = null; current.close();
+                    if (last) return C.RESULT_END_OF_INPUT;
+                }
+            }
+            @Override public Uri getUri() { DataSource current = part; return current == null ? spec == null ? null : spec.uri : current.getUri(); }
+            @Override public void close() throws java.io.IOException { closed = true; DataSource current = part; part = null; if (current != null) current.close(); }
+        };
     }
     /*
      * A server that closes the connection before the announced length makes the HTTP source report a normal
@@ -145,7 +216,7 @@ public final class MusicCache {
      * The reverse case: a file cached in full without its length (a chunked reply) makes the next reader ask
      * for the bytes after its end. The CDN answers 416 without a Content-Range, which is the end of the file.
      */
-    private static DataSource.Factory strict(DataSource.Factory upstream) {
+    private DataSource.Factory strict(String id, DataSource.Factory upstream) {
         return () -> new DataSource() {
             private final DataSource source = upstream.createDataSource();
             private long remaining = C.LENGTH_UNSET;
@@ -163,6 +234,7 @@ public final class MusicCache {
                 if (ended != null) return C.RESULT_END_OF_INPUT;
                 int count = source.read(buffer, offset, size);
                 if (count == C.RESULT_END_OF_INPUT) { if (remaining > 0) throw new java.io.IOException("Stream closed " + remaining + " bytes early"); return count; }
+                received.addAndGet(count); arrivals.put(id, now());
                 if (remaining != C.LENGTH_UNSET) remaining = Math.max(0, remaining - count);
                 return count;
             }
@@ -215,6 +287,7 @@ public final class MusicCache {
         synchronized (streamLock) {
             if (id.equals(streamId) && uri.equals(streamUri)) return;
             if (streaming != null) streaming.cancel();
+            if (arrivals.size() > 64) arrivals.clear();
             token = ++streamGeneration; streamId = id; streamUri = uri;
             streamLock.notifyAll();
         }
@@ -222,6 +295,7 @@ public final class MusicCache {
     }
     private boolean currentStream(long token) { synchronized (streamLock) { return token == streamGeneration; } }
     private void fetch(String id, String uri, long token) {
+        long before = received.get();
         for (int attempt = 0; ; attempt++) {
             if (!currentStream(token)) return;
             Downloader downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), source(id, false)) : new ProgressiveDownloader(MediaItem.fromUri(uri), source(id, false));
@@ -233,7 +307,7 @@ public final class MusicCache {
                     JSONObject record = entries.optJSONObject(id);
                     if (record != null && automatic) record.put("state", "complete").put("uri", uri).put("progress", 1).put("bytes", bytes(id)).put("error", "").put("lastUsed", System.currentTimeMillis());
                 }
-                PlaybackDiagnostics.record("stream.download.complete", id, Integer.toString(attempt), null, null);
+                PlaybackDiagnostics.record("stream.download.complete", id, Integer.toString(attempt), "received=" + (received.get() - before) / 1024 + "KB", null);
                 trim(); save(); changed(); return;
             } catch (Exception error) {
                 if (!currentStream(token)) return;

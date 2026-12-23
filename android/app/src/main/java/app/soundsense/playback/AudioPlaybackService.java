@@ -254,7 +254,9 @@ public class AudioPlaybackService extends Service {
      * minutes (capped at 48 MB) are fetched while the radio is awake, so a whole track usually
      * sits in memory after the first minute.
      */
-    private androidx.media3.exoplayer.LoadControl loadControl() {
+    private androidx.media3.exoplayer.LoadControl loadControl(boolean offline) {
+        // A complete copy is on disk already: holding the whole track in memory as well gains nothing.
+        if (offline) return new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 60_000, 400, 1_000).setBackBuffer(10_000, true).setPrioritizeTimeOverSizeThresholds(true).build();
         return new androidx.media3.exoplayer.DefaultLoadControl.Builder()
             // Start after 0.4 s of audio: a seek into unloaded audio should be heard at once.
             .setBufferDurationsMs(120_000, 300_000, 400, 4_000)
@@ -265,7 +267,7 @@ public class AudioPlaybackService extends Service {
     }
     private void prepareStream(Slot target, Uri uri) {
         MusicCache.get(this).touch(target.trackId, uri.toString(), target.sourceHeaders, target.provider);
-        ExoPlayer stream = new ExoPlayer.Builder(this, renderers()).setLooper(audio.getLooper()).setLoadControl(loadControl()).setMediaSourceFactory(new DefaultMediaSourceFactory(MusicCache.get(this).source(target.trackId, target.offline)).setLoadErrorHandlingPolicy(new StreamRetryPolicy())).build();
+        ExoPlayer stream = new ExoPlayer.Builder(this, renderers()).setLooper(audio.getLooper()).setLoadControl(loadControl(target.offline)).setMediaSourceFactory(new DefaultMediaSourceFactory(MusicCache.get(this).source(target.trackId, target.offline)).setLoadErrorHandlingPolicy(new StreamRetryPolicy())).build();
         target.stream = stream;
         applyProcessing(target); applyLoop(target);
         stream.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false);
@@ -283,7 +285,7 @@ public class AudioPlaybackService extends Service {
                 report(target);
                 if (state == Player.STATE_ENDED) endedHandOff(target);
             }
-            @Override public void onIsPlayingChanged(boolean playing) { if (target.stream == stream) { target.playing = playing; report(target); } }
+            @Override public void onIsPlayingChanged(boolean playing) { if (target.stream == stream) { target.playing = playing; report(target); wakePulse(); } }
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) { if (target.stream == stream) { target.buffering = stream.getPlaybackState() == Player.STATE_BUFFERING; report(target); } }
             @Override public void onPlayerError(PlaybackException error) {
                 if (target.stream != stream) return; target.playing = false; target.buffering = false;
@@ -329,7 +331,7 @@ public class AudioPlaybackService extends Service {
                 else if ("start".equals(command)) { if (target == armedTo) disarm("start"); if (inEnvelope(target)) interruptEnvelope(target); start(target, options.optDouble("position", 0)); }
                 else if ("arm".equals(command)) arm(target, options);
                 else if ("disarm".equals(command)) disarm("js");
-                else if ("reporting".equals(command)) { reportEvery = Math.max(100, Math.min(5000, options.optLong("ms", 250))); lastReport = 0; }
+                else if ("reporting".equals(command)) { reportEvery = Math.max(100, Math.min(5000, options.optLong("ms", 250))); lastReport = 0; wakePulse(); }
                 else if ("select".equals(command)) {
                     org.json.JSONObject metadata = options.optJSONObject("metadata");
                     if (metadata != null) { boolean prepared = target.ready && target.trackId.equals(metadata.optString("trackId")); target.trackId = metadata.optString("trackId"); target.title = metadata.optString("title"); target.artist = metadata.optString("artist"); target.buffering = !prepared; target.failureReason = null; target.failureStatus = null; current = target; applyMetadata(metadata); updateMetadata(); updateNotification(); }
@@ -352,7 +354,7 @@ public class AudioPlaybackService extends Service {
                         // Preloading reuses the outgoing slot after the envelope has finished.
                         if (target.backendTrack.equals(target.processingTrack)) {
                             target.rate = target.nextRate; target.pitch = target.nextPitch; target.boost = target.nextBoost; target.tone = target.nextTone;
-                            applyProcessing(target); volume(target);
+                            applyProcessing(target); volume(target); wakePulse();
                         }
                     }
                 }
@@ -397,12 +399,12 @@ public class AudioPlaybackService extends Service {
         if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { action("pause", target); return false; }
         current = target; seek(target, position); volume(target); if (target.stream != null) target.stream.play(); else target.player.start(); target.playing = true; target.ended = false;
         ContextCompat.startForegroundService(this, new Intent(this, AudioPlaybackService.class)); updateMetadata(); report(target); updateNotification();
-        recordGain("gain.start", target);
+        recordGain("gain.start", target); wakePulse();
         String id = target.trackId, uri = target.sourceUri;
         if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
-    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); } }
+    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); lastNotification = 0; wakePulse(); } }
     private void pause(Slot target) {
         // The player is asked directly: a stale flag must not leave audio running after a pause.
         try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }
@@ -528,14 +530,14 @@ public class AudioPlaybackService extends Service {
                 // Paused/idle slots report on their own transitions; the WebView extrapolates the clock between reports.
                 // A frozen WebView would only queue thousands of reports and replay them on wake-up.
                 if (!silent && SystemClock.elapsedRealtime() - lastReport >= reportEvery) { if (a.playing || a.buffering) report(a); if (b.playing || b.buffering) report(b); lastReport = SystemClock.elapsedRealtime(); }
-                if (SystemClock.elapsedRealtime() - lastNotification > 1000 && foreground) { reconcile(); updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
+                if (SystemClock.elapsedRealtime() - lastNotification >= 1000 && foreground) { reconcile(); updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
             } catch (Exception ignored) { /* A released slot cannot kill the audio looper. */ }
-            long delay = fadingFrom != null ? 16 : (a.playing || b.playing ? 200 : 1000);
-            // Wake up close to an armed crossfade point instead of up to 200 ms late.
-            if (armedFrom != null && armedFrom.playing && armAt >= 0) { double remain = (armAt - position(armedFrom)) / Math.max(.25, armedFrom.rate); if (remain < .4) delay = Math.min(delay, Math.max(8, (long)(remain * 1000))); }
-            audio.removeCallbacks(this); audio.postDelayed(this, delay);
+            double remaining = armedFrom != null && armedFrom.playing && armAt >= 0 ? (armAt - position(armedFrom)) / Math.max(.25, armedFrom.rate) : Double.NaN;
+            audio.removeCallbacks(this); audio.postDelayed(this, PulseSchedule.delay(fadingFrom != null, a.playing || b.playing, reportEvery, remaining));
         }
     };
+    /** Something the pulse waits for has changed: it may be asleep for a second or more. */
+    private void wakePulse() { audio.removeCallbacks(pulse); audio.post(pulse); }
     private void arm(Slot from, JSObject options) {
         Slot to = slot(options.optString("to"));
         if (to == from) return;
@@ -544,6 +546,7 @@ public class AudioPlaybackService extends Service {
         armDuration = Math.max(0, options.optDouble("duration", 0)); armPosition = Math.max(0, options.optDouble("position", 0));
         applyMetadata(options.optJSONObject("metadata"));
         PlaybackDiagnostics.record("handoff.arm", armedTrack, "at=" + Math.round(armAt * 1000) + "ms,dur=" + Math.round(armDuration * 1000) + "ms", to.ready ? "ready" : "preparing", null);
+        wakePulse();
     }
     private void disarm(String reason) {
         if (armedFrom == null) return;
@@ -790,7 +793,9 @@ public class AudioPlaybackService extends Service {
         if (current.hasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
         if (!current.trackId.isEmpty()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         int state = current.failureReason != null ? PlaybackState.STATE_ERROR : current.buffering ? PlaybackState.STATE_BUFFERING : current.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-        PlaybackState.Builder status = new PlaybackState.Builder().setActions(actions).setState(state, (long)(position(current) * 1000), current.playing && !current.buffering ? current.rate : 0, SystemClock.elapsedRealtime());
+        long position = (long)(position(current) * 1000), now = SystemClock.elapsedRealtime(); float speed = current.playing && !current.buffering ? current.rate : 0;
+        if (!controls.stateChanged(state + "|" + actions + "|" + current.trackId + "|" + current.liked + "|" + extraAction + "|" + current.failureMessage + "|" + System.identityHashCode(labels), position, speed, now)) return;
+        PlaybackState.Builder status = new PlaybackState.Builder().setActions(actions).setState(state, position, speed, now);
         if (current.failureReason != null) status.setErrorMessage(current.failureMessage);
         status.addCustomAction(new PlaybackState.CustomAction.Builder("soundsense.like", labels.optString(current.liked ? "unlike" : "like", current.liked ? "Unlike" : "Like"), current.liked ? R.drawable.ic_media_liked : R.drawable.ic_media_like).build());
         int icon = "repeat".equals(extraAction) ? R.drawable.ic_media_repeat : "forward".equals(extraAction) ? android.R.drawable.ic_media_ff : "rewind".equals(extraAction) ? android.R.drawable.ic_media_rew : R.drawable.ic_media_shuffle;

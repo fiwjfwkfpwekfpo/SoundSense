@@ -296,7 +296,7 @@ public class SystemUiPlugin extends Plugin {
                 MusicCache music = MusicCache.get(getContext()); String offline = music.offlineUri(id), uri = offline != null ? offline : music.streamUri(id);
                 if (uri == null) { call.reject("Stream is not prepared yet", "NOT_READY"); return; }
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND - 5);
-                source = CachedMediaSource.create(music.source(id, offline != null), android.net.Uri.parse(uri), cancelled);
+                source = CachedMediaSource.create(offline != null ? music.source(id, true) : music.follow(id, cancelled), android.net.Uri.parse(uri), cancelled);
                 waveSources.put(cancelled, source); if (cancelled.get()) source.abort();
                 JSObject result = AudioWaveform.read(getContext(), key, source, duration, call.getBoolean("rhythm", false), cancelled, value -> notifyListeners("waveformProgress", value), cache());
                 result.put("uri", key); notifyListeners("waveformProgress", result); call.resolve(result);

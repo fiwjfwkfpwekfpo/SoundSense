@@ -276,4 +276,76 @@ public final class MusicCacheTest {
         for (String part : parts.subList(1, parts.size())) read(cache.source(ID, false), part);
         assertEquals("the playlist and segments came from the cache", requests, cdn.requests.size());
     }
+
+    /** Network bytes for one track while `reader` runs beside the full download. */
+    private long traffic(String id, String uri, java.util.concurrent.Callable<?> reader) throws Exception {
+        cache.touch(id, uri);
+        long before = cache.received.get();
+        cache.stream(id, uri);
+        await("download started", () -> cache.received.get() > before + 32 * 1024, 5_000);
+        reader.call();
+        await("complete download", () -> cache.offlineUri(id) != null, 30_000);
+        return cache.received.get() - before;
+    }
+    private byte[] wave(String id, String uri, java.util.concurrent.atomic.AtomicBoolean cancelled) throws IOException {
+        app.soundsense.playback.CachedMediaSource source = app.soundsense.playback.CachedMediaSource.create(cache.follow(id, cancelled), Uri.parse(uri), cancelled);
+        ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[16384]; int count;
+        while ((count = source.readAt(output.size(), buffer, 0, buffer.length)) > 0) output.write(buffer, 0, count);
+        source.close(); return output.toByteArray();
+    }
+    private byte[] joined(String directory, int count) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(); output.write(cdn.files.get(directory + "/init.mp4"));
+        for (int index = 0; index < count; index++) output.write(cdn.files.get(FakeCdn.segment(directory, index)));
+        return output.toByteArray();
+    }
+
+    @Test public void waveformOfSegmentedTrackReusesTheDownload() throws Exception {
+        int size = 12 * 256 * 1024;
+        cdn.hls("/n/t1", 12, 256 * 1024, 20); cdn.throttled.put("/n/t1", 2L * 1024 * 1024);
+        String uri = url("/n/t1/playlist.m3u8", 1000);
+        long bytes = traffic("sc-n1", uri, () -> { assertArrayEquals(joined("/n/t1", 12), wave("sc-n1", uri, new java.util.concurrent.atomic.AtomicBoolean())); return null; });
+        assertTrue("received " + bytes + " of " + size, bytes < size * 1.05);
+    }
+
+    @Test public void waveformOfSingleFileReusesTheDownload() throws Exception {
+        int size = 6 * 1024 * 1024;
+        cdn.file("/n/t2.mp3", size, 21); cdn.throttled.put("/n", 3L * 1024 * 1024);
+        String uri = url("/n/t2.mp3", 1000);
+        long bytes = traffic("ya-n2", uri, () -> { assertArrayEquals(cdn.files.get("/n/t2.mp3"), wave("ya-n2", uri, new java.util.concurrent.atomic.AtomicBoolean())); return null; });
+        assertTrue("received " + bytes + " of " + size, bytes < size * 1.05);
+    }
+
+    @Test public void waveformFetchesByItselfWhenNothingIsDownloading() throws Exception {
+        cache.stalledMs = 100;
+        cdn.file("/n/t3.mp3", 300 * 1024, 22); cdn.chunked.add("/n/t3.mp3");
+        String uri = url("/n/t3.mp3", 1000);
+        cache.touch("ya-n3", uri);
+        assertArrayEquals(cdn.files.get("/n/t3.mp3"), wave("ya-n3", uri, new java.util.concurrent.atomic.AtomicBoolean()));
+    }
+
+    @Test public void cancelledWaveformStopsWaiting() throws Exception {
+        cache.stalledMs = 60_000;
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        String uri = playlist(1000); cache.touch(ID, uri);
+        Thread waiting = new Thread(() -> { try { wave(ID, uri, cancelled); } catch (IOException expected) {} });
+        waiting.start(); Thread.sleep(150); assertTrue(waiting.isAlive());
+        cancelled.set(true); waiting.join(2_000);
+        assertTrue("still waiting", !waiting.isAlive());
+        assertEquals(0, cdn.requests.size());
+    }
+
+    /** The usual order: the player is already reading when the full download joins. */
+    @Test public void downloadThatJoinsPlaybackAddsNoTraffic() throws Exception {
+        int size = 3 * 1024 * 1024;
+        cdn.file("/n/t4.mp3", size, 23); cdn.throttled.put("/n", 3L * 1024 * 1024);
+        String uri = url("/n/t4.mp3", 1000);
+        cache.touch("ya-n4", uri);
+        Thread player = new Thread(() -> { try { read(cache.source("ya-n4", false), uri); } catch (IOException ignored) {} });
+        player.start();
+        await("playback started", () -> cache.received.get() > 32 * 1024, 5_000);
+        cache.stream("ya-n4", uri);
+        await("complete download", () -> cache.offlineUri("ya-n4") != null, 30_000);
+        player.join(5_000);
+        assertTrue("received " + cache.received.get() + " of " + size, cache.received.get() < size * 1.05);
+    }
 }
