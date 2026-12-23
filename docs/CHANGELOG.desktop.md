@@ -1,5 +1,13 @@
 # Изменения SoundSense для ПК
 
+## 1.6.2 — 23 декабря 2026
+
+- Добавлена пословная подсветка для большего числа песен. <!-- en: Added word-by-word highlighting for more songs. -->
+- Исправлен интерфейс в маленьких и низких окнах. <!-- en: Fixed the interface in small and low windows. -->
+- Исправлены обложки, которые не загружались при плохой сети. <!-- en: Fixed covers that did not load on a poor network. -->
+- Исправлена синхронизация лайков и плейлистов после сбоя. <!-- en: Fixed likes and playlists sync after a crash. -->
+- Оптимизирована работа свёрнутого приложения. <!-- en: Optimized the app while it is minimized. -->
+
 ## 1.6.1 — 22 декабря 2026
 
 - Изменены альбомы и синглы исполнителя: показываются отдельно, сингл включается сразу. <!-- en: Changed artist albums and singles: they are listed separately and a single plays at once. -->
