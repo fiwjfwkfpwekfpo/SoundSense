@@ -3,6 +3,7 @@ import type { HttpClient } from '../system/http';
 import type { LibraryApi } from '../api';
 import type { Extensions } from '../runtime';
 import type { Lyrics, LyricsLine, LyricsMatch, LyricsWord, Track } from '../types';
+import { parseLyricsfile } from './lyricsfile';
 
 /**
  * Lyrics chain modelled on Riff (MIT): lyrics do not depend on the service that
@@ -248,8 +249,9 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
    * Answers are also kept across restarts: a found text for 30 days, "nothing found" for
    * 3 days. Replaying a track shows its lyrics at once instead of after 0.3–3 s of lookups.
    */
-  const STORE_KEY = 'ss_lyrics_cache_v3', STORE_LIMIT = 160, NONE_LIMIT = 600, SAVE_MS = 2000, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
+  const STORE_KEY = 'ss_lyrics_cache_v4', STORE_LIMIT = 160, STORE_CHARS = 1_500_000, NONE_LIMIT = 600, SAVE_MS = 2000, FOUND_MS = 30 * 86_400_000, NONE_MS = 3 * 86_400_000;
   let stored: Record<string, { v: Lyrics | null; at: number }> = {};
+  try { for (const old of ['ss_lyrics_cache_v1', 'ss_lyrics_cache_v2', 'ss_lyrics_cache_v3']) if (storage?.getItem(old)) storage.setItem(old, ''); } catch { /* Left as is. */ }
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
   const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
   const toStore = (key: string, value: Lyrics | null) => {
@@ -265,7 +267,10 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   function flush() {
     if (saveTimer === undefined) return;
     clearTimeout(saveTimer); saveTimer = undefined;
-    try { storage?.setItem(STORE_KEY, JSON.stringify(stored)); } catch { /* Memory only. */ }
+    // Word timings make a text several times larger: the oldest texts go when all of them together get too big.
+    let saved = JSON.stringify(stored);
+    for (const texts = Object.keys(stored).filter(item => stored[item]!.v); saved.length > STORE_CHARS && texts.length; saved = JSON.stringify(stored)) for (const old of texts.splice(0, 10)) delete stored[old];
+    try { storage?.setItem(STORE_KEY, saved); } catch { /* Memory only. */ }
   }
   const wrap = (id: string, titleKey: string, find: (track: Lookup, signal?: AbortSignal) => Promise<RawLyrics | null>) => extensions.lyrics.register({ id, titleKey, async find(trackId, signal, options) {
     const track = library.getTrack(trackId); if (!track) return null;
@@ -300,8 +305,9 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   }));
   dispose.push(wrap('lrclib', 'provider.lrclib', async (track, signal) => {
     const title = cleanTitle(track.title), artist = cleanArtist(track.artist.name), headers = { 'User-Agent': 'SoundSense (https://github.com/fiwjfwkfpwekfpo/SoundSense)' };
-    type Item = { trackName?: string; artistName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
-    const pick = (item: Item | undefined): RawLyrics | null => item && !item.instrumental && (item.syncedLyrics || item.plainLyrics) ? { synced: item.syncedLyrics ?? undefined, plain: item.plainLyrics ?? undefined, match: { title: item.trackName, artist: item.artistName, duration: item.duration } } as RawLyrics : null;
+    type Item = { hasWordSync?: boolean; lyricsfile?: string | null; trackName?: string; artistName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
+    const timed = (item: Item) => { if (!item.hasWordSync || !item.lyricsfile) return undefined; const lines = parseLyricsfile(item.lyricsfile); return lines.some(line => line.words) ? lines : undefined; };
+    const pick = (item: Item | undefined): RawLyrics | null => item && !item.instrumental && (item.syncedLyrics || item.plainLyrics) ? { lines: timed(item), synced: item.syncedLyrics ?? undefined, plain: item.plainLyrics ?? undefined, match: { title: item.trackName, artist: item.artistName, duration: item.duration } } as RawLyrics : null;
     const get = async (withDuration: boolean) => { const url = new URL('https://lrclib.net/api/get'); url.searchParams.set('artist_name', artist); url.searchParams.set('track_name', title); if (withDuration && track.duration) url.searchParams.set('duration', String(Math.round(track.duration))); try { return pick(await json<Item>(url.href, signal, headers)); } catch (error) { signal?.throwIfAborted(); if ((error as { status?: number }).status === 404) return null; throw error; } };
     // The exact lookup and the search run together; the search covers uploads whose duration differs.
     if (track.byTitle) {
@@ -313,11 +319,14 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     // A failed search (429, timeout) must not be remembered as "no lyrics".
     let searchFailed: unknown;
     const searching = json<Item[]>(`https://lrclib.net/api/search?${new URLSearchParams({ q: `${artist} ${title}` })}`, signal, headers).catch(error => { searchFailed = error; return [] as Item[]; });
-    const exact = track.first ? await get(true) : null; if (exact?.synced) return exact;
-    const list = await searching;
+    const exact = track.first ? await get(true) : null; if (exact?.lines) return exact;
+    // Lines are already here: the search for word timings must not hold them back.
+    const list = await (exact?.synced ? Promise.race([searching, new Promise<Item[]>(done => setTimeout(done, 1500, []))]) : searching);
     const matching = list.filter(item => sameSong(track.title, track.artist.name, item.trackName ?? '', item.artistName ?? '') && (!track.duration || !item.duration || Math.abs(item.duration - track.duration) <= (track.version ? Infinity : track.deep ? 15 : 8)))
       .sort((a, b) => Math.abs((a.duration ?? 0) - (track.duration ?? 0)) - Math.abs((b.duration ?? 0) - (track.duration ?? 0)));
-    const found = pick(matching.find(item => item.syncedLyrics)) ?? exact ?? pick(matching[0]);
+    // Word timings are worth another upload of the same length; anything further off is not.
+    const worded = matching.find(item => item.hasWordSync && item.lyricsfile && (!track.duration || !item.duration || Math.abs(item.duration - track.duration) <= 2));
+    const found = pick(worded) ?? (exact?.synced ? exact : null) ?? pick(matching.find(item => item.syncedLyrics)) ?? exact ?? pick(matching[0]);
     if (!found && searchFailed) throw searchFailed;
     return found;
   }));

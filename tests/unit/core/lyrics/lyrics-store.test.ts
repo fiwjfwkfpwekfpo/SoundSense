@@ -3,7 +3,7 @@ import { registerLyrics } from '../../../../src/core/lyrics/lyrics';
 import { createExtensions } from '../../../../src/core/runtime';
 import type { Track } from '../../../../src/core/types';
 
-const KEY = 'ss_lyrics_cache_v3';
+const KEY = 'ss_lyrics_cache_v4';
 const track = (id: string) => ({ id, title: `Song ${id}`, artist: { id: 'a', name: 'Artist' }, duration: 100, sources: [{ kind: 'spotify', externalId: id }] }) as unknown as Track;
 function setup(found: (url: string) => boolean = () => false) {
   const values = new Map<string, string>(), writes = vi.fn(), requests: string[] = [];
