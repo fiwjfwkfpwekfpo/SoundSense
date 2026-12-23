@@ -4,7 +4,7 @@
   import { localId, localTrack } from '../../../core/library/local';
   import type { Track } from '../../../core/types';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Button from '../../components/common/Button.svelte';
   import Cover from '../../components/library/Cover.svelte';
   import VirtualList from '../../components/library/VirtualList.svelte';

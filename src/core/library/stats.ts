@@ -1,5 +1,5 @@
 import type { LibraryApi, PlayerApi } from '../api';
-import type { DiagnosticsApi } from '../diagnostics';
+import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 import type { PlayerState, Track, Unsubscribe } from '../types';
 
 export const STATS_PREFIX = 'ss_stats_v1_', STATS_INDEX_KEY = 'ss_stats_v1', STATS_OPEN_KEY = 'ss_stats_open_v1';

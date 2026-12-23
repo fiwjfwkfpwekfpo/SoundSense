@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import type { Track } from '../../../core/types';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Cover from './Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
   // Another version of the same song takes the track's place: likes, playlists, history and stats stay.

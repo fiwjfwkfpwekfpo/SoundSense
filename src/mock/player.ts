@@ -1,8 +1,8 @@
 import type { LibraryApi, PlayerApi, SettingsApi } from '../core/api';
-import type { EnvironmentApi } from '../core/environment';
+import type { EnvironmentApi } from '../core/system/environment';
 import type { AudioEngine, AudioSlot } from '../core/audio/audio-engine';
 import { audibleRange, equalPower, planCrossfade } from '../core/audio/crossfade';
-import { STORAGE_KEYS } from '../core/storage';
+import { STORAGE_KEYS } from '../core/system/storage';
 import type { PlayerState, QueueEntry } from '../core/types';
 import { createAudioEngine } from './audio-engine';
 export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getItem' | 'setItem'>, environment?: EnvironmentApi, settings?: SettingsApi, audio: AudioEngine = createAudioEngine()): PlayerApi {

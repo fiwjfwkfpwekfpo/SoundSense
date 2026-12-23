@@ -3,7 +3,7 @@
   import { motionElement } from '../../appearance/loader';
   import { readMotion, motionEasing } from '../../appearance/motion/runtime';
   import { untrack, type Snippet } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   let { items, itemKey, children, scroller, animateChanges = false }: { items: readonly T[]; itemKey: (item: T) => string; children: Snippet<[T, number]>; scroller?: HTMLElement; animateChanges?: boolean } = $props();
   const ui = useModel();
   let container: HTMLDivElement;

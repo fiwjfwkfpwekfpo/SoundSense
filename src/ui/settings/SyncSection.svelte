@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { useModel } from '../context.svelte';
+  import { useModel } from '../state/context.svelte';
   import type { SyncState } from '../../core/sync/engine';
-  import PairingQr from '../components/synchronization/PairingQr.svelte';
+  import PairingQr from './PairingQr.svelte';
   import { syncCategories } from '../../core/sync/engine';
   import { showCode } from '../../core/sync/merge';
   import Button from '../components/common/Button.svelte';

@@ -1,7 +1,7 @@
 import type { LibraryApi, SearchApi, ImportApi } from '../api';
 import type { Extensions } from '../runtime';
-import type { HttpClient } from '../http';
-import { getJson } from '../http';
+import type { HttpClient } from '../system/http';
+import { getJson } from '../system/http';
 import { parseMusicLink } from './links';
 import { recordingIdentity, samePlaybackRecording } from '../importing/matching';
 import type { MusicService } from './music-service';

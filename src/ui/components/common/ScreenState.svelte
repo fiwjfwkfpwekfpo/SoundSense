@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Button from './Button.svelte';
   import EmptyState from './EmptyState.svelte';
   let { children }: { children: Snippet } = $props();

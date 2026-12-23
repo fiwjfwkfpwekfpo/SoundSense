@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { useModel } from '../../context.svelte';
-  import { visibility } from '../../visibility.svelte';
+  import { useModel } from '../../state/context.svelte';
+  import { visibility } from '../../state/visibility.svelte';
   /**
    * Motion artwork over the player cover: a Yandex Music track video (plain MP4) or an
    * Apple Music album video (HLS). It fades in only once the

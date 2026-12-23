@@ -1,7 +1,7 @@
 import { verifyAsync } from '@noble/ed25519';
 import pinnedKey from './update-key.json';
-import { releaseFileUrls, repositoryHeaders } from '../repository';
-import type { HttpClient } from '../http';
+import { releaseFileUrls, repositoryHeaders } from '../system/repository';
+import type { HttpClient } from '../system/http';
 import type { Unsubscribe } from '../types';
 
 export const UPDATE_CONTEXT = 'SoundSense/update-manifest/v1\n';

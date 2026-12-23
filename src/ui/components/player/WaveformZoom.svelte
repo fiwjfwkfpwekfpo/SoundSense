@@ -3,9 +3,9 @@
   import { onMount, untrack } from 'svelte';
   import { resampleSamples } from '../../../core/audio/waveform';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { waveformChange } from '../../appearance/motion/runtime';
-  import { debugHooks } from '../../../core/debug-hooks';
+  import { debugHooks } from '../../../core/diagnostics/debug-hooks';
   /**
    * SoundCloud-style waveform: the playhead stays in the centre and a zoomed
    * view of the whole track scrolls under it.

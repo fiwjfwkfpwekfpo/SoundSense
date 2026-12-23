@@ -1,8 +1,8 @@
 import { it, expect, vi } from 'vitest';
 import { createYandexAccount } from '../../../../src/core/providers/accounts';
-import { HttpFailure } from '../../../../src/core/http';
-import { createYandex } from '../../../../src/core/providers/yandex';
-import type { HttpClient } from '../../../../src/core/http';
+import { HttpFailure } from '../../../../src/core/system/http';
+import { createYandex } from '../../../../src/core/providers/services/yandex';
+import type { HttpClient } from '../../../../src/core/system/http';
 import { parseMusicLink } from '../../../../src/core/providers/links';
 import { catalogueTrack } from '../../../../src/core/providers/music-service';
 import { createHmac } from 'node:crypto';

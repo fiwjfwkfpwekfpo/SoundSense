@@ -2,7 +2,7 @@
   import { cascade } from '../../appearance/motion/runtime';
   import type { Track } from '../../../core/types';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Cover from './Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
   let { track, onplay, menu = true, active = false }: { track: Track; onplay?: () => void; menu?: boolean; active?: boolean } = $props();

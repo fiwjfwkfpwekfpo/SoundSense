@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Playlist } from '../../../core/types';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Cover from './Cover.svelte';
   const ui = useModel();
   let { playlist }: { playlist: Playlist } = $props();

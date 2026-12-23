@@ -1,5 +1,5 @@
-import { repositoryFileUrls, repositoryHeaders } from '../repository';
-import type { HttpClient } from '../http';
+import { repositoryFileUrls, repositoryHeaders } from '../system/repository';
+import type { HttpClient } from '../system/http';
 import { PluginError } from './types';
 
 /** One reviewed plugin in the repository's `plugins/` folder. */

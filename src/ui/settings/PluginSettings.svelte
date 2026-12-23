@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { useModel } from '../context.svelte';
+  import { useModel } from '../state/context.svelte';
   import type { PluginSettingTab, PluginState } from '../../core/plugins/types';
   import Select from '../components/common/Select.svelte';
   // Settings that enabled plugins place into a settings tab, marked with the plugin's icon and a "Plugin" badge.

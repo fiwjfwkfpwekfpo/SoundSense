@@ -16,7 +16,7 @@
     "test:build": "npm run build && node scripts/check/check-release-bundles.mjs && playwright test --config config/playwright/channels.config.ts",
     "test:performance": "playwright test --config config/playwright/performance.config.ts",
     "test:profile": "playwright test --config config/playwright/profile.config.ts",
-    "screenshots": "npm run test:ui -- tests/ui/screenshots.spec.ts tests/ui/appearance.spec.ts --grep capture",
+    "screenshots": "npm run test:ui -- tests/ui/shell/screenshots.spec.ts tests/ui/settings/appearance.spec.ts --grep capture",
     "android": "node scripts/build/android.mjs run",
     "android:apk": "node scripts/build/android.mjs apk",
     "android:setup": "node scripts/setup/setup-android.mjs",

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../context.svelte';
+  import { useModel } from '../state/context.svelte';
   import { motionElement } from '../appearance/loader';
   import { untrack } from 'svelte';
   export type IconName = 'home' | 'heart' | 'search' | 'settings' | 'bell' | 'chevron-right' | 'chevron-left' | 'chevron-down' | 'more' | 'more-vertical' | 'play' | 'pause' | 'next' | 'previous' | 'shuffle' | 'repeat' | 'repeat-one' | 'lyrics' | 'queue' | 'plus' | 'download' | 'artist' | 'share' | 'close' | 'check' | 'sort' | 'clock' | 'music' | 'folder' | 'sliders' | 'grip' | 'up' | 'down' | 'sun' | 'moon' | 'arrow-up-right' | 'library' | 'volume' | 'window-minimize' | 'window-maximize' | 'window-restore' | 'chart';

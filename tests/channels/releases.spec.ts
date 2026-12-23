@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { actualApp, goTab, importFiles, openPlayer, settingsTab } from '../ui/helpers';
 
 const debugEntries = ['debug/runtime.ts', 'debug/diagnostics.ts', 'debug/Diagnostics.svelte', 'debug/profiler.svelte.ts', 'debug/trace.svelte.ts', 'debug/TraceHud.svelte'];
-const pluginEntries = ['core/plugins/host.ts', 'core/plugins/catalog.ts', 'ui/screens/Plugins.svelte'];
+const pluginEntries = ['core/plugins/host.ts', 'core/plugins/catalog.ts', 'ui/screens/settings/Plugins.svelte'];
 const visualEntries = ['ui/components/player/BeatVisuals.svelte', 'ui/components/player/beat-particles.ts', 'ui/components/library/LiveCover.svelte'];
 async function filesFor(entries: string[]) {
   const manifest: Record<string, { file: string }> = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));

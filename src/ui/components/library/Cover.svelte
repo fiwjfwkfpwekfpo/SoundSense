@@ -3,7 +3,7 @@
   import type { Artwork } from '../../../core/types';
   import { motionTransition } from '../../appearance/motion/runtime';
   import Icon from '../../icons/Icon.svelte';
-  import { loadArtwork, peekArtwork, thumbnailUrl } from '../../../platform/artwork';
+  import { loadArtwork, peekArtwork, thumbnailUrl } from '../../../platform/storage/artwork';
   let { artwork, heart = false, round = false, animate = true, full = false }: { artwork: Artwork; heart?: boolean; round?: boolean; animate?: boolean; full?: boolean } = $props();
   let source = $derived(artwork.url ? full ? artwork.url : thumbnailUrl(artwork.url) : '');
   const uid = $props.id();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../context.svelte';
+  import { useModel } from '../state/context.svelte';
   import Icon from '../icons/Icon.svelte';
   import { choiceKey } from './loader';
   import type { AppearanceAxis } from './schema';

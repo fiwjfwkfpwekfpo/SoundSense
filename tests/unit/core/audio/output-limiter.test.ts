@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
 
 function limiter() {
-  const source = readFileSync(new URL('../../../../src/platform/output-limiter.worklet.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../../../src/platform/audio/output-limiter.worklet.js', import.meta.url), 'utf8');
   const context = { AudioWorkletProcessor: class { port = {}; }, sampleRate: 48000,
     registerProcessor: (_name: string, constructor: new () => unknown) => new constructor() };
   const node = runInNewContext(source, context);

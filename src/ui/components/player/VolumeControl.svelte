@@ -1,6 +1,6 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { onDestroy } from 'svelte';
   import { motionTransition } from '../../appearance/motion/runtime';
   import Icon from '../../icons/Icon.svelte';

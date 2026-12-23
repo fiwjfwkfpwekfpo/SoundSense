@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { desktopEntry, integrate, locations, quoteExec, unintegrate } from '../../../desktop/integration.mjs';
+import { desktopEntry, integrate, locations, quoteExec, unintegrate } from '../../../desktop/system/integration.mjs';
 
 let root = '', env: Record<string, string> = {}, icons = '';
 const run = () => {};

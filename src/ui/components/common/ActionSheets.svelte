@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { layout } from '../../layout.svelte';
+  import { layout } from '../../state/layout.svelte';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import AppearancePanel from '../../appearance/AppearancePanel.svelte';
-  import ShareTrack from '../sharing/ShareTrack.svelte';
+  import ShareTrack from '../library/ShareTrack.svelte';
   import ReplaceTrack from '../library/ReplaceTrack.svelte';
   import Sheet from './Sheet.svelte';
   import Cover from '../library/Cover.svelte';
   import Button from './Button.svelte';
-  import AudioSettings from '../audio/AudioSettings.svelte';
+  import AudioSettings from '../player/AudioSettings.svelte';
   import Icon from '../../icons/Icon.svelte';
   import type { IconName } from '../../icons/Icon.svelte';
-  import { closeWindow } from '../../window-close';
+  import { closeWindow } from '../../state/window-close';
   const ui = useModel();
   let rememberClose = $state(false);
   function chooseClose(action: 'tray' | 'quit') {

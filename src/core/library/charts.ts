@@ -1,7 +1,7 @@
-import type { HttpClient } from '../http';
-import { getJson } from '../http';
+import type { HttpClient } from '../system/http';
+import { getJson } from '../system/http';
 import type { Track } from '../types';
-import type { createSoundCloud } from '../providers/soundcloud';
+import type { createSoundCloud } from '../providers/services/soundcloud';
 import type { LibraryApi } from '../api';
 export type ChartSource = 'ya' | 'spotify' | 'sc';
 export interface Chart { source: ChartSource; title: string; url: string; updatedAt: number; tracks: readonly Track[]; stale?: boolean }

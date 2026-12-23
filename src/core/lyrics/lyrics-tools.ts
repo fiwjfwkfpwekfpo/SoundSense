@@ -1,4 +1,4 @@
-import { getJson, type HttpClient } from '../http';
+import { getJson, type HttpClient } from '../system/http';
 import type { Lyrics } from '../types';
 
 export const translationMethods = ['source', 'yandex', 'google', 'mymemory', 'lingva'] as const;

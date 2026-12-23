@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSoundCloud } from '../../../../src/core/providers/soundcloud';
-import { createYouTube } from '../../../../src/core/providers/youtube';
-import { createYandexLiveCovers } from '../../../../src/core/providers/yandex-live-covers';
+import { createSoundCloud } from '../../../../src/core/providers/services/soundcloud';
+import { createYouTube } from '../../../../src/core/providers/services/youtube';
+import { createYandexLiveCovers } from '../../../../src/core/providers/covers/yandex-live-covers';
 import { createArtistProfiles } from '../../../../src/core/library/artists';
 import { createLibrary } from '../../../../src/core/library/library';
 import { catalogueTrack } from '../../../../src/core/providers/music-service';

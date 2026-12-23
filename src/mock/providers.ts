@@ -1,5 +1,5 @@
 import type { ImportApi, LibraryApi, LyricsApi, SearchApi } from '../core/api';
-import type { EnvironmentApi } from '../core/environment';
+import type { EnvironmentApi } from '../core/system/environment';
 import type { Extensions } from '../core/runtime';
 import { parseMusicLink } from '../core/providers/links';
 /** Built-ins use exactly the public registry contract; their implementations are mocks. */

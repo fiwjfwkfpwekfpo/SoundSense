@@ -1,6 +1,6 @@
 import type { AppApi } from '../core/api';
 import type { PlayerState } from '../core/types';
-import { debugHooks } from '../core/debug-hooks';
+import { debugHooks } from '../core/diagnostics/debug-hooks';
 
 /**
  * Trace tools for problems that only show on some tracks:

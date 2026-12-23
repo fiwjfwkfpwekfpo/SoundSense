@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import MiniPlayer from '../player/MiniPlayer.svelte';
   import BottomNav from './BottomNav.svelte';
   import PlayerBar from '../player/PlayerBar.svelte';

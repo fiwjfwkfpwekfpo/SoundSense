@@ -1,8 +1,8 @@
 import type { LibraryApi, PlayerApi, SettingsApi } from '../api';
 import type { AudioEngine, AudioSlot } from '../audio/audio-engine';
 import { playbackFailureReason } from '../audio/audio-engine';
-import type { DiagnosticsApi } from '../diagnostics';
-import { errorDetails } from '../diagnostics';
+import type { DiagnosticsApi } from '../diagnostics/diagnostics';
+import { errorDetails } from '../diagnostics/diagnostics';
 import { planCrossfade } from '../audio/crossfade';
 import type { PlayerState, QueueEntry } from '../types';
 

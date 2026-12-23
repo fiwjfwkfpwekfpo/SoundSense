@@ -1,6 +1,6 @@
 import type { Lyrics, SearchFilters, SearchResults, Track, TrackSource, PlaybackFailureReason } from './types';
 import { playbackFailureReason } from './audio/audio-engine';
-import { errorDetails } from './diagnostics';
+import { errorDetails } from './diagnostics/diagnostics';
 import { ImportFailure } from './importing/imports';
 import type { ImportChoice, ImportCollection, ImportRequest } from './importing/imports';
 import type { MusicLink } from './providers/links';

@@ -7,7 +7,7 @@ import type { HostMessage, WorkerMessage } from '../../../../src/core/plugins/ty
 import { createExtensions } from '../../../../src/core/runtime';
 import { createLibrary } from '../../../../src/core/library/library';
 import { localTrack } from '../../../../src/core/library/local';
-import { HttpFailure } from '../../../../src/core/http';
+import { HttpFailure } from '../../../../src/core/system/http';
 import type { PlayerApi } from '../../../../src/core/api';
 
 const manifest = (extra: Record<string, unknown> = {}) => ({ id: 'dev.test.plugin', name: 'Test', version: '1.0.0', apiVersion: '1.0', entry: 'main.js', permissions: ['player.read', 'provider.lyrics', 'network:api.example.com'], ...extra });

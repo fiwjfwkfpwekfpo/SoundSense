@@ -1,0 +1,180 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { createSpring } from '../../appearance/motion/spring';
+  import { gestureSpring, pointerSpeed } from '../../appearance/motion/drag';
+  import LyricsScreen from './Lyrics.svelte';
+  import { layout } from '../../state/layout.svelte';
+  import { useModel } from '../../state/context.svelte';
+  import { motionElement } from '../../appearance/loader';
+  import { motionTransition, playerArtworkRelease } from '../../appearance/motion/runtime';
+  import type { Waveform as WaveformData } from '../../../core/types';
+  import TrackArtwork from '../../components/library/TrackArtwork.svelte';
+  import PlayerBackground from '../../components/player/PlayerBackground.svelte';
+  import Waveform from '../../components/player/Waveform.svelte';
+  import WaveformZoom from '../../components/player/WaveformZoom.svelte';
+  import ProgressBar from '../../components/player/ProgressBar.svelte';
+  import EmptyState from '../../components/common/EmptyState.svelte';
+  import type { IconName } from '../../icons/Icon.svelte';
+  import Icon from '../../icons/Icon.svelte';
+  import VolumeControl from '../../components/player/VolumeControl.svelte';
+  import { isDesktop } from '../../../platform/system/desktop';
+  const ui = useModel();
+  let beatEnabled = $derived(!!ui.appearance.groups.general.duration && (ui.settings.values.beatPulse || ui.settings.values.beatParticles));
+  let beatVisuals = $derived(beatEnabled ? import('../../components/player/BeatVisuals.svelte') : undefined);
+  let offlineEntry = $derived(ui.offlineState?.entries.find(entry => entry.id === ui.track?.id && entry.state === 'complete'));
+  let activeProvider = $derived(offlineEntry ? offlineEntry.provider : ui.track && ui.streams[ui.track.id]);
+  let currentId = $derived(ui.track?.id);
+  let waveform = $state<WaveformData | null>(null);
+  let waveformId = $state('');
+  const waveforms = new Map<string, WaveformData>();
+  let nextId = $derived(ui.player?.queue[(ui.player?.currentIndex ?? -1) + 1]?.trackId);
+  $effect(() => { const id = nextId; if (!id || !ui.settings.values.waveform) return; const controller = new AbortController(); void ui.api.library.getWaveform(id, controller.signal).then(value => { if (value && !controller.signal.aborted) { waveforms.set(id, value); if (waveforms.size > 4) waveforms.delete(waveforms.keys().next().value!); } }).catch(() => {}); return () => controller.abort(); });
+  $effect(() => {
+    const controller = new AbortController(); if (!ui.settings.values.waveform) waveform = null;
+    const id = currentId;
+    if (id && waveforms.has(id)) { waveform = waveforms.get(id)!; waveformId = id; }
+    const accept = (value: WaveformData | null) => { if (!controller.signal.aborted) { waveform = value; waveformId = id ?? ''; if (id && value) waveforms.set(id, value); } };
+    const unsubscribe = id && ui.settings.values.waveform ? ui.api.library.subscribeWaveform?.(id, accept) : undefined;
+    if (currentId && ui.settings.values.waveform) void ui.api.library.getWaveform(currentId, controller.signal)
+      .then(accept).catch(() => {});
+    return () => { controller.abort(); unsubscribe?.(); };
+  });
+  // Speed, pitch, effects: highlight the button when the current track sounds different from normal.
+  let soundChanged = $derived.by(() => { const state = ui.audioState, id = ui.track?.id; if (!state) return false; const values = (id && state.tracks[id]) || state.global; return Math.abs(values.speed - 1) > .001 || Math.abs(values.pitch) > .001; });
+  const seek = (fraction: number) => ui.api.player.seek(fraction * (ui.track?.duration ?? 0));
+  /*
+   * Gestures on the player: left/right switches tracks (the cover follows the finger),
+   * down collapses the player from the dragged cover,
+   * up opens the lyrics, a double tap on the cover toggles the like.
+   */
+  let playerElement: HTMLElement;
+  let artworkView = $state<TrackArtwork>();
+  let dragX = $state(0), dragY = $state(0);
+  const x = createSpring(0, value => dragX = value);
+  const y = createSpring(0, value => dragY = value);
+  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean } | undefined;
+  let lastTap: { time: number; x: number; y: number } | undefined;
+  let wide = $derived(layout.wide);
+  function down(event: PointerEvent) {
+    if (!ui.track || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
+    if (event.pointerType === 'mouse') event.preventDefault();
+    const held = artworkView?.grabSwipe();
+    if (held !== undefined) x.set(held);
+    x.stop(); y.stop();
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offsetX: x.value, offsetY: y.value,
+      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp), onCover: !!(event.target as Element).closest('[data-testid="track-artwork"]') };
+    playerElement.setPointerCapture(event.pointerId);
+  }
+  function move(event: PointerEvent) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    const vx = gesture.vx.move(event.clientX, event.timeStamp), vy = gesture.vy.move(event.clientY, event.timeStamp);
+    gesture.axis ??= Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) ? 'y' : undefined;
+    if (gesture.axis === 'x') x.set(gesture.offsetX + Math.max(-220, Math.min(220, dx)), vx);
+    else if (gesture.axis === 'y') y.set(Math.max(-160, Math.min(160, gesture.offsetY + dy * .8)), vy * .8);
+  }
+  function up(event: PointerEvent) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { axis, vx, vy, onCover } = gesture;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    const horizontal = vx.release(event.timeStamp), vertical = vy.release(event.timeStamp);
+    const released = event.type === 'pointerup';
+    gesture = undefined;
+    // A double tap on the cover likes the track or removes the like.
+    if (released && !axis && onCover && Math.hypot(dx, dy) < 12) {
+      const previous = lastTap;
+      lastTap = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+      if (previous && ui.track && event.timeStamp - previous.time < 320 && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 40) {
+        lastTap = undefined;
+        artworkView?.likeBurst(!ui.track.liked);
+        ui.like(ui.track);
+      }
+    } else lastTap = undefined;
+    if (released && axis === 'y' && (dy > 120 || dy > 40 && vertical > 700)) {
+      playerArtworkRelease(playerElement);
+      ui.nav.collapse();
+      return;
+    }
+    const config = gestureSpring(ui.appearance.elements.cover ?? ui.appearance.groups.cover);
+    y.to(0, config, axis === 'y' ? vertical * .8 : 0);
+    if (released && axis === 'x' && Math.abs(dx) >= 64) {
+      const direction = dx < 0 ? 1 : -1;
+      const adjacent = ui.api.player.adjacentTrackId(direction);
+      const target = adjacent && ui.api.library.getTrack(adjacent);
+      const swapping = target && target.id !== ui.track?.id && artworkView?.releaseSwipe(target, direction, x.value, horizontal);
+      if (direction === 1) ui.api.player.next(); else ui.api.player.previous(false);
+      if (swapping) { x.set(0); return; }
+    }
+    x.to(0, config, axis === 'x' ? horizontal : 0);
+    if (released && axis === 'y' && !wide && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
+  }
+  onDestroy(() => { x.stop(); y.stop(); });
+</script>
+<section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
+  {#if ui.track && ui.player}
+    <PlayerBackground />
+    {#if beatVisuals}{#await beatVisuals then { default: BeatVisuals }}<BeatVisuals />{/await}{/if}
+    <div class="split" class:wide>
+    <div class="player-content">
+      <header class="toolbar"><button class="icon-button" aria-label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()}><Icon name="chevron-down" size="l" /></button><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button sound-button" class:active={soundChanged} aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" /></button>{/if}<button class="icon-button" aria-label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })}><Icon name="more" /></button></div></header>
+      <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
+        {#if ui.track.sources.some(source => source.kind === 'local') && (!activeProvider || activeProvider === 'local')}
+          <Icon name="download" size="s" /><span>{ui.t('player.playingLocal')}</span>
+        {:else}
+          {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
+          {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
+        {/if}
+      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side') as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
+      <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
+      <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
+        {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position} duration={ui.track.duration} onseek={seek} />
+        {:else}<Waveform samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position / (ui.track.duration || 1)} duration={ui.track.duration} onseek={seek} />{/if}
+        <div class="controls">{#each ui.contributions('playerButtons').filter(item => item.location === 'transport') as item}<button class:play-button={item.command === 'toggle'} class:icon-button={item.command !== 'toggle'} class:secondary={['shuffle', 'repeat'].includes(item.command)} class:enabled={item.command === 'shuffle' && ui.player.shuffle || item.command === 'repeat' && ui.player.repeat !== 'off'} aria-label={ui.t(item.command === 'toggle' ? ui.player.playing ? 'player.pause' : 'player.play' : item.command === 'repeat' ? `player.repeat.${ui.player.repeat}` : item.titleKey)} aria-pressed={item.command === 'shuffle' ? ui.player.shuffle : item.command === 'repeat' ? ui.player.repeat !== 'off' : undefined} onclick={() => { if (item.command === 'toggle') ui.api.player.toggle(); else if (item.command === 'shuffle') ui.api.player.setShuffle(!ui.player?.shuffle); else if (item.command === 'repeat') ui.api.player.cycleRepeat(); else if (item.command === 'previous') ui.api.player.previous(); else if (item.command === 'next') ui.api.player.next(); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={(item.command === 'toggle' ? ui.player.playing ? 'pause' : 'play' : item.command === 'repeat' && ui.player.repeat === 'one' ? 'repeat-one' : item.icon) as IconName} size={['shuffle','repeat'].includes(item.command) ? 'm' : 'l'} /></button>{/each}</div>
+        <button class="queue-link" onclick={() => ui.nav.open('queue')}><Icon name="queue" size="s" /><span>{ui.t('queue.title')}</span><span class="queue-number">{Math.max(0, ui.player.queue.length - ui.player.currentIndex - 1)}</span></button>
+      </div>
+    </div>
+    {#if wide}<div class="lyrics-pane"><LyricsScreen embedded /></div>{/if}
+    </div>
+  {:else}<button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-down" /></button><EmptyState title={ui.t('player.noTrack')} description={ui.t('player.noTrackSub')} />{/if}
+</section>
+<style>
+  .player { position: absolute; inset: 0; overflow: hidden; background: var(--color-bg); z-index: var(--z-player); touch-action: none; }
+  .split { position: relative; height: 100%; }
+  .split.wide { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: var(--space-8); max-width: 1400px; margin: 0 auto; padding: 0 var(--space-6); }
+  .split.wide .player-content { justify-content: center; min-width: 0; }
+  .lyrics-pane { position: relative; height: 100%; min-width: 0; overflow: hidden; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-bg) 72%, transparent) var(--space-8)); }
+  .split.wide .art-space :global(.art-stack) { width: min(100cqw, 380px, calc(100cqh - var(--space-3))); }
+  .player-content { position: relative; display: flex; flex-direction: column; height: 100%; padding: calc(var(--space-4) + var(--inset-top)) calc(var(--space-6) + var(--inset-right)) calc(var(--space-4) + var(--inset-bottom)) calc(var(--space-6) + var(--inset-left)); }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
+  .toolbar-actions { display: flex; align-items: center; gap: var(--space-1); }
+  .sound-button { position: relative; }
+  .sound-button.active { color: var(--color-accent); }
+  .metadata { display: flex; gap: var(--space-4); justify-content: space-between; }
+  /* Fixed height for two title lines and the artist: a long title must not shrink the cover. */
+  .track-info { --title-size: calc(var(--font-size-3xl) * var(--font-scale)); position: relative; min-width: 0; flex: 1; padding-top: var(--space-1); }
+  .title-motion { width: 100%; height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--space-2) + var(--touch-size)); display: flex; flex-direction: column; justify-content: flex-end; }
+  h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-height: calc(2 * var(--title-size) * var(--line-height-tight)); font-size: var(--title-size); letter-spacing: var(--letter-spacing-tight); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+  h1 [data-title-text] { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; }
+  h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
+  .artist { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
+  .stream-source { display: flex; align-items: center; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
+  .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
+  .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }
+  .side-actions button { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }
+  .side-actions button[aria-pressed='true'] { color: var(--color-accent); border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 22%, var(--color-player-control-surface)); }
+  .art-space { flex: 1 1 0; min-height: var(--space-8); container-type: size; display: flex; align-items: center; justify-content: center; padding: var(--space-4) 0 var(--space-5); }
+  .playback { padding-bottom: var(--space-1); }
+  .controls { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; max-width: 440px; margin: var(--space-7) auto 0; }
+  /* A wide window: the buttons stay together in the middle instead of running to the edges. */
+  .secondary { color: var(--color-text-muted); position: relative; }
+  .enabled { color: var(--color-accent); }
+  .enabled::after { position: absolute; bottom: calc(var(--space-1) / 2); left: 50%; transform: translateX(-50%); content: ''; width: var(--space-1); height: var(--space-1); background: var(--color-accent); border-radius: var(--radius-full); }
+  .play-button { display: grid; place-items: center; width: var(--player-play-size); height: var(--player-play-size); flex-shrink: 0; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); }
+  .queue-link { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-size); margin: var(--space-4) auto 0; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
+  .queue-number { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-full); padding: 0 var(--space-2); }
+  @media (max-height: 650px) { .toolbar { margin-bottom: var(--space-3); } .controls { margin-top: var(--space-3); } .queue-link { margin-top: var(--space-1); } .track-info { --title-size: calc(var(--font-size-2xl) * var(--font-scale)); } .title-motion { height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--touch-size)); } .artist { margin-top: 0; } .art-space { padding: var(--space-2) 0; } }
+  /* No room for a recognisable cover: leave the space empty rather than show a stamp. */
+  @container (max-height: 72px) { .art-space :global(.art-stack) { visibility: hidden; } }
+  /* Very short window: the cover gives way first, the controls always stay visible. */
+  @media (max-height: 520px) { .art-space { min-height: 0; } .queue-link { display: none; } .stream-source { display: none; } }
+</style>

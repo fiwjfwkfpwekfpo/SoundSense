@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 /*
  * A tiny static ffmpeg for the desktop build: only audio decoding to raw float PCM, for waveforms,
- * loudness and rhythm (desktop/waveform.mjs). No network code (the desktop process fetches streams
+ * loudness and rhythm (desktop/media/waveform.mjs). No network code (the desktop process fetches streams
  * and pipes them in), no external libraries, statically linked: it runs on any x86_64 Linux and the
  * AppImage needs nothing from the system. Result: .toolchain/ffmpeg/ffmpeg (~3 MB).
  * The source tarball is pinned by SHA-256 (verified once against the FFmpeg release signing key

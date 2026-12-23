@@ -1,6 +1,6 @@
 import type { LibraryApi, SettingsApi } from '../api';
 import type { Track } from '../types';
-import type { DiagnosticsApi } from '../diagnostics';
+import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 export interface OfflineEntry { id: string; manual?: boolean; provider?: string; state: 'queued' | 'downloading' | 'complete' | 'partial'; progress: number; bytes: number; error?: string }
 export interface OfflineState { entries: readonly OfflineEntry[]; bytes: number; limit: number }
 export interface OfflineApi {

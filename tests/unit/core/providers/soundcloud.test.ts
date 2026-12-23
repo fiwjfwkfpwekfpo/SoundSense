@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSoundCloud, soundCloudTrack } from '../../../../src/core/providers/soundcloud';
-import type { HttpClient } from '../../../../src/core/http';
+import { createSoundCloud, soundCloudTrack } from '../../../../src/core/providers/services/soundcloud';
+import type { HttpClient } from '../../../../src/core/system/http';
 
 function recording(id: number, options: { title?: string; artist?: string; duration?: number; protocol?: string; policy?: string } = {}) {
   return { id, title: options.title ?? 'Во Снах', duration: options.duration ?? 120004, full_duration: options.duration ?? 120004, policy: options.policy ?? 'ALLOW', track_authorization: 'public-track-authorization', publisher_metadata: { artist: options.artist ?? 'whyspurky, k1n1ch' }, media: { transcodings: [{ url: `https://api-v2.soundcloud.com/media/${id}`, preset: 'aac_160k', duration: options.duration ?? 120004, format: { protocol: options.protocol ?? 'hls', mime_type: 'audio/mp4' } }] } };

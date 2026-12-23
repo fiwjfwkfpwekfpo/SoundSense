@@ -2,15 +2,15 @@
   import { motionElement } from '../../appearance/loader';
   import VolumeControl from './VolumeControl.svelte';
   import ProgressBar from './ProgressBar.svelte';
-  import { isDesktop } from '../../../platform/desktop';
+  import { isDesktop } from '../../../platform/system/desktop';
   import { pointerSpeed } from '../../appearance/motion/drag';
   import { onDestroy } from 'svelte';
   import { cardSwipe } from '../../appearance/motion/card-swipe';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { motionTransition, miniDrop, rememberMiniPlayer, miniPlayerRelease } from '../../appearance/motion/runtime';
   import Cover from '../library/Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
-  import { loadArtwork } from '../../../platform/artwork';
+  import { loadArtwork } from '../../../platform/storage/artwork';
   const ui = useModel();
   let resolving = $derived(!!ui.player?.resolving);
   let loading = $state(false);

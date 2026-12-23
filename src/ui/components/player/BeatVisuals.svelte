@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { useModel } from '../../context.svelte';
-  import { visibility } from '../../visibility.svelte';
-  import { debugHooks } from '../../../core/debug-hooks';
+  import { useModel } from '../../state/context.svelte';
+  import { visibility } from '../../state/visibility.svelte';
+  import { debugHooks } from '../../../core/diagnostics/debug-hooks';
   /**
    * Beat visuals of the player: a glow that pulses with the bass and sparks that fly off
    * the cover on strong beats. Both read the track's bass energy (device analysis, 20

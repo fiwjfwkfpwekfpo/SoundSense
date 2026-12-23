@@ -1,5 +1,5 @@
-import type { DiagnosticEntry, DiagnosticsApi } from '../core/diagnostics';
-import { errorDetails } from '../core/diagnostics';
+import type { DiagnosticEntry, DiagnosticsApi } from '../core/diagnostics/diagnostics';
+import { errorDetails } from '../core/diagnostics/diagnostics';
 
 const MAX_ENTRIES = 350, STORAGE_KEY = 'ss_diagnostics_v1';
 /** Logs stay on the device. Tokens and signed query strings never enter an export. */

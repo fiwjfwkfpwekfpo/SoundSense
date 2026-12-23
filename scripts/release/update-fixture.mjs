@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Signed stable manifest of the current version for tests/ui/updates.spec.ts ("installed version is current").
+ * Signed stable manifest of the current version for tests/ui/settings/updates.spec.ts ("installed version is current").
  * Run after raising the version: node scripts/release/update-fixture.mjs. Needs the local update key.
  */
 import { createHash, sign } from 'node:crypto';

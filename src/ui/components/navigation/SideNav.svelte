@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Icon from '../../icons/Icon.svelte';
   import type { IconName } from '../../icons/Icon.svelte';
   // Desktop: the tabs as a left column, icon + label; a narrow window keeps only the icons.

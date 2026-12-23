@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { easingToCss } from '../../appearance/motion/runtime';
   import { colorVariables } from '../../appearance/loader';
   import type { Artwork } from '../../../core/types';

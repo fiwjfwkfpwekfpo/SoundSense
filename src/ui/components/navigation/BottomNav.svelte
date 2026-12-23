@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { motionElement } from '../../appearance/loader';
   import Icon from '../../icons/Icon.svelte';
   import type { IconName } from '../../icons/Icon.svelte';

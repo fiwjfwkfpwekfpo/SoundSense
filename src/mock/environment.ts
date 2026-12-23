@@ -1,5 +1,5 @@
-import type { EnvironmentApi, EnvironmentState, Scenario } from '../core/environment';
-import { scenarios } from '../core/environment';
+import type { EnvironmentApi, EnvironmentState, Scenario } from '../core/system/environment';
+import { scenarios } from '../core/system/environment';
 export function createEnvironment(initial = 'normal', online = true): EnvironmentApi {
   let state: EnvironmentState = { scenario: 'normal', online, loading: false, error: false };
   const listeners = new Set<(state: EnvironmentState) => void>();

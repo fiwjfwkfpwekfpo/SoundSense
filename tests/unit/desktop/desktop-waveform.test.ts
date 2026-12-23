@@ -19,7 +19,7 @@ vi.mock('node:child_process', () => {
   };
   return { spawn, spawnSync, default: { spawn, spawnSync } };
 });
-import { createWaveforms } from '../../../desktop/waveform.mjs';
+import { createWaveforms } from '../../../desktop/media/waveform.mjs';
 
 let data: string, now: number;
 beforeEach(() => { data = mkdtempSync(join(tmpdir(), 'ss-wave-')); now = 1_000_000; vi.spyOn(Date, 'now').mockImplementation(() => now += 300); });

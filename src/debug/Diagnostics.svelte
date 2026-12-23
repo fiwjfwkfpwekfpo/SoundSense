@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { useModel } from '../ui/context.svelte';
-  import type { DiagnosticEntry } from '../core/diagnostics';
-  import { errorDetails } from '../core/diagnostics';
+  import { useModel } from '../ui/state/context.svelte';
+  import type { DiagnosticEntry } from '../core/diagnostics/diagnostics';
+  import { errorDetails } from '../core/diagnostics/diagnostics';
   import Button from '../ui/components/common/Button.svelte';
   import Icon from '../ui/icons/Icon.svelte';
   import { countFrameRequests, readResources } from './resources';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../ui/context.svelte';
+  import { useModel } from '../ui/state/context.svelte';
   import type { BeatPoint } from './trace.svelte';
   /** Live clock and animation counters plus the beat detector graph. */
   const ui = useModel();

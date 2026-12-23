@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, sy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CACHE_FOLDERS, linkCaches } from '../../../desktop/caches.mjs';
+import { CACHE_FOLDERS, linkCaches } from '../../../desktop/storage/caches.mjs';
 
 let root = '', data = '', cache = '';
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'ss-caches-')); data = join(root, 'data', 'chromium'); cache = join(root, 'cache', 'chromium'); });

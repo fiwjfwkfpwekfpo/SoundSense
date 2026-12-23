@@ -1,8 +1,8 @@
 import type { LibraryApi, SearchApi } from '../core/api';
 import type { LibrarySnapshot, SearchFilters, TrackSort, Waveform } from '../core/types';
 import { createData, generateWaveform } from './data';
-import { STORAGE_KEYS } from '../core/storage';
-import type { EnvironmentApi } from '../core/environment';
+import { STORAGE_KEYS } from '../core/system/storage';
+import type { EnvironmentApi } from '../core/system/environment';
 import type { Track } from '../core/types';
 export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>, environment?: EnvironmentApi): LibraryApi & SearchApi {
   let snapshot = createData();

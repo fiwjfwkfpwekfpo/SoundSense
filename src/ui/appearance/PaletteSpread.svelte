@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../context.svelte';
+  import { useModel } from '../state/context.svelte';
   const ui = useModel();
   let element: HTMLDivElement;
   $effect(() => {

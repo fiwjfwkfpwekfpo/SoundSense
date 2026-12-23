@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ImportFailure } from '../../../core/importing/imports';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import Button from '../../components/common/Button.svelte';
   let { error, retry, edit, login, retryIn, source }: { error: ImportFailure; retry: () => void; edit: () => void; login?: () => void; retryIn?: number; source?: string } = $props();
   const ui = useModel();

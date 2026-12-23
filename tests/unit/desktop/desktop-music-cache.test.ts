@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createMusicCache } from '../../../desktop/music-cache.mjs';
+import { createMusicCache } from '../../../desktop/media/music-cache.mjs';
 
 const bytes = (size: number, seed = 1) => { const data = Buffer.alloc(size); for (let i = 0; i < size; i++) data[i] = (i * 31 + seed) & 255; return data; };
 /** A slow server: the body arrives in chunks with a pause, so readers overtake the download. */

@@ -3,7 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { resampleSamples } from '../../../core/audio/waveform';
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { waveformProgress, waveformChange } from '../../appearance/motion/runtime';
   let { samples = [], position = 0, duration = 0, mirrored = false, waveKey = '', onseek }: {
     samples?: readonly number[]; position: number; duration?: number; mirrored?: boolean; building?: boolean; waveKey?: string; onseek: (position: number) => void;

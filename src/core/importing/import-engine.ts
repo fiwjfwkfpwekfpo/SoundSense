@@ -1,5 +1,5 @@
 import type { ImportApi, LibraryApi } from '../api';
-import type { EnvironmentApi } from '../environment';
+import type { EnvironmentApi } from '../system/environment';
 import { classifyImportError, ImportFailure } from './imports';
 import type { ImportChoice, ImportCollection, ImportIssue, ImportJob, ImportRequest, ImportSource, ImportTrack } from './imports';
 import type { MusicLink } from '../providers/links';

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatTime } from '../../../core/format';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   /** Plain progress line used when the waveform is turned off: elapsed on the left, length on the right. */
   let { position = 0, duration = 0, compact = false, onseek }: { position: number; duration?: number; compact?: boolean; onseek: (fraction: number) => void } = $props();
   const ui = useModel();

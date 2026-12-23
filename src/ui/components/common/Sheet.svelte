@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { motionElement } from '../../appearance/loader';
   import { motionTransition } from '../../appearance/motion/runtime';
   import { dismissDrag, pointerSpeed } from '../../appearance/motion/drag';

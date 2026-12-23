@@ -1,5 +1,5 @@
 import { detect } from 'tinyld/light';
-import type { HttpClient } from '../http';
+import type { HttpClient } from '../system/http';
 import type { LibraryApi } from '../api';
 import type { Extensions } from '../runtime';
 import type { Lyrics, LyricsLine, LyricsMatch, LyricsWord, Track } from '../types';

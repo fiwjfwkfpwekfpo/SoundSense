@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { motionElement } from '../../appearance/loader';
   import { easingToCss } from '../../appearance/motion/runtime';
   import { createSpring } from '../../appearance/motion/spring';
   import { gestureSpring } from '../../appearance/motion/drag';
   import Cover from './Cover.svelte';
   import type { Track } from '../../../core/types';
-  import { loadArtwork } from '../../../platform/artwork';
+  import { loadArtwork } from '../../../platform/storage/artwork';
   let { dragX = 0, dragY = 0 }: { dragX?: number; dragY?: number } = $props();
   const ui = useModel();
   const uid = $props.id();

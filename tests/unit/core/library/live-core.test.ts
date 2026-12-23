@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createLibrary } from '../../../../src/core/library/library';
 import { createImports } from '../../../../src/core/importing/import-engine';
 import type { ImportServices } from '../../../../src/core/importing/import-engine';
-import { createEnvironment } from '../../../../src/core/environment-live';
+import { createEnvironment } from '../../../../src/core/system/environment-live';
 import { localId, localTrack } from '../../../../src/core/library/local';
 import { createPlayer } from '../../../../src/core/playback/player';
 import { createSettings } from '../../../../src/core/settings/settings';

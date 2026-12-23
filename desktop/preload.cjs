@@ -1,5 +1,5 @@
 // The only bridge between the window and the desktop process. Sandboxed preloads must be CommonJS.
-// The shape is mirrored by DesktopBridge in src/platform/desktop.ts.
+// The shape is mirrored by DesktopBridge in src/platform/system/desktop.ts.
 const { contextBridge, ipcRenderer } = require('electron');
 const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 let flushHandler = null, closeHandler = null;

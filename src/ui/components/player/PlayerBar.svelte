@@ -1,6 +1,6 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { motionTransition, waveformProgress } from '../../appearance/motion/runtime';
   import Cover from '../library/Cover.svelte';
   import Icon from '../../icons/Icon.svelte';

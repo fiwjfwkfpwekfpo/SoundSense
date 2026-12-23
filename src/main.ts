@@ -1,12 +1,12 @@
 import { mount } from 'svelte';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
-import { createHaptics } from './core/haptics';
-import { createEnvironment } from './core/environment-live';
+import { createHaptics } from './core/system/haptics';
+import { createEnvironment } from './core/system/environment-live';
 import { createExtensions, bindCoreEvents } from './core/runtime';
 import { registerProviders } from './core/providers/providers';
 import { registerBuiltInUi } from './ui/extensions';
 import { createImports } from './core/importing/import-engine';
-import { createSoundCloud } from './core/providers/soundcloud';
+import { createSoundCloud } from './core/providers/services/soundcloud';
 import { createCharts } from './core/library/charts';
 import { createArtistProfiles } from './core/library/artists';
 import { createRecommendations } from './core/library/recommendations';
@@ -18,13 +18,13 @@ import { ImportFailure } from './core/importing/imports';
 import { parseMusicLink } from './core/providers/links';
 import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
-import { bindNativeInsets, configureViewport, SystemUi } from './platform/system-ui';
-import { createFiles } from './platform/files';
-import { createHttp } from './platform/http';
-import { createAudioEngine, NativeAudio } from './platform/audio-engine';
+import { bindNativeInsets, configureViewport, SystemUi } from './platform/system/system-ui';
+import { createFiles } from './platform/storage/files';
+import { createHttp } from './platform/network/http';
+import { createAudioEngine, NativeAudio } from './platform/audio/audio-engine';
 import { PlaybackFailure } from './core/audio/audio-engine';
-import { createWaveforms } from './platform/waveforms';
-import { bindMediaSession } from './platform/media-session';
+import { createWaveforms } from './platform/audio/waveforms';
+import { bindMediaSession } from './platform/audio/media-session';
 import { translate } from './ui/i18n';
 import App from './ui/App.svelte';
 import { applyAppearance, createAppearanceLoader } from './ui/appearance/loader';
@@ -32,26 +32,26 @@ import './ui/appearance/tokens.css';
 import './ui/appearance/motion/effects.css';
 import { defaultSettings, settingsSchema } from './ui/settings/schema';
 import { createSync } from './core/sync/engine';
-import { peerTransport } from './platform/sync-transport';
-import { combinedTransport, relayTransport } from './platform/relay-transport';
+import { peerTransport } from './platform/sync/sync-transport';
+import { combinedTransport, relayTransport } from './platform/sync/relay-transport';
 import { createLibrary } from './core/library/library';
 import { createPlayer } from './core/playback/player';
 import { createStreamLinks } from './core/playback/stream-links';
-import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/app-settings';
+import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/system/app-settings';
 import type { AppApi } from './core/api';
 import { createUpdates } from './core/updates/updates';
-import { createUpdateInstaller } from './platform/updates';
+import { createUpdateInstaller } from './platform/system/updates';
 import { APP_VERSION, APP_VERSION_CODE } from './core/updates/version';
-import { createStorage } from './platform/storage';
-import { desktop } from './platform/desktop';
+import { createStorage } from './platform/storage/storage';
+import { desktop } from './platform/system/desktop';
 import { createAudioSettings } from './core/audio/audio-settings';
 import { createOffline } from './core/library/offline';
-import { createOfflinePort, offlineSource } from './platform/offline';
-import { createPlaybackPower } from './platform/playback-power';
-import { accountPorts } from './platform/accounts';
+import { createOfflinePort, offlineSource } from './platform/storage/offline';
+import { createPlaybackPower } from './platform/audio/playback-power';
+import { accountPorts } from './platform/network/accounts';
 import { createYandexAccount } from './core/providers/accounts';
-import { createYandex } from './core/providers/yandex';
-import { createYouTube } from './core/providers/youtube';
+import { createYandex } from './core/providers/services/yandex';
+import { createYouTube } from './core/providers/services/youtube';
 import { createApple, createDeezer, createSpotify } from './core/providers/catalogues';
 import type { MusicService } from './core/providers/music-service';
 
@@ -162,8 +162,8 @@ async function start() {
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
     }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
-    let appleCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
-    let yandexCovers: Promise<import('./core/providers/live-covers').LiveCoversApi> | undefined;
+    let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
+    let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {
       async find(track, signal) {
         if (/^(blob:|data:)/.test(track.artwork.url ?? '')) return undefined;
@@ -175,7 +175,7 @@ async function start() {
           if (video) return video;
         }
         if (settings.getSnapshot().liveCovers !== true || signal?.aborted) return undefined;
-        appleCovers ??= import('./core/providers/live-covers').then(module => module.createLiveCovers(http, { storage }));
+        appleCovers ??= import('./core/providers/covers/live-covers').then(module => module.createLiveCovers(http, { storage }));
         const covers = await appleCovers;
         signal?.throwIfAborted();
         return covers.find(track, signal);
@@ -194,7 +194,7 @@ async function start() {
     api.updates = createUpdates({ http, installed, platform: desktop ? desktop.platform === 'win32' ? 'windows-x64' : 'linux-appimage' : 'android', receivePrereleases: settings.getSnapshot().receivePrereleases === true, installer: createUpdateInstaller(), storage,
     });
     if (settings.getSnapshot().plugins === true && typeof Worker !== 'undefined') {
-      const [{ createPluginHost }, { spawnPluginWorker }, { createPluginCatalog }] = await Promise.all([import('./core/plugins/host'), import('./platform/plugins'), import('./core/plugins/catalog')]);
+      const [{ createPluginHost }, { spawnPluginWorker }, { createPluginCatalog }] = await Promise.all([import('./core/plugins/host'), import('./platform/system/plugins'), import('./core/plugins/catalog')]);
       api.pluginCatalog = createPluginCatalog(http);
       api.plugins = createPluginHost({ storage: storage ?? localStorage, extensions, player, library, http, spawn: spawnPluginWorker, diagnostics, locale: () => String(settings.getSnapshot().language ?? 'ru'), notify: text => window.dispatchEvent(new CustomEvent('app:notify', { detail: text })) });
     }

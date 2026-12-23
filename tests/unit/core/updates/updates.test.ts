@@ -178,7 +178,7 @@ describe('signed update trust and fallback', () => {
     expect(updates.getSnapshot().phase).toBe('available');
   });
   it('reads the manifest through the GitHub API with the raw media type, then jsDelivr, then raw.githubusercontent.com', async () => {
-    const { releaseFileUrls, repositoryHeaders } = await import('../../../../src/core/repository');
+    const { releaseFileUrls, repositoryHeaders } = await import('../../../../src/core/system/repository');
     const urls = releaseFileUrls('stable.json');
     expect(urls.map(url => new URL(url).hostname)).toEqual(['api.github.com', 'fastly.jsdelivr.net', 'raw.githubusercontent.com']);
     expect(repositoryHeaders(urls[0]!)).toEqual({ Accept: 'application/vnd.github.raw' }); expect(repositoryHeaders(urls[1]!)).toBeUndefined();

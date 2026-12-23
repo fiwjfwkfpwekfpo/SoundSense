@@ -1,6 +1,6 @@
 import type { SettingsApi } from '../api';
 import type { SettingsValues } from '../types';
-import { STORAGE_KEYS } from '../storage';
+import { STORAGE_KEYS } from '../system/storage';
 export const SETTINGS_STORAGE_KEY = STORAGE_KEYS.settings;
 export function createSettings(defaults: SettingsValues, storage?: Pick<Storage, 'getItem' | 'setItem'>): SettingsApi {
   let values = { ...defaults }; let persistent = !!storage;

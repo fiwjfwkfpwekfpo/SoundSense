@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanEnv, createUpdater, validateArtifact } from '../../../desktop/updater.mjs';
+import { cleanEnv, createUpdater, validateArtifact } from '../../../desktop/system/updater.mjs';
 
 /** A stand-in for an AppImage: ELF magic and the AppImage type 2 marker, then filler. */
 const image = (fill: string, size = 4096) => { const bytes = Buffer.alloc(size, fill); Buffer.from([0x7f, 0x45, 0x4c, 0x46]).copy(bytes, 0); Buffer.from([0x41, 0x49, 0x02]).copy(bytes, 8); return bytes; };

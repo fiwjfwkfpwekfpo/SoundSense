@@ -1,7 +1,7 @@
 import type { LibraryApi, PlayerApi } from '../api';
-import type { DiagnosticsApi } from '../diagnostics';
-import type { HttpClient } from '../http';
-import { HttpFailure } from '../http';
+import type { DiagnosticsApi } from '../diagnostics/diagnostics';
+import type { HttpClient } from '../system/http';
+import { HttpFailure } from '../system/http';
 import type { Extensions } from '../runtime';
 import type { Lyrics, Track, Unsubscribe } from '../types';
 import { networkAllowed, readPackage, validateScreen } from './manifest';

@@ -1,9 +1,9 @@
 import type { ImportApi, LibraryApi } from '../core/api';
-import type { EnvironmentApi } from '../core/environment';
+import type { EnvironmentApi } from '../core/system/environment';
 import type { ImportCollection, ImportJob, ImportIssue, ImportResult, ImportTrack } from '../core/importing/imports';
 import { ImportFailure, importErrorKinds } from '../core/importing/imports';
 import { matchTrack } from '../core/importing/matching';
-import { STORAGE_KEYS } from '../core/storage';
+import { STORAGE_KEYS } from '../core/system/storage';
 export function createImports(library: LibraryApi, environment: EnvironmentApi, storage?: Pick<Storage, 'getItem' | 'setItem'>): ImportApi {
   let job: ImportJob | null = null, timer: ReturnType<typeof setTimeout> | undefined, attempts = 0;
   let destinations: Record<string, string> = {};

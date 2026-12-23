@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { AlbumGroup } from '../../library-groups';
-  import { useModel } from '../../context.svelte';
+  import type { AlbumGroup } from './library-groups';
+  import { useModel } from '../../state/context.svelte';
   import Cover from './Cover.svelte';
   const ui = useModel();
   let { album }: { album: AlbumGroup } = $props();

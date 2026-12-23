@@ -21,7 +21,7 @@ collectInitialChunk('index.html');
 const optional = [
   'src/debug/runtime.ts', 'src/debug/diagnostics.ts', 'src/debug/Diagnostics.svelte',
   'src/debug/profiler.svelte.ts', 'src/debug/trace.svelte.ts', 'src/debug/TraceHud.svelte',
-  'src/core/plugins/host.ts', 'src/core/plugins/catalog.ts', 'src/ui/screens/Plugins.svelte',
+  'src/core/plugins/host.ts', 'src/core/plugins/catalog.ts', 'src/ui/screens/settings/Plugins.svelte',
 ];
 for (const key of optional) {
   const chunk = manifest[key];

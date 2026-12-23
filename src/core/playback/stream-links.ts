@@ -1,5 +1,5 @@
 import type { AudioStream } from '../audio/audio-engine';
-import type { DiagnosticsApi } from '../diagnostics';
+import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 import type { Track } from '../types';
 
 type Stored = AudioStream | string;

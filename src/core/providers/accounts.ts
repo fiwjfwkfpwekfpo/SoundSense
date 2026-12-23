@@ -1,5 +1,5 @@
-import type { HttpClient } from '../http';
-import { HttpFailure } from '../http';
+import type { HttpClient } from '../system/http';
+import { HttpFailure } from '../system/http';
 import { ImportFailure, classifyImportError } from '../importing/imports';
 
 export interface AccountState { phase: 'disconnected' | 'requesting' | 'waiting' | 'connected' | 'error'; userCode?: string; verificationUrl?: string; expiresAt?: number; name?: string; uid?: string; error?: ImportFailure }

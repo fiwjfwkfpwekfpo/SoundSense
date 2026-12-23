@@ -1,14 +1,14 @@
 import type { LibrarySnapshot, Lyrics, PlayerState, SearchFilters, SearchResults, SettingsValues, SettingValue, Track, TrackSort, Unsubscribe, Waveform } from './types';
 import type { ImportChoice, ImportCollection, ImportJob, ImportRequest, ImportSource } from './importing/imports';
 import type { MusicLink } from './providers/links';
-import type { EnvironmentApi } from './environment';
-import type { HapticsApi } from './haptics';
+import type { EnvironmentApi } from './system/environment';
+import type { HapticsApi } from './system/haptics';
 import type { Extensions } from './runtime';
 import type { LocalAudioMetadata, LocalFileSelection, LocalAudioFile, LocalScanProgress } from './library/local';
 import type { ChartsApi } from './library/charts';
 import type { ArtistsApi } from './library/artists';
 import type { UpdatesApi } from './updates/updates';
-import type { DiagnosticsApi } from './diagnostics';
+import type { DiagnosticsApi } from './diagnostics/diagnostics';
 export interface LibraryApi {
   getSnapshot(): LibrarySnapshot;
   subscribe(listener: (snapshot: LibrarySnapshot) => void): Unsubscribe;
@@ -146,5 +146,5 @@ export interface AppApi {
   };
   capabilities?: { downloads: boolean; soundProcessing: boolean };
   /** Animated covers (Apple Music motion artwork). */
-  liveCovers?: import('./providers/live-covers').LiveCoversApi;
+  liveCovers?: import('./providers/covers/live-covers').LiveCoversApi;
 }

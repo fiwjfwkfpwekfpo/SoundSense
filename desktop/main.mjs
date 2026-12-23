@@ -4,17 +4,17 @@ import { hostname } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { join, normalize, relative, isAbsolute, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appPaths } from './paths.mjs';
-import { createStateStore } from './state.mjs';
-import { createSecrets } from './secrets.mjs';
-import { createHttp } from './http.mjs';
-import { createFiles } from './files.mjs';
-import { mediaHandler } from './media.mjs';
-import { createWaveforms, streamBytes } from './waveform.mjs';
-import { createMusicCache } from './music-cache.mjs';
-import { integrate, unintegrate } from './integration.mjs';
-import { linkCaches } from './caches.mjs';
-import { createUpdater } from './updater.mjs';
+import { appPaths } from './storage/paths.mjs';
+import { createStateStore } from './storage/state.mjs';
+import { createSecrets } from './storage/secrets.mjs';
+import { createHttp } from './system/http.mjs';
+import { createFiles } from './storage/files.mjs';
+import { mediaHandler } from './media/media.mjs';
+import { createWaveforms, streamBytes } from './media/waveform.mjs';
+import { createMusicCache } from './media/music-cache.mjs';
+import { integrate, unintegrate } from './system/integration.mjs';
+import { linkCaches } from './storage/caches.mjs';
+import { createUpdater } from './system/updater.mjs';
 /*
  * SoundSense desktop (Electron). The window runs the same Svelte app as Android; this process
  * only provides what a browser page cannot do itself: files on disk, network without CORS,
@@ -29,7 +29,7 @@ const log = process.env.SS_DESKTOP_LOG ? (...args) => console.log('[desktop]', .
 
 // Folders must be set before anything touches userData (SPEC §15). Chromium storage
 // (localStorage, IndexedDB) is app data. Electron ignores --disk-cache-dir and the 'cache' path, so on Linux
-// Chromium's cache folders inside data/chromium are links into the cache folder (desktop/caches.mjs).
+// Chromium's cache folders inside data/chromium are links into the cache folder (desktop/storage/caches.mjs).
 const paths = appPaths();
 app.setName('SoundSense');
 app.setPath('userData', join(paths.data, 'chromium'));
@@ -42,7 +42,7 @@ app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 app.userAgentFallback = app.userAgentFallback.replace(/\s(SoundSense|soundsense|Electron)\/\S+/g, '');
 if (process.platform === 'linux') app.setDesktopName('soundsense.desktop');
 
-// Menu entry and icons for the AppImage (desktop/integration.mjs). Flags: `--integrate` forces it
+// Menu entry and icons for the AppImage (desktop/system/integration.mjs). Flags: `--integrate` forces it
 // and exits, `--remove-integration` removes what it wrote and exits; SS_NO_INTEGRATION=1 turns the automatic step off.
 const iconsFolder = join(here, 'icons');
 if (process.platform === 'linux') {
@@ -71,7 +71,7 @@ const files = createFiles(paths, () => window, options => /^https:/.test(options
   ? streamBytes(options.uri, options.headers, AbortSignal.timeout(180000)) : music.bytes(options.id));
 // Windows: only the installed build updates itself; the portable one (electron-builder sets PORTABLE_EXECUTABLE_FILE) does not.
 const updater = createUpdater({ cache: paths.cache, appImage: process.platform === 'linux' ? process.env.APPIMAGE : undefined, windowsInstall: process.platform === 'win32' && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE, fetch: (url, options) => net.fetch(url, options), onProgress: value => window?.webContents.send('updates:progress', value), quit: () => app.quit() });
-// Listened and downloaded tracks: <cache>/tracks (desktop/music-cache.mjs).
+// Listened and downloaded tracks: <cache>/tracks (desktop/media/music-cache.mjs).
 const music = createMusicCache({ directory: join(paths.cache, 'tracks'), fetch: (url, options) => net.fetch(url, options), onChange: value => window?.webContents.send('cache:change', value) });
 const waves = createWaveforms(paths, value => window?.webContents.send('waves:progress', value), music);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };

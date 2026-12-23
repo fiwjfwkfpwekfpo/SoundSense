@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useModel } from '../../context.svelte';
+  import { useModel } from '../../state/context.svelte';
   import { formatTime } from '../../../core/format';
   import Button from '../../components/common/Button.svelte';
   import Cover from '../../components/library/Cover.svelte';

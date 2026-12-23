@@ -4,7 +4,7 @@ import { after, digest, fingerprint, isGone, newerHere, normalizeCode, pairingCo
 import type { Meta, Stamp } from './merge';
 /*
  * Device-to-device sync (SPEC §9, "напрямую"). Devices of one group meet through a signalling
- * server and then talk directly (WebRTC data channel, see src/platform/sync-transport.ts).
+ * server and then talk directly (WebRTC data channel, see src/platform/sync/sync-transport.ts).
  * A pairing code (8 characters, 5 minutes) hands the group key to a new device; every connection
  * then proves it knows the key (HMAC challenge) before anything else is accepted.
  * On connect the devices compare one digest per collection and exchange only what differs;
@@ -74,7 +74,7 @@ interface Options {
   subscribePlayer?(listener: () => void): () => void;
   play?(track: Track, position: number, playing: boolean): void;
   now?(): number;
-  diagnostics?: import('../diagnostics').DiagnosticsApi;
+  diagnostics?: import('../diagnostics/diagnostics').DiagnosticsApi;
   /** Listening stats: one chunk of listens per device and day. Every device writes only its own chunks. */
   stats?: Pick<import('../library/stats').StatsApi, 'syncValues' | 'applyRemote' | 'subscribe'>;
 }

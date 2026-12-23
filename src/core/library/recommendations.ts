@@ -1,5 +1,5 @@
-import type { HttpClient } from '../http';
-import { getJson } from '../http';
+import type { HttpClient } from '../system/http';
+import { getJson } from '../system/http';
 import type { LibraryApi } from '../api';
 import type { Track, Unsubscribe } from '../types';
 

@@ -1,5 +1,5 @@
 import { parseMusicLink } from '../providers/links';
-import { getJson, type HttpClient } from '../http';
+import { getJson, type HttpClient } from '../system/http';
 import { recordingIdentity } from './matching';
 import type { MusicService } from '../providers/music-service';
 import type { Track, TrackSource } from '../types';

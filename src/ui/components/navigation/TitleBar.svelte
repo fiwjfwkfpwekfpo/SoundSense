@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { desktop } from '../../../platform/desktop';
-  import { useModel } from '../../context.svelte';
+  import { desktop } from '../../../platform/system/desktop';
+  import { useModel } from '../../state/context.svelte';
   import Icon from '../../icons/Icon.svelte';
   /* The desktop window is frameless: this strip moves it, its buttons minimise, maximise and close. */
   const ui = useModel();
