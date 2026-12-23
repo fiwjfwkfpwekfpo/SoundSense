@@ -16,6 +16,7 @@ import type { ImportJob } from '../core/importing/imports';
 import type { EnvironmentState } from '../core/environment';
 import type { UpdateState } from '../core/updates/updates';
 import { defaultSettings } from './settings/schema';
+import { visibility } from './visibility.svelte';
 const CONTEXT = Symbol('app-context');
 export interface PlayerClock { position: number; at: number; playing: boolean; crossfade?: PlayerState['crossfade']; sleepTimer?: PlayerState['sleepTimer'] }
 function clockOf(state: PlayerState): PlayerClock { return { position: state.position, at: performance.now(), playing: state.playing && !state.resolving, crossfade: state.crossfade, sleepTimer: state.sleepTimer }; }
@@ -57,7 +58,12 @@ export class UiModel {
   recommendationState = $state.raw<import('../core/library/recommendations').RecommendationState>();
   audioState = $state.raw<import('../core/audio/audio-settings').AudioSettingsState>();
   offlineState = $state.raw<import('../core/library/offline').OfflineState>();
-  cachedTracks = $derived(new Set(this.offlineState?.entries.filter(entry => entry.state === 'complete' && entry.manual === false).map(entry => entry.id)));
+  private cached: ReadonlySet<string> = new Set();
+  /** The same set while its contents are the same: download progress arrives many times a second. */
+  cachedTracks = $derived.by(() => {
+    const ids = (this.offlineState?.entries ?? []).filter(entry => entry.state === 'complete' && entry.manual === false).map(entry => entry.id);
+    return ids.length === this.cached.size && ids.every(id => this.cached.has(id)) ? this.cached : this.cached = new Set(ids);
+  });
   pendingMatch = $state<{ index: number; kind: 'uncertain' | 'missing' } | null>(null);
   scrollElement = $state<HTMLElement>();
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -83,17 +89,20 @@ export class UiModel {
       window.addEventListener('app:notify', notify);
       this.subscriptions.push(() => window.removeEventListener('app:notify', notify));
     }
+    this.subscriptions.push($effect.root(() => { $effect(() => { if (!visibility.hidden) this.clock = clockOf(api.player.getSnapshot()); }); }));
     if (api.audioSettings) { this.audioState = api.audioSettings.getSnapshot(); this.subscriptions.push(api.audioSettings.subscribe(value => this.audioState = value)); }
     if (api.offline) { this.offlineState = api.offline.getSnapshot(); this.subscriptions.push(api.offline.subscribe(value => this.offlineState = value)); }
     if (api.recommendations) { this.recommendationState = api.recommendations.getSnapshot(); this.subscriptions.push(api.recommendations.subscribe(value => this.recommendationState = value)); }
     if (api.updates) { this.updateState = api.updates.getSnapshot(); this.subscriptions.push(api.updates.subscribe(value => { this.updateState = value; this.followUpdate(value); })); }
   }
   private acceptPlayer(state: PlayerState) {
-    const previous = this.player;
+    const previous = this.player, tick = !!previous && sameStructure(previous, state);
+    // Nobody sees the clock of a hidden window: about once a second and on seeks is enough there.
+    if (tick && visibility.hidden && Math.abs(state.position - this.clock.position) < .9) return;
     this.clock = clockOf(state);
     // Ticks only move the clock. Replacing `player` would re-run every
     // component that reads queue, flags, or the active track 12 times a second.
-    if (previous && sameStructure(previous, state)) return;
+    if (tick) return;
     if (state.notice && state.notice.id !== previous?.notice?.id) this.notify(state.notice.key, { from: this.t(`source.${state.notice.from ?? 'sc'}`), to: this.t(`source.${state.notice.to ?? 'yt'}`) });
     this.player = state;
   }

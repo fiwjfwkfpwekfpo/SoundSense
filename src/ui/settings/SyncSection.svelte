@@ -13,8 +13,13 @@
   onMount(() => {
     const sync = ui.api.sync; if (!sync) return;
     const unsubscribe = sync.subscribe(value => { current = value; if (value.linked && !value.joining) entering = false; });
-    const timer = setInterval(() => clock = Date.now(), 1000);
-    return () => { unsubscribe(); clearInterval(timer); sync.stopCode(); };
+    return () => { unsubscribe(); sync.stopCode(); };
+  });
+  let counting = $derived(!!current?.linking && 'code' in current.linking);
+  $effect(() => {
+    if (!counting) return;
+    clock = Date.now(); const timer = setInterval(() => clock = Date.now(), 1000);
+    return () => clearInterval(timer);
   });
   const remaining = (until: number) => { const seconds = Math.max(0, Math.round((until - clock) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
   const when = (time: number) => new Date(time).toLocaleString(String(ui.settings.values.language) === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

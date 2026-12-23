@@ -21,7 +21,8 @@
   let visible = $derived(rows.filter(row => !query.trim() || `${row.file.name} ${row.track?.title ?? ''} ${row.track?.artist.name ?? ''} ${row.file.path ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   let chosen = $derived(rows.flatMap(row => row.track && selected.has(row.id) ? [row.track] : []));
   let duration = $derived(chosen.reduce((total, track) => total + track.duration, 0));
-  let existing = $derived(chosen.filter(track => ui.library?.tracks.some(old => old.id === track.id)).length);
+  let owned = $derived(new Set(ui.library?.tracks.map(track => track.id)));
+  let existing = $derived(chosen.filter(track => owned.has(track.id)).length);
   let unreadable = $derived(rows.filter(row => !row.track).length);
   let allVisible = $derived(visible.some(row => row.track) && visible.every(row => !row.track || selected.has(row.id)));
   $effect(() => { onchange(chosen, name || ui.t('source.local')); });

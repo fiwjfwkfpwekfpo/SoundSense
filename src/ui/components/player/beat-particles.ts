@@ -1,7 +1,7 @@
 type Spark = { x: number; y: number; vx: number; vy: number; life: number; age: number; size: number };
 
 export function createBeatParticles(root: HTMLElement, canvas: HTMLCanvasElement) {
-  let particles: Spark[] = [], lastBeat = 0;
+  let particles: Spark[] = [], lastBeat = 0, blank = true;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const accentColor = () => {
     const styles = getComputedStyle(root);
@@ -22,11 +22,12 @@ export function createBeatParticles(root: HTMLElement, canvas: HTMLCanvasElement
     if (particles.length > 220) particles.splice(0, particles.length - 220);
   }
   function draw(dt: number) {
+    if (blank && !particles.length) return;
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== w) canvas.width = w; if (canvas.height !== h) canvas.height = h;
     const context = canvas.getContext('2d'); if (!context) return;
     context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h);
-    if (!particles.length) return;
+    blank = !particles.length; if (blank) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.globalCompositeOperation = 'lighter'; context.fillStyle = accent;
     particles = particles.filter(spark => {
       spark.age += dt; if (spark.age >= spark.life) return false;

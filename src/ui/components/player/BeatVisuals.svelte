@@ -1,24 +1,27 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { useModel } from '../../context.svelte';
+  import { visibility } from '../../visibility.svelte';
   import { debugHooks } from '../../../core/debug-hooks';
   /**
    * Beat visuals of the player: a glow that pulses with the bass and sparks that fly off
    * the cover on strong beats. Both read the track's bass energy (device analysis, 20
    * frames per second) at the audio clock. Only transform/opacity of one element and a
-   * small canvas change per frame; nothing runs while paused, hidden or switched off.
+   * small canvas change per frame; nothing runs while paused, hidden, switched off
+   * or without an analysis to follow.
    */
   const ui = useModel();
   const FPS = 20;
   let glow = $state<HTMLDivElement>(), canvas = $state<HTMLCanvasElement>(), root: HTMLDivElement;
   let pulse = $derived(ui.settings.values.beatPulse === true);
   let sparks = $derived(ui.settings.values.beatParticles === true);
+  let trackId = $derived(ui.track?.id), playing = $derived(ui.clock.playing);
   let rhythm: Uint8Array | undefined, rhythmTrack = '';
   $effect(() => {
-    const id = ui.track?.id; rhythm = undefined; rhythmTrack = id ?? '';
+    const id = trackId; rhythm = undefined; rhythmTrack = id ?? '';
     if (!id || !(pulse || sparks) || !ui.api.library.getRhythm) return;
     const controller = new AbortController();
-    void ui.api.library.getRhythm(id, controller.signal).then(value => { if (!controller.signal.aborted && rhythmTrack === id) rhythm = value; }).catch(() => {});
+    void ui.api.library.getRhythm(id, controller.signal).then(value => { if (!controller.signal.aborted && rhythmTrack === id) { rhythm = value; start(); } }).catch(() => {});
     return () => controller.abort();
   });
 
@@ -69,15 +72,13 @@
       glow.style.transform = `scale(${(1 + level * .1).toFixed(4)})`;
     } else level = 0;
     particles?.draw(dt);
-    if (clock.playing || particles?.count || level > .01) frame = requestAnimationFrame(tick); else last = 0;
+    if (clock.playing && (rhythm || debugHooks.beat) || particles?.count || level > .01) frame = requestAnimationFrame(tick); else last = 0;
   }
-  const start = () => { if (!frame && (pulse || sparks) && !document.hidden) frame = requestAnimationFrame(tick); };
-  $effect(() => { void ui.clock.playing; void pulse; void sparks; void ui.track?.id; void ui.appearance; particles?.refreshColor(); start(); });
-  onMount(() => {
-    const visible = () => { if (document.hidden) { cancelAnimationFrame(frame); frame = 0; last = 0; } else start(); };
-    document.addEventListener('visibilitychange', visible);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', visible); };
-  });
+  const start = () => { if (!frame && (pulse || sparks) && !visibility.hidden) frame = requestAnimationFrame(tick); };
+  const stop = () => { cancelAnimationFrame(frame); frame = 0; last = 0; };
+  $effect(() => { void ui.appearance; particles?.refreshColor(); });
+  $effect(() => { void playing; void pulse; void sparks; void trackId; if (visibility.hidden) stop(); else start(); });
+  onDestroy(stop);
 </script>
 <div class="beat" bind:this={root} aria-hidden="true">
   {#if pulse}<div class="glow" bind:this={glow}></div>{/if}

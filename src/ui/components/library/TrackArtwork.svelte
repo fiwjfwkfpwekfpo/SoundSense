@@ -11,7 +11,8 @@
   let { dragX = 0, dragY = 0 }: { dragX?: number; dragY?: number } = $props();
   const ui = useModel();
   const uid = $props.id();
-  let liveCover = $derived(ui.api.liveCovers && (ui.settings.values.liveCovers || ui.settings.values.liveCoversYandex) ? import('./LiveCover.svelte') : undefined);
+  let liveCovers = $derived(!!ui.api.liveCovers && !!(ui.settings.values.liveCovers || ui.settings.values.liveCoversYandex));
+  let liveCover = $derived(liveCovers ? import('./LiveCover.svelte') : undefined);
   let transition = $derived(ui.player?.transition);
   let elapsed = $state(1);
   let currentElement = $state<HTMLDivElement>(), outgoingElement = $state<HTMLDivElement>();

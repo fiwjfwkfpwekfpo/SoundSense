@@ -1,5 +1,6 @@
 import type { AppApi } from '../core/api';
 import { APP_VERSION } from '../core/updates/version';
+import { countFrameRequests, readResources } from './resources';
 
 /**
  * UI profiler for field reports. While recording it measures, per user action
@@ -84,7 +85,15 @@ export class Profiler {
     const events = this.api.extensions.events;
     this.disposers.push(events.on('source:resolve', result => this.record('resolve', { trackId: result.trackId, provider: result.provider, outcome: result.outcome, ms: result.ms, reason: result.reason ?? null })));
     this.disposers.push(events.on('track:change', change => this.record('track.change', { trackId: change.trackId, previous: change.previous })));
-    const memory = () => { const value = (performance as Performance & { memory?: { usedJSHeapSize: number; totalJSHeapSize: number } }).memory; if (value) this.record('memory', { usedMb: Math.round(value.usedJSHeapSize / 1048576), totalMb: Math.round(value.totalJSHeapSize / 1048576), dom: document.getElementsByTagName('*').length }); };
+    const place = () => ({ route: this.context().route, overlay: this.context().overlay });
+    const memory = () => { const value = (performance as Performance & { memory?: { usedJSHeapSize: number; totalJSHeapSize: number } }).memory; this.record('memory', { ...(value ? { usedMb: Math.round(value.usedJSHeapSize / 1048576), totalMb: Math.round(value.totalJSHeapSize / 1048576) } : {}), ...readResources(), ...place() }); };
+    // One second after the app went out of sight: whatever is still moving there works for nobody.
+    const away = (event: Event) => {
+      if (event.type === 'visibilitychange' && !document.hidden) return;
+      void countFrameRequests(1000, loop).then(frameRequests => { if (this.recording) this.record('hidden', { ...readResources(), hidden: true, frameRequests, ...place() }, frameRequests ? 'warn' : 'info'); });
+    };
+    document.addEventListener('visibilitychange', away); window.addEventListener('app:window-hidden', away);
+    this.disposers.push(() => { document.removeEventListener('visibilitychange', away); window.removeEventListener('app:window-hidden', away); });
     memory(); this.memoryTimer = setInterval(memory, 15000);
   }
 

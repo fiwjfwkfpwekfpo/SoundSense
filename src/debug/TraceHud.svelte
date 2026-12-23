@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { useModel } from '../ui/context.svelte';
   import type { BeatPoint } from './trace.svelte';
   /** Live clock and animation counters plus the beat detector graph. */
   const ui = useModel();
   let canvas = $state<HTMLCanvasElement>(), collapsed = $state(false);
   const hud = $derived(ui.trace?.hudState);
-  onMount(() => {
+  $effect(() => {
+    if (!canvas) return;
     let frame = 0;
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const points = ui.trace?.beatPoints, target = canvas; if (!target || !points || !ui.trace?.beat || collapsed) return;
+      const points = ui.trace?.beatPoints, target = canvas; if (!target || !points) return;
       const ratio = Math.min(devicePixelRatio || 1, 2), w = Math.round(target.clientWidth * ratio), h = Math.round(target.clientHeight * ratio);
       if (target.width !== w) target.width = w; if (target.height !== h) target.height = h;
       const context = target.getContext('2d'); if (!context) return;

@@ -53,13 +53,20 @@
   }
   /** Screen x of the strip's left edge when the playhead is at `seconds`. */
   const stripX = (seconds: number) => width / 2 - seconds * speed() + (strip?.left ?? 0);
+  const stripWidth = () => width + MARGIN_BARS * pitch + 4 * pitch;
   function build(seconds: number) {
     if (!restCanvas || !width || !height || !duration) return;
-    const center = width / 2, from = Math.max(0, Math.floor((seconds * speed() - center) / pitch) - 2), stripWidth = width + MARGIN_BARS * pitch + 4 * pitch;
+    const center = width / 2, from = Math.max(0, Math.floor((seconds * speed() - center) / pitch) - 2);
     strip = { from, seconds, left: from * pitch };
     const look = tokensOnce();
-    paintStrip(restCanvas, look.rest, from, stripWidth); paintStrip(playedCanvas, look.played, from, stripWidth); paintStrip(ghostCanvas, look.played, from, stripWidth);
+    paintStrip(restCanvas, look.rest, from, stripWidth()); paintStrip(playedCanvas, look.played, from, stripWidth());
     animate(seconds);
+  }
+  /** The scrub shadow repeats the played strip, so it is drawn only for a strip that is being scrubbed. */
+  let ghostStrip: object | null = null;
+  function paintGhost() {
+    if (!strip || ghostStrip === strip) return;
+    ghostStrip = strip; paintStrip(ghostCanvas, tokensOnce().played, strip.from, stripWidth());
   }
   /** One linear slide covering the strip's spare width; its time is media time from strip start. */
   function animate(seconds: number) {
@@ -104,13 +111,13 @@
     align(preview, true);
     const center = width / 2, actual = Math.max(-1, Math.min(width + 1, center + (Math.max(0, Math.min(duration, position)) - preview) * speed()));
     const from = Math.min(center, actual), to = Math.max(center, actual);
-    if (to - from > .5 && ghostClip) { ghostClip.style.display = ''; ghostClip.style.clipPath = `inset(0 ${width - to}px 0 ${from}px)`; ghostCanvas.style.transform = `translate3d(${stripX(preview)}px,0,0)`; }
+    if (to - from > .5 && ghostClip) { paintGhost(); ghostClip.style.display = ''; ghostClip.style.clipPath = `inset(0 ${width - to}px 0 ${from}px)`; ghostCanvas.style.transform = `translate3d(${stripX(preview)}px,0,0)`; }
     else ghostClip?.style.setProperty('display', 'none');
     const text = formatTime(preview); if (text !== timeText) timeText = text;
   }
   let frame = 0;
   let progressMode = $derived((ui.appearance.elements.waveform ?? ui.appearance.groups.waveform).progress);
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; strip = null; build(preview ?? current()); }); };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; strip = null; build(preview ?? current()); if (preview !== null) place(); }); };
   $effect(() => { void values; void revision; void total; void duration; void height; void progressMode; schedule(); });
   // A new track never inherits a scrub preview or its shadow.
   $effect(() => { void waveKey; untrack(() => { if (!gesture) { preview = null; ghostClip?.style.setProperty('display', 'none'); } }); });
