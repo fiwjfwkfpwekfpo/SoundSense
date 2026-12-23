@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.6.3 — 23 декабря 2026
+
+- Небольшие изменения интерфейса. <!-- en: Small interface changes. -->
+
 ## 1.6.2 — 23 декабря 2026
 
 - Добавлена пословная подсветка для большего числа песен. <!-- en: Added word-by-word highlighting for more songs. -->

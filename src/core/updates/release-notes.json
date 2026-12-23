@@ -1,33 +1,19 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "android": {
     "ru": [
-      "Добавлена пословная подсветка для большего числа песен.",
-      "Исправлены обложки, которые не загружались при плохой сети.",
-      "Исправлена синхронизация лайков и плейлистов после сбоя.",
-      "Оптимизирована работа в фоне."
+      "Небольшие изменения интерфейса."
     ],
     "en": [
-      "Added word-by-word highlighting for more songs.",
-      "Fixed covers that did not load on a poor network.",
-      "Fixed likes and playlists sync after a crash.",
-      "Optimized background work."
+      "Small interface changes."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлена пословная подсветка для большего числа песен.",
-      "Исправлен интерфейс в маленьких и низких окнах.",
-      "Исправлены обложки, которые не загружались при плохой сети.",
-      "Исправлена синхронизация лайков и плейлистов после сбоя.",
-      "Оптимизирована работа свёрнутого приложения."
+      "Небольшие изменения интерфейса."
     ],
     "en": [
-      "Added word-by-word highlighting for more songs.",
-      "Fixed the interface in small and low windows.",
-      "Fixed covers that did not load on a poor network.",
-      "Fixed likes and playlists sync after a crash.",
-      "Optimized the app while it is minimized."
+      "Small interface changes."
     ]
   }
 }
