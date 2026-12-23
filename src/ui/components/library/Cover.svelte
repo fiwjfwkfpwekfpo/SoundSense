@@ -14,10 +14,50 @@
   let offset = $derived(artwork.seed % 35);
   let image = $state(untrack(() => source ? peekArtwork(source) : ''));
   let decoded = $state(!!untrack(() => image));
-  $effect(() => { const uri = source; if (!uri) { image = ''; decoded = false; return; } const cached = peekArtwork(uri); if (cached) { image = cached; decoded = true; return; } decoded = false; let cancelled = false; void loadArtwork(uri).then(async result => { if (!cancelled) { image = result.url; await tick(); requestAnimationFrame(() => { if (!cancelled) decoded = true; }); } }).catch(() => { if (!cancelled) image = ''; }); return () => { cancelled = true; }; });
+  const RETRY_DELAYS = [2000, 5000, 15000, 30000, 60000];
+  let imageFailed: (() => void) | undefined;
+  // The large cover and its thumbnail are separate requests, so either can fail alone.
+  $effect(() => {
+    const uri = source, large = full, other = artwork.url ? large ? thumbnailUrl(artwork.url) : artwork.url : '';
+    if (!uri) { image = ''; decoded = false; return; }
+    let cancelled = false, loaded = false, visible = false, attempt = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (url: string) => { image = url; decoded = visible = true; };
+    const reveal = async (url: string) => {
+      if (visible) { image = url; return; }
+      image = url; visible = true; await tick();
+      requestAnimationFrame(() => { if (!cancelled) decoded = true; });
+    };
+    const load = () => {
+      clearTimeout(timer);
+      if (large && other !== uri && !visible) void loadArtwork(other).then(result => { if (!cancelled && !loaded) void reveal(result.url); }).catch(() => {});
+      void loadArtwork(uri).then(result => { if (!cancelled) { loaded = true; void reveal(result.url); } }).catch(fail);
+    };
+    const online = () => { if (!loaded) { attempt = 0; load(); } };
+    const fail = () => {
+      if (cancelled) return;
+      loaded = false;
+      if (!visible) { const substitute = other === uri ? '' : peekArtwork(other); if (substitute) show(substitute); else { image = ''; decoded = false; } }
+      const delay = RETRY_DELAYS[attempt++];
+      clearTimeout(timer); if (delay) timer = setTimeout(load, delay);
+      window.addEventListener('online', online);
+    };
+    imageFailed = () => {
+      image = ''; decoded = visible = false;
+      if (loaded) fail();
+    };
+    const cached = peekArtwork(uri);
+    if (cached) { loaded = true; show(cached); }
+    else {
+      decoded = false;
+      const small = large && other !== uri ? peekArtwork(other) : '';
+      if (small) show(small);
+      load();
+    }
+    return () => { cancelled = true; clearTimeout(timer); window.removeEventListener('online', online); };
+  });
 </script>
 <div class="cover" class:round aria-hidden="true" data-artwork-key={`${artwork.seed}-${artwork.variant}-${artwork.url ?? ''}`}>
-  {#if image}<img class:decoded src={image} alt="" decoding="async" draggable="false" onerror={() => image = ''} />{:else}
+  {#if image}<img class:decoded src={image} alt="" decoding="async" draggable="false" onerror={() => imageFailed?.()} />{:else}
   {#key `${artwork.seed}-${artwork.variant}`}
   <svg data-motion-group="cover" transition:motionTransition={{ group: 'cover', enabled: mounted && animate }} viewBox="0 0 360 360" preserveAspectRatio="xMidYMid slice">
     <defs>
