@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ready, openPlayer } from '../helpers';
+import { ready, openPlayer, desktopWindow } from '../helpers';
 import { createData } from '../../../src/mock/data';
 test('swiping the mini player animates the complete card and an upward swipe opens the player', async ({ page }) => {
   await ready(page); const mini = page.getByTestId('mini-player');
@@ -249,14 +249,7 @@ test('a wide desktop keeps the lyrics pane open during an upward artwork drag', 
   });
   try {
     const window = await desktop.newPage();
-    await window.addInitScript(() => {
-      const state: Record<string, string> = { ss_settings_v1: JSON.stringify({ onboardingDone: true }) };
-      Object.assign(globalThis, { soundsenseDesktop: { platform: 'linux', onFlush() {}, state: {
-        read: async () => ({ ...state }),
-        write: async (key: string, value: string) => { state[key] = value; },
-        remove: async (key: string) => { delete state[key]; },
-      } } });
-    });
+    await desktopWindow(window);
     await window.goto('/?demo=1');
     const bar = window.getByTestId('player-bar');
     await bar.getByRole('button', { name: 'Открыть плеер' }).first().click();

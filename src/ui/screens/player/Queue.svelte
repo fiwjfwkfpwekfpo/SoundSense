@@ -3,6 +3,7 @@
   import { useModel } from '../../state/context.svelte';
   import { motionTransition } from '../../appearance/motion/runtime';
   import TrackRow from '../../components/library/TrackRow.svelte';
+  import { layout } from '../../state/layout.svelte';
   import VirtualList from '../../components/library/VirtualList.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   import Icon from '../../icons/Icon.svelte';
@@ -58,10 +59,10 @@
     <div class="next-heading"><h2>{ui.t('queue.next')} <span>{upcoming.length}</span></h2><button disabled={!upcoming.length} onclick={() => ui.api.player.clearUpcoming()}>{ui.t('queue.clear')}</button></div><p class="hint">{ui.t('queue.hint')}</p>
     <VirtualList animateChanges items={upcoming} itemKey={entry => entry.id} {scroller}>{#snippet children(entry, index)}{@const track = ui.api.library.getTrack(entry.trackId)}{#if track}<div role="group" class="queue-row" class:dragging={dragging === entry.id} data-queue-id={entry.id} data-queue-index={(ui.player?.currentIndex ?? 0) + 1 + index} onpointerdown={event => swipeDown(event, entry.id)} onpointermove={swipeMove} style:transform={`translateX(${swipeId === entry.id ? swipeX : 0}px)`}><TrackRow {track} menu={false} onplay={() => { if (swipeX > -20) ui.api.player.skipTo(entry.id); }} /><button class="icon-button grip" aria-label={ui.t('queue.move', { title: track.title })} onpointerdown={event => { event.preventDefault(); dragging = entry.id; ui.api.haptics.pulse(); }} onkeydown={event => reorder(event, entry.id, (ui.player?.currentIndex ?? 0) + 1 + index)}><Icon name="grip" size="s" /></button></div>{/if}{/snippet}</VirtualList>{#if !upcoming.length}<EmptyState title={ui.t('queue.empty')} description={ui.t('queue.emptySub')} icon="queue" />{/if}
   </div>
-<Dock /></section>
+<Dock nav={!ui.sideNav} bar={layout.wide} /></section>
 <style>
-  .overlay-screen { position: absolute; inset: 0; z-index: var(--z-player); background: var(--color-bg); }
-  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--space-4); animation: none; }
+  .overlay-screen { position: absolute; inset: 0; z-index: var(--z-player); background: var(--color-bg); --dock-left: 0px; --content-width: 760px; }
+  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--space-4); animation: none; scrollbar-width: none; }
   .overlay-header { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); }
   .current { border-bottom: var(--border-width) solid var(--color-border); padding: var(--space-3) 0 var(--space-5); }

@@ -81,3 +81,14 @@ export async function importFiles(page: Page, paths = ['one.mp3', 'two.flac', 'b
   await (await chooserPromise).setFiles(paths.map(path => resolve('tests/fixtures/audio', path)));
   await expect(page.getByTestId('local-preview')).toBeVisible();
 }
+/** Stands in for the Electron bridge: the page lays itself out like the desktop app. */
+export async function desktopWindow(page: Page) {
+  await page.addInitScript(() => {
+    const state: Record<string, string> = { ss_settings_v1: JSON.stringify({ onboardingDone: true }) };
+    Object.assign(globalThis, { soundsenseDesktop: { platform: 'linux', onFlush() {}, state: {
+      read: async () => ({ ...state }),
+      write: async (key: string, value: string) => { state[key] = value; },
+      remove: async (key: string) => { delete state[key]; },
+    } } });
+  });
+}

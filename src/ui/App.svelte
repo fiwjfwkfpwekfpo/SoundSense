@@ -53,12 +53,11 @@
   let route = $derived(ui.nav.state.route);
   // Restore scroll only when the visible history entry changes, not on sheets, overlays or playback.
   let entryKey = $derived(ui.nav.entryKey);
-  // Desktop: tabs on the left (default) or at the bottom, as chosen in Settings → Appearance.
-  let sideNav = $derived(isDesktop() && ui.settings.values.navPosition !== 'bottom');
+  let sideNav = $derived(ui.sideNav);
   // Wide desktop window: player bar under the content and a two-column full-screen player.
   let wide = $derived(layout.wide);
-  // In the wide layout the lyrics live in the right column of the player: open that instead.
-  $effect(() => { if (wide && ui.nav.overlay === 'lyrics') untrack(() => { ui.nav.back(); if (ui.nav.overlay !== 'player') ui.nav.open('player'); }); });
+  // With two columns the lyrics live in the right column of the player: open that instead.
+  $effect(() => { if (layout.split && ui.nav.overlay === 'lyrics') untrack(() => { ui.nav.back(); if (ui.nav.overlay !== 'player') ui.nav.open('player'); }); });
   let playbackActive = $derived(!!ui.player?.playing);
   let overlapActive = $derived(!!ui.player?.crossfade);
   let sheetOpen = $derived(!!ui.nav.state.sheet);
@@ -204,7 +203,7 @@
 </div></div>
 <style>
   .stage { height: 100%; width: 100%; display: flex; justify-content: center; align-items: center; background: var(--color-stage); }
-  .device { position: relative; width: 100%; height: 100dvh; background: var(--color-bg); overflow: hidden; isolation: isolate; box-shadow: var(--shadow-shell); }
+  .device { position: relative; width: 100%; height: 100dvh; background: var(--color-bg); overflow: clip; isolation: isolate; box-shadow: var(--shadow-shell); }
   .main-scroll[aria-hidden="true"] { content-visibility: hidden; }
   .main-scroll { position: absolute; z-index: var(--z-content); inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .main-scroll::-webkit-scrollbar { display: none; }
@@ -214,7 +213,7 @@
   .device.framed { --inset-top: var(--titlebar-height); }
   .device.nav-left { --side-nav-width: 216px; }
   .device.nav-left .main-scroll { left: calc(var(--side-nav-width) + var(--inset-left)); }
-  @media (max-width: 760px) { .device.nav-left { --side-nav-width: calc(var(--touch-size) + var(--space-4)); } }
+  @media (max-width: 1000px) { .device.nav-left { --side-nav-width: calc(var(--touch-size) + var(--space-4)); } }
   /* The bar sits under the content, next to the menu, which then runs the full height. */
   .device.nav-left.wide { --dock-left: var(--side-nav-width); --side-nav-bottom: 0px; }
   .overlay-host { position: absolute; inset: 0; z-index: var(--z-player); pointer-events: none; }

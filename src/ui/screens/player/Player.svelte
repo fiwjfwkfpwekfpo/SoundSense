@@ -54,7 +54,7 @@
   const y = createSpring(0, value => dragY = value);
   let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean } | undefined;
   let lastTap: { time: number; x: number; y: number } | undefined;
-  let wide = $derived(layout.wide);
+  let split = $derived(layout.split);
   function down(event: PointerEvent) {
     if (!ui.track || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
     if (event.pointerType === 'mouse') event.preventDefault();
@@ -106,7 +106,7 @@
       if (swapping) { x.set(0); return; }
     }
     x.to(0, config, axis === 'x' ? horizontal : 0);
-    if (released && axis === 'y' && !wide && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
+    if (released && axis === 'y' && !split && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
   }
   onDestroy(() => { x.stop(); y.stop(); });
 </script>
@@ -114,7 +114,8 @@
   {#if ui.track && ui.player}
     <PlayerBackground />
     {#if beatVisuals}{#await beatVisuals then { default: BeatVisuals }}<BeatVisuals />{/await}{/if}
-    <div class="split" class:wide>
+    <div class="dim" class:two={split}></div>
+    <div class="split" class:two={split}>
     <div class="player-content">
       <header class="toolbar"><button class="icon-button" aria-label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()}><Icon name="chevron-down" size="l" /></button><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button sound-button" class:active={soundChanged} aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" /></button>{/if}<button class="icon-button" aria-label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })}><Icon name="more" /></button></div></header>
       <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
@@ -124,7 +125,7 @@
           {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
           {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
         {/if}
-      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side') as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
+      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
       <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
       <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
         {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position} duration={ui.track.duration} onseek={seek} />
@@ -133,17 +134,30 @@
         <button class="queue-link" onclick={() => ui.nav.open('queue')}><Icon name="queue" size="s" /><span>{ui.t('queue.title')}</span><span class="queue-number">{Math.max(0, ui.player.queue.length - ui.player.currentIndex - 1)}</span></button>
       </div>
     </div>
-    {#if wide}<div class="lyrics-pane"><LyricsScreen embedded /></div>{/if}
+    {#if split}<div class="lyrics-pane"><LyricsScreen embedded /></div>{/if}
     </div>
   {:else}<button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-down" /></button><EmptyState title={ui.t('player.noTrack')} description={ui.t('player.noTrackSub')} />{/if}
 </section>
 <style>
   .player { position: absolute; inset: 0; overflow: hidden; background: var(--color-bg); z-index: var(--z-player); touch-action: none; }
   .split { position: relative; height: 100%; }
-  .split.wide { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: var(--space-8); max-width: 1400px; margin: 0 auto; padding: 0 var(--space-6); }
-  .split.wide .player-content { justify-content: center; min-width: 0; }
-  .lyrics-pane { position: relative; height: 100%; min-width: 0; overflow: hidden; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-bg) 72%, transparent) var(--space-8)); }
-  .split.wide .art-space :global(.art-stack) { width: min(100cqw, 380px, calc(100cqh - var(--space-3))); }
+  /* Two columns: the cover leads, the title sits between it and the waveform, the lyrics are on the right. */
+  .split.two { --cover-column: clamp(340px, 36vw, 560px); display: grid; grid-template: minmax(0, 1fr) / var(--cover-column) minmax(0, 1fr); gap: var(--space-8); max-width: 1500px; margin: 0 auto; padding: 0 var(--space-6); }
+  /* Text beside the cover lies on the brightest part of the background. */
+  .dim { display: none; position: absolute; inset: 0; background: color-mix(in srgb, var(--color-bg) 58%, transparent); pointer-events: none; }
+  .dim.two { display: block; }
+  .two .player-content { min-width: 0; padding-inline: 0; }
+  .two .toolbar { margin-bottom: 0; }
+  .two .art-space { order: 1; flex: 0 1 min(var(--cover-column), 58vh); margin-top: auto; padding: var(--space-3) 0 0; }
+  .two .art-space :global(.art-stack) { width: min(100cqw, 100cqh); }
+  .two .metadata { order: 2; align-items: center; margin-top: var(--space-4); }
+  .two .title-motion { height: calc(var(--title-size) * var(--line-height-tight) + var(--touch-size)); }
+  .two h1, .two h1 [data-title-text] { -webkit-line-clamp: 1; line-clamp: 1; }
+  .two .artist { margin-top: 0; }
+  .two .playback { order: 3; margin-top: var(--space-4); margin-bottom: auto; }
+  .two .controls { margin-top: var(--space-5); }
+  @media (max-height: 760px) { .two { --player-play-size: 60px; } .two .playback { margin-top: var(--space-2); } .two .controls { margin-top: var(--space-3); } .two .queue-link { margin-top: 0; } }
+  .lyrics-pane { position: relative; height: 100%; min-width: 0; overflow: hidden; }
   .player-content { position: relative; display: flex; flex-direction: column; height: 100%; padding: calc(var(--space-4) + var(--inset-top)) calc(var(--space-6) + var(--inset-right)) calc(var(--space-4) + var(--inset-bottom)) calc(var(--space-6) + var(--inset-left)); }
   .toolbar { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
   .toolbar-actions { display: flex; align-items: center; gap: var(--space-1); }
@@ -157,7 +171,7 @@
   h1 [data-title-text] { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; }
   h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
   .artist { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
-  .stream-source { display: flex; align-items: center; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
+  .stream-source { display: flex; align-items: center; white-space: nowrap; overflow: hidden; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
   .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }
   .side-actions button { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }
@@ -177,4 +191,15 @@
   @container (max-height: 72px) { .art-space :global(.art-stack) { visibility: hidden; } }
   /* Very short window: the cover gives way first, the controls always stay visible. */
   @media (max-height: 520px) { .art-space { min-height: 0; } .queue-link { display: none; } .stream-source { display: none; } }
+  /* Short and wide (a tiled window, a phone on its side): the cover on the left, everything else beside it. */
+  @media (max-height: 599px) and (min-width: 600px) {
+    .dim { display: block; }
+    .player-content { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 2fr) minmax(0, 3fr); column-gap: var(--space-7); max-width: 1100px; margin: 0 auto; }
+    .toolbar { grid-column: 1 / -1; margin-bottom: 0; }
+    .art-space { grid-area: 2 / 1 / 4 / 2; padding: var(--space-2) 0; }
+    .art-space :global(.art-stack) { width: min(100cqw, calc(100cqh - var(--space-5))); }
+    .metadata { grid-area: 2 / 2; align-items: center; }
+    .playback { grid-area: 3 / 2; }
+    .controls { margin-top: var(--space-2); }
+  }
 </style>

@@ -202,10 +202,9 @@
   </div>{/if}</div>
 </section>
 <style>
-  .screen { container: settings / inline-size; }
+  .screen { --content-width: 1010px; container: settings / inline-size; }
   .layout.wide { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
   .layout.wide .menu { position: sticky; top: var(--space-2); }
-  .layout.wide .content { max-width: 760px; }
   .content { transform-origin: top center; }
   .search { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-size); padding: 0 var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-m); background: var(--color-surface-1); color: var(--color-text-muted); }
   .search input { flex: 1; min-width: 0; border: 0; background: var(--color-clear); color: var(--color-text); font-size: calc(var(--font-size-s) * var(--font-scale)); }

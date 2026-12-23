@@ -127,6 +127,7 @@
   {/if}
 </section>
 <style>
+  .screen { --content-width: 760px; }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); margin: var(--space-5) 0 var(--space-3); }
   .screen-header { margin-left: calc(-1 * var(--space-3)); }

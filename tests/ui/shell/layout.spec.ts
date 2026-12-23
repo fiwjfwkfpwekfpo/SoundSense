@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ready, goTab, openPlayer, chooseAppearance, settingsTab } from '../helpers';
+import { ready, goTab, openPlayer, chooseAppearance, settingsTab, desktopWindow } from '../helpers';
 test.beforeEach(async ({ page }) => { await ready(page); });
 test('native runtime never uses the development phone frame', async ({ page }) => {
   await page.setViewportSize({ width: 915, height: 1000 });
@@ -63,4 +63,20 @@ test('mini progress is clipped and player has five controls with active shuffle'
   const canvas = page.getByRole('slider'); await canvas.click({ position: { x: 120, y: 30 } });
   expect(await canvas.evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-tap-highlight-color'))).toMatch(/(?:,\s*0|\/\s*0)\)$/);
   await expect(page.locator('.toolbar')).not.toContainText('SoundSense');
+});
+
+for (const [width, height] of [[360, 640], [700, 480], [929, 489], [929, 994], [1280, 720], [1874, 994]] as const) test(`the desktop window fits its content at ${width} × ${height}`, async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width, height } }); await desktopWindow(page); await page.goto('/?demo=1');
+  const box = async (locator: ReturnType<typeof page.locator>) => (await locator.boundingBox())!;
+  const inside = (locator: ReturnType<typeof page.locator>) => expect(async () => { const area = await box(locator); expect(area.x).toBeGreaterThanOrEqual(0); expect(area.y).toBeGreaterThanOrEqual(0); expect(area.x + area.width).toBeLessThanOrEqual(width + 1); expect(area.y + area.height).toBeLessThanOrEqual(height + 1); }).toPass({ timeout: 4000 });
+  await page.getByRole('navigation').getByRole('button', { name: 'Библиотека', exact: true }).click(); await page.getByTestId('library-playlists').click();
+  const card = page.locator('.card-grid > button').first(); await expect(card).toBeVisible(); expect((await box(card)).width).toBeLessThanOrEqual(260);
+  await expect.poll(() => page.locator('main').evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+  await page.getByTestId('dock').getByRole('button', { name: 'Открыть плеер' }).first().click();
+  const player = page.getByTestId('player'), cover = page.getByTestId('track-artwork').locator('.current'); await expect(player).toBeVisible();
+  await expect.poll(() => player.evaluate(node => getComputedStyle(node).transform)).toBe('none');
+  await inside(cover); await inside(player.locator('.controls')); expect((await box(cover)).width).toBeGreaterThan(110);
+  const title = await box(player.locator('h1')), art = await box(cover);
+  expect(title.y + title.height <= art.y || art.y + art.height <= title.y + 1 || title.x >= art.x + art.width).toBe(true);
+  await page.close();
 });

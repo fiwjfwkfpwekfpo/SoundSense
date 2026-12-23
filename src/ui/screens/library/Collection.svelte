@@ -63,13 +63,13 @@
   const artwork = (url: string | undefined) => ({ seed: 1, variant: 'orbit' as const, ...(url ? { url } : {}) });
 </script>
 <section class="screen"><header class="toolbar"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><span class="eyebrow">{ui.t(album ? 'common.album' : artist ? 'common.artist' : 'app.name')}</span><span class="spacer"></span></header>
-  {#if artist && (profile?.picture || artistData)}<div class="artist-cover"><Cover artwork={profile?.picture ? artwork(profile.picture) : artistData!.artwork} round /></div>{/if}{#if releaseId && release}<div class="album-cover"><Cover artwork={artwork(release.cover)} /></div>{:else if album && albumTracks[0]}<div class="album-cover"><Cover artwork={albumTracks.find(t => t.artwork.url)?.artwork ?? albumTracks[0].artwork} /></div>{/if}<h1 class="screen-title">{title}</h1>
+  <div class="hero">{#if artist && (profile?.picture || artistData)}<div class="artist-cover"><Cover artwork={profile?.picture ? artwork(profile.picture) : artistData!.artwork} round /></div>{/if}{#if releaseId && release}<div class="album-cover"><Cover artwork={artwork(release.cover)} /></div>{:else if album && albumTracks[0]}<div class="album-cover"><Cover artwork={albumTracks.find(t => t.artwork.url)?.artwork ?? albumTracks[0].artwork} /></div>{/if}<div class="about"><h1 class="screen-title">{title}</h1>
   {#if releaseId}<p class="count">{release ? `${release.artist}${release.year ? ` · ${release.year}` : ''} · ${ui.count(tracks.length)}` : ui.t(loading ? 'common.loading' : 'state.error')}</p>{:else if album && albumInfo}<p class="count">{#if albumTracks[0]}<button class="link" onclick={() => ui.nav.go({ name: 'artist', id: albumTracks[0]!.artist.id })}>{albumInfo.artist}</button>{/if}{albumInfo.year ? ` · ${albumInfo.year}` : ''} · {ui.count(tracks.length)}</p>{:else if artist}<p class="count">{loading && !popular.length ? ui.t('artist.loading') : ''}</p>{:else}<p class="count">{ui.count(tracks.length)}</p>{/if}
-  <Button wide disabled={!playing.length} onclick={() => ui.play(playing.map(t => t.id))}><Icon name="play" size="s" />{ui.t('playlist.listen')}</Button>
+  <Button wide disabled={!playing.length} onclick={() => ui.play(playing.map(t => t.id))}><Icon name="play" size="s" />{ui.t('playlist.listen')}</Button></div></div>
   {#if popular.length}<h2 class="section-title">{ui.t('artist.popular')}</h2>{#each popular as track, index (track.id)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(popular.map(t => t.id), index)} />{/each}{/if}
-  {#each sections as section (section.title)}{#if section.items.length}<h2 class="section-title">{ui.t(section.title)}</h2><div class="albums">{#each section.all ? section.items : section.items.slice(0, 12) as item (item.id)}<button class="release" aria-busy={starting === item.id} onclick={() => open(item)}><span><Cover artwork={artwork(item.cover)} />{#if item.kind === 'single'}<i><Icon name="play" size="s" /></i>{/if}</span><strong>{item.title}</strong><small>{item.kind === 'ep' ? 'EP · ' : ''}{item.date.slice(0, 4)}</small></button>{/each}</div>{#if !section.all && section.items.length > 12}<button class="text-action" onclick={section.more}>{ui.t('artist.showAll')}</button>{/if}{/if}{/each}
+  {#each sections as section (section.title)}{#if section.items.length}<h2 class="section-title">{ui.t(section.title)}</h2><div class="card-grid">{#each section.all ? section.items : section.items.slice(0, 12) as item (item.id)}<button class="release" aria-busy={starting === item.id} onclick={() => open(item)}><span><Cover artwork={artwork(item.cover)} />{#if item.kind === 'single'}<i><Icon name="play" size="s" /></i>{/if}</span><strong>{item.title}</strong><small>{item.kind === 'ep' ? 'EP · ' : ''}{item.date.slice(0, 4)}</small></button>{/each}</div>{#if !section.all && section.items.length > 12}<button class="text-action" onclick={section.more}>{ui.t('artist.showAll')}</button>{/if}{/if}{/each}
   {#if artist && tracks.length}<h2 class="section-title">{ui.t('artist.inLibrary')} · {ui.count(tracks.length)}</h2>{/if}
-  {#if artistAlbums.length}<div class="albums">{#each artistAlbums as item (item.id)}<AlbumCard album={item} />{/each}</div>{/if}
+  {#if artistAlbums.length}<div class="card-grid">{#each artistAlbums as item (item.id)}<AlbumCard album={item} />{/each}</div>{/if}
   <div class="tracks">{#if !tracks.length && !popular.length && !loading}<EmptyState title={ui.t('library.empty')} description={ui.t('library.emptySub')} /><Button wide onclick={() => ui.nav.go({ name: 'search' }, true)}>{ui.t('state.findMusic')}</Button>{/if}<VirtualList items={tracks} itemKey={t => t.id}>{#snippet children(track, index)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(tracks.map(t => t.id), index)} />{/snippet}</VirtualList></div>
 </section>
 <style>
@@ -78,6 +78,9 @@
   .count { color: var(--color-text-muted); font-size: calc(var(--font-size-m) * var(--font-scale)); margin: var(--space-3) 0 var(--space-6); }
   .tracks { margin-top: var(--space-5); }
   .album-cover { width: calc(var(--cover-card) * 1.5); aspect-ratio: 1; border-radius: var(--radius-m); overflow: hidden; margin-bottom: var(--space-5); box-shadow: var(--shadow-cover, none); }
+  .about { min-width: 0; flex: 1; }
+  .about h1 { overflow-wrap: anywhere; }
+  @media (min-width: 700px) { .hero { display: flex; align-items: center; gap: var(--space-6); } .album-cover, .artist-cover { flex-shrink: 0; width: calc(var(--cover-card) * 1.5); height: auto; aspect-ratio: 1; margin-bottom: 0; } .count { margin-bottom: var(--space-4); } }
   .link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .section-title { margin-top: var(--space-6); font-size: calc(var(--font-size-l) * var(--font-scale)); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); }
   .release { display: flex; flex-direction: column; min-width: 0; text-align: start; }
@@ -86,6 +89,6 @@
   .release[aria-busy='true'] span { opacity: .5; }
   .release strong { width: 100%; font-size: calc(var(--font-size-m) * var(--font-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .release small { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); margin-top: var(--space-1); }
-  .albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cover-card), 1fr)); gap: var(--space-4); margin-bottom: var(--space-6); }
+  .card-grid { margin-bottom: var(--space-6); }
   .artist-cover { width: var(--cover-card); height: var(--cover-card); border-radius: var(--radius-full); margin-bottom: var(--space-5); }
 </style>

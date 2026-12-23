@@ -25,7 +25,7 @@
   .active { color: var(--color-text); background: var(--color-surface-3); }
   .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Narrow window: icons only, centred. */
-  @media (max-width: 760px) {
+  @media (max-width: 1000px) {
     .side-nav { padding-inline: var(--space-2); }
     .label { display: none; }
     .brand, button { justify-content: center; padding-inline: 0; }

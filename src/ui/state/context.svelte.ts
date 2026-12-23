@@ -17,6 +17,7 @@ import type { EnvironmentState } from '../../core/system/environment';
 import type { UpdateState } from '../../core/updates/updates';
 import { defaultSettings } from '../settings/schema';
 import { visibility } from './visibility.svelte';
+import { isDesktop } from '../../platform/system/desktop';
 const CONTEXT = Symbol('app-context');
 export interface PlayerClock { position: number; at: number; playing: boolean; crossfade?: PlayerState['crossfade']; sleepTimer?: PlayerState['sleepTimer'] }
 function clockOf(state: PlayerState): PlayerClock { return { position: state.position, at: performance.now(), playing: state.playing && !state.resolving, crossfade: state.crossfade, sleepTimer: state.sleepTimer }; }
@@ -58,6 +59,8 @@ export class UiModel {
   recommendationState = $state.raw<import('../../core/library/recommendations').RecommendationState>();
   audioState = $state.raw<import('../../core/audio/audio-settings').AudioSettingsState>();
   offlineState = $state.raw<import('../../core/library/offline').OfflineState>();
+  /** Desktop: tabs on the left (default) or at the bottom, as chosen in Settings → Appearance. */
+  sideNav = $derived.by(() => isDesktop() && this.settings.values.navPosition !== 'bottom');
   private cached: ReadonlySet<string> = new Set();
   /** The same set while its contents are the same: download progress arrives many times a second. */
   cachedTracks = $derived.by(() => {

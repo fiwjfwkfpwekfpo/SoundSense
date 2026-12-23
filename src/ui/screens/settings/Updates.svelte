@@ -41,6 +41,7 @@
   {#if notes.length}<section class="notes"><h2>{ui.t('update.changelog', { version: release?.manifest?.version ?? APP_VERSION })}</h2><ul>{#each notes as line}<li>{line}</li>{/each}</ul></section>{/if}
 </section>
 <style>
+  .screen { --content-width: 760px; }
   h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); }
   .brand { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-4) 0 var(--space-6); }

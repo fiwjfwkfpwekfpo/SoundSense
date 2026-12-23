@@ -11,7 +11,7 @@
   let resume = $derived(ui.track);
 </script>
 <section class="screen home" aria-label={ui.t('nav.home')}>
-  <header class="screen-header"><div><p class="eyebrow"><img src="/SoundSense.png" alt="" />{ui.t('app.name')}</p><h1 class="screen-title">{ui.t('nav.home')}</h1></div><button class="icon-button" aria-label={ui.t('nav.library')} onclick={() => ui.nav.go({ name: 'library' })}><Icon name="library" /></button></header>
+  <header class="screen-header"><div>{#if !ui.sideNav}<p class="eyebrow"><img src="/SoundSense.png" alt="" />{ui.t('app.name')}</p>{/if}<h1 class="screen-title">{ui.t('nav.home')}</h1></div>{#if !ui.sideNav}<button class="icon-button" aria-label={ui.t('nav.library')} onclick={() => ui.nav.go({ name: 'library' })}><Icon name="library" /></button>{/if}</header>
   <button class="search-field search-link" onclick={() => ui.nav.go({ name: 'search' }, true)}><Icon name="search" /><span>{ui.t('home.search')}</span></button>
   {#if !(ui.library?.playlists.some(playlist => playlist.trackIds.length)) && !ui.library?.history.length}<EmptyState title={ui.t('home.startTitle')} description={ui.t('home.startSubtitle')} /><Button wide onclick={() => ui.nav.go({ name: 'import', source: 'local' })}>{ui.t('import.title')}</Button>{/if}
   {#if ui.settings.values.recommendations !== false && (ui.api.recommendations || ui.library?.recommendations.length)}<ForYou />{/if}

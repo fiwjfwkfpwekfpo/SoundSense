@@ -1,7 +1,7 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
   import Dock from '../../components/navigation/Dock.svelte';
-  import { isDesktop } from '../../../platform/system/desktop';
+  import { layout } from '../../state/layout.svelte';
   import { tick, untrack } from 'svelte';
   import { useModel } from '../../state/context.svelte';
   import { debugHooks } from '../../../core/diagnostics/debug-hooks';
@@ -13,7 +13,6 @@
   // Embedded: the right column of the wide desktop player (no header, no own dock or transition).
   let { embedded = false }: { embedded?: boolean } = $props();
   // Desktop with the side menu: the lyrics screen shows only the mini player, not a second tab bar.
-  let sideNav = $derived(isDesktop() && ui.settings.values.navPosition !== 'bottom');
   let container = $state<HTMLDivElement>(); let linesElement = $state<HTMLDivElement>();
   let trackId = $derived(ui.player?.trackId);
   let lyrics = $state.raw<Lyrics | null>(null);
@@ -209,7 +208,7 @@
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
   {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line, index}<p class:paired={bilingual} class:gap={!line.text}><span>{line.text || '\u00a0'}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
   {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<button class="retry text-action" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</button>{/if}{/if}
-{#if !embedded}<Dock nav={!sideNav} />{/if}</section>
+{#if !embedded}<Dock nav={!ui.sideNav} bar={layout.wide} />{/if}</section>
 <style>
   .lyrics { container-type: inline-size; }
   .paired { display: grid; gap: var(--space-2); }
@@ -222,7 +221,8 @@
   .offset.changed .value { color: var(--color-text); }
   .plain-text p { font-size: calc(var(--font-size-l) * var(--font-scale)); line-height: var(--line-height-body); color: var(--color-text); padding: 0 calc(var(--space-6) + var(--inset-left)); margin: 0 0 var(--space-1); }
   .plain-text p.gap { margin-bottom: var(--space-3); }
-  .lyrics.embedded { position: relative; inset: auto; height: 100%; background: transparent; --dock-height: 0px; }
+  .lyrics { --dock-left: 0px; }
+  .lyrics.embedded { justify-content: center; position: relative; inset: auto; height: 100%; padding-top: calc(var(--inset-top) + var(--space-4)); background: transparent; --dock-height: 0px; }
   .lyrics.embedded .lyrics-scroll { scrollbar-width: none; padding-top: 30vh; padding-bottom: 40vh; }
   .lyrics.embedded .lyrics-scroll::-webkit-scrollbar { display: none; }
   .lyrics { position: absolute; inset: 0; display: flex; flex-direction: column; z-index: var(--z-player); background: var(--color-bg); padding-top: var(--inset-top); }
