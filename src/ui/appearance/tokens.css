@@ -52,7 +52,7 @@
 }
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: var(--color-clear); }
 html, body, #app { margin: 0; width: 100%; height: 100%; }
-html { font-family: var(--font-family); font-size: calc(var(--font-size-body) * var(--font-scale)); color: var(--color-text); background: var(--color-stage); color-scheme: dark; }
+html { font-family: var(--font-family), 'Noto Color Emoji'; font-size: calc(var(--font-size-body) * var(--font-scale)); color: var(--color-text); background: var(--color-stage); color-scheme: dark; }
 html[data-color-scheme='light'] { color-scheme: light; }
 body { -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -97,7 +97,7 @@ button.icon-button[aria-pressed='true'] { color: var(--color-accent); background
 .explicit { display: inline-grid; place-items: center; flex-shrink: 0; padding: 0 var(--space-1); min-width: var(--space-3); height: var(--space-3); font-size: var(--font-size-xs); line-height: 1; font-weight: var(--font-weight-bold); border-radius: calc(var(--radius-s) / 4); background: var(--color-text-muted); color: var(--color-bg); }
 .divider { height: var(--border-width); background: var(--color-border); border: 0; margin: var(--space-5) 0; }
 
-h1, h2, h3 { font-family: var(--font-display); }
+h1, h2, h3 { font-family: var(--font-display), 'Noto Color Emoji'; }
 .chip, .search-field, button, .group, .hero, .continue { border: calc(var(--border-width) * var(--chrome-borders)) solid var(--color-border); }
 button:hover:not(:disabled) { opacity: calc(1 - var(--opacity-hover)); }
 button:active:not(:disabled) { opacity: calc(1 - var(--opacity-pressed)); }

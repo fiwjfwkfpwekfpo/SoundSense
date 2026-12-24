@@ -52,6 +52,15 @@ if (command === 'dev') {
   await cp(resolve(root, 'assets/branding/icons'), resolve(app, 'icons'), { recursive: true }); // copied to ~/.local/share/icons on first start
   const web = resolve(root, 'dist');
   await cp(web, resolve(app, 'web'), { recursive: true, filter: source => source !== resolve(web, '.vite') });
+  // Emoji in track titles: Linux systems often have no emoji font, so the app carries its own.
+  // The whole file is used: its per-range slices have only SVG glyphs, which Chromium does not draw.
+  const emoji = resolve(root, 'node_modules/@fontsource/noto-color-emoji'), fonts = resolve(app, 'web/fonts');
+  await mkdir(fonts, { recursive: true });
+  await cp(resolve(emoji, 'files/noto-color-emoji-emoji-400-normal.woff2'), resolve(fonts, 'emoji.woff2'));
+  await writeFile(resolve(fonts, 'emoji.css'), "@font-face { font-family: 'Noto Color Emoji'; font-display: swap; src: url(emoji.woff2) format('woff2'); }\n");
+  await cp(resolve(emoji, 'LICENSE'), resolve(app, 'web/licenses/noto-color-emoji.txt'));
+  const page = resolve(app, 'web/index.html');
+  await writeFile(page, (await readFile(page, 'utf8')).replace('</head>', '  <link rel="stylesheet" href="/fonts/emoji.css">\n</head>'));
   await writeFile(resolve(app, 'package.json'), JSON.stringify({ name: 'soundsense', productName: 'SoundSense', version: manifest.version, description: manifest.description, main: 'main.mjs', desktopName: 'soundsense.desktop', author: 'SoundSense', license: 'UNLICENSED' }, null, 2) + '\n');
   if (command === 'app') { if (!process.env.SS_NO_LAUNCH) run(electron, [app]); }
   else {

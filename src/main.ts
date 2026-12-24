@@ -58,6 +58,8 @@ import type { MusicService } from './core/providers/music-service';
 // Finish evaluating the entry before optional chunks import its shared modules.
 async function start() {
   configureViewport();
+  // Text drawn before this font is ready can keep empty boxes instead of emoji.
+  const emoji = desktop && document.fonts.load("1em 'Noto Color Emoji'", '🎵').catch(() => {});
   /** 'android', 'desktop' or 'web' (browser preview while developing the UI). */
   const PLATFORM = desktop ? 'desktop' : Capacitor.isNativePlatform() ? Capacitor.getPlatform() : 'web';
   const legacyChannel = readLegacyReleaseChannel();
@@ -271,6 +273,7 @@ async function start() {
   const updateCheckInterval = setInterval(() => checkUpdates(), 10 * 60_000);
   const checkOnResume = () => { if (!document.hidden) checkUpdates(); };
   document.addEventListener('visibilitychange', checkOnResume);
+  await emoji;
   mount(App, { target: document.getElementById('app')!, props: { api, debug } });
   if (Capacitor.isNativePlatform()) {
     void SystemUi.addListener('incomingLink', data => window.dispatchEvent(new CustomEvent('app:link', { detail: data.text })));
