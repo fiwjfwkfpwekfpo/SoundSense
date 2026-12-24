@@ -177,7 +177,7 @@ Most documents are in Russian.
 - [Appearance: style, colors, animations](docs/APPEARANCE.md)
 - [Shared interface components](docs/UI.md)
 - [Plugins and catalog](docs/PLUGINS.md)
-- [Building and releasing](docs/RELEASES.md) · [Updates and changelogs](docs/updates-and-releases.md)
+- [Building and releasing](docs/RELEASES.md)
 - [Android changelog](docs/CHANGELOG.android.md) · [Desktop changelog](docs/CHANGELOG.desktop.md)
 - [About the repository](docs/REPOSITORY.md)
 - [Telegram bot for the channel and forum](tools/telegram/README.md)
