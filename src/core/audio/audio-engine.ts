@@ -43,6 +43,8 @@ export interface AudioEngine {
   /** `stale`: the last report arrived long after it was sent (frozen WebView); do not act on it. */
   clock?(slot: AudioSlot): { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number; stale?: boolean };
   crossfade?(from: AudioSlot, to: AudioSlot, seconds: number, position: number): void;
+  /** Beat-matched overlap: the engine keeps both tracks in step and trades their bass. */
+  mix?(from: AudioSlot, to: AudioSlot, mix: import('../dj/mix').Mix): void;
   /**
    * Arm a native switch to the prepared `to` slot (null disarms). The engine then crossfades or
    * starts it by itself and reports "advanced", so a frozen/throttled WebView cannot miss it.

@@ -37,6 +37,8 @@ export interface DesktopBridge {
     setPreferred(ids: readonly string[]): Promise<void>; source(id: string): Promise<{ available: boolean; uri?: string; provider?: string }>;
     onChange(listener: (value: OfflineState) => void): () => void;
   };
+  /** Track analysis for beat-matched transitions (desktop/media/dj). Absent without ONNX Runtime. */
+  dj?: import('../../core/dj/dj').DjPort;
   /** Self-update of the AppImage (desktop/system/updater.mjs). `available` is false outside an AppImage. */
   updates: {
     available: boolean;

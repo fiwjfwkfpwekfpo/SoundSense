@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('soundsenseDesktop', {
     remove: options => call('cache:remove', options), clear: () => call('cache:clear'), setPreferred: ids => call('cache:preferred', ids), source: id => call('cache:source', id),
     onChange(listener) { const handler = (_event, value) => listener(value); ipcRenderer.on('cache:change', handler); return () => ipcRenderer.removeListener('cache:change', handler); },
   },
+  ...(ipcRenderer.sendSync('dj:supported') === true ? { dj: {
+    state: check => call('dj:state', check), download: () => call('dj:download'), cancel: () => call('dj:cancel'), remove: () => call('dj:remove'),
+    known: ids => call('dj:known', ids), profile: (id, vocals) => call('dj:profile', id, vocals),
+    onChange(listener) { const handler = (_event, value) => listener(value); ipcRenderer.on('dj:change', handler); return () => ipcRenderer.removeListener('dj:change', handler); },
+  } } : {}),
   updates: {
     /** True only when running from an AppImage that can replace itself. */
     available: ipcRenderer.sendSync('updates:available') === true,

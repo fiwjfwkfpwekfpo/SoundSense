@@ -37,6 +37,7 @@ import { combinedTransport, relayTransport } from './platform/sync/relay-transpo
 import { createLibrary } from './core/library/library';
 import { traceHttp } from './core/diagnostics/http-trace';
 import { createPlayer } from './core/playback/player';
+import { createDj } from './core/dj/dj';
 import { createStreamLinks } from './core/playback/stream-links';
 import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/system/app-settings';
 import type { AppApi } from './core/api';
@@ -146,7 +147,9 @@ async function start() {
       disposePlatform = () => { previousDispose(); document.removeEventListener('visibilitychange', drain); void handle.then(subscription => subscription.remove()); };
     }
     const audioSettings = createAudioSettings(storage);
-    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings);
+    const dj = desktop?.dj && createDj({ port: desktop.dj, library, settings, diagnostics });
+    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj);
+    dj?.attach(player);
     const resolvedSource = new Map<string, string>();
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
     const stats = createStats({ library, player, storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
@@ -165,7 +168,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations: createRecommendations({ http, library, storage, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {
@@ -286,7 +289,7 @@ async function start() {
     void NativeApp.addListener('backButton', () => window.dispatchEvent(new Event('app:back')));
     window.addEventListener('app:root-back', () => { void persistBeforeBackground().then(() => NativeApp.minimizeApp()); });
   }
-  if (import.meta.hot) import.meta.hot.dispose(() => { flush(); window.removeEventListener('pagehide', persistBeforeBackground); document.removeEventListener('visibilitychange', onHidden); clearTimeout(updateCheckTimer); clearInterval(updateCheckInterval); document.removeEventListener('visibilitychange', checkOnResume); api.updates?.cancel(); unbindMedia(); unsubscribeFeatures(); api.plugins?.dispose(); disposePlatform(); api.player.dispose(); api.audioSettings?.dispose(); api.offline?.dispose(); api.imports.dispose(); api.environment.dispose(); unbindEvents(); unregisterProviders(); unregisterUi(); });
+  if (import.meta.hot) import.meta.hot.dispose(() => { flush(); window.removeEventListener('pagehide', persistBeforeBackground); document.removeEventListener('visibilitychange', onHidden); clearTimeout(updateCheckTimer); clearInterval(updateCheckInterval); document.removeEventListener('visibilitychange', checkOnResume); api.updates?.cancel(); unbindMedia(); unsubscribeFeatures(); api.plugins?.dispose(); disposePlatform(); api.dj?.dispose(); api.player.dispose(); api.audioSettings?.dispose(); api.offline?.dispose(); api.imports.dispose(); api.environment.dispose(); unbindEvents(); unregisterProviders(); unregisterUi(); });
 }
 
 void start();

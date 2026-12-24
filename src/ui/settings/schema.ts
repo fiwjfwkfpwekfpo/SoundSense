@@ -3,9 +3,9 @@ import type { SettingDescriptor } from '../../core/registries';
 import type { SettingsValues, SettingValue } from '../../core/types';
 import { appearanceSchema, colorIds, motionGroups, motionIds, styleIds } from '../appearance/schema';
 import type { AppearanceAxis } from '../appearance/schema';
-import { isDesktop } from '../../platform/system/desktop';
+import { desktop, isDesktop } from '../../platform/system/desktop';
 import { DEFAULT_LYRICS_ORDER } from '../../core/lyrics/lyrics';
-export type SettingSection = 'appearance' | 'home' | 'library' | 'playback' | 'sound' | 'lyrics' | 'files' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
+export type SettingSection = 'appearance' | 'home' | 'library' | 'playback' | 'sound' | 'dj' | 'lyrics' | 'files' | 'offline' | 'sync' | 'sources' | 'updates' | 'plugins' | 'debug';
 export type SettingDefinition = SettingDescriptor;
 export const settingsSchema: readonly SettingDefinition[] = [
   ...(['style', 'colors', 'motion'] as const).flatMap(axis => {
@@ -56,6 +56,8 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'waveCacheLimit', section: 'files', type: 'slider', default: 32, min: 8, max: 128, step: 8, sync: false, label: 'setting.waveCacheLimit', unit: 'common.mb' },
   { key: 'crossfade', section: 'sound', type: 'slider', default: 3, min: 0, max: 12, step: 1, sync: true, label: 'setting.crossfade', unit: 'common.seconds' },
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
+  // Desktop only; the rows after the first appear when the mode is on.
+  ...([['dj', false], ['djShuffle', true], ['djOrdered', true], ['djSkip', false]] as const).map(([key, value]) => ({ key, section: 'dj' as const, type: 'toggle' as const, default: value, sync: false, hidden: !desktop?.dj, beta: key === 'dj', label: `setting.${key}`, hint: `setting.${key}Hint`, since: '1.7.0' })),
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },
   { key: 'receivePrereleases', section: 'updates', type: 'toggle', default: false, sync: false, label: 'update.receivePrereleases', hint: 'update.receivePrereleasesHint' },
   { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, label: 'setting.plugins', hint: 'setting.pluginsHint' },

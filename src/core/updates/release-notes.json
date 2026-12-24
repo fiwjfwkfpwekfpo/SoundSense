@@ -1,15 +1,27 @@
 {
-  "version": "1.6.5",
+  "version": "1.7.0",
   "android": {
     "ru": [
-      "Небольшие изменения UI."
+      "Исправлено зависание скачанных треков без интернета.",
+      "Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой."
     ],
     "en": [
-      "Small UI changes."
+      "Fixed downloaded tracks getting stuck without internet.",
+      "Fixed silence in the crossfade of tracks with a nearly silent ending."
     ]
   },
   "desktop": {
-    "ru": [],
-    "en": []
+    "ru": [
+      "Добавлен режим «Диджей» (бета): подходящие треки сводятся по битам.",
+      "Добавлен подбор следующего трека для перехода при перемешивании.",
+      "Добавлена перемотка к готовому переходу вместо пропуска трека.",
+      "Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой."
+    ],
+    "en": [
+      "Added DJ mode (beta): matching tracks are mixed beat to beat.",
+      "Added choosing the next track for a transition on shuffle.",
+      "Added jumping to a ready transition instead of skipping the track.",
+      "Fixed silence in the crossfade of tracks with a nearly silent ending."
+    ]
   }
 }

@@ -17,6 +17,8 @@ Android использует общую папку `dist/`. Gradle сверяе�
 
 На Linux AppImage появляется в `artifacts/desktop/`. Для Windows x64 нужны Bash, Make, tar и MinGW-w64. В консоли MSYS2 UCRT64 их предоставляет команда `pacman -S --needed make tar diffutils mingw-w64-ucrt-x86_64-gcc`. На Linux для сборки Windows нужны Wine, Make и кросс-компилятор с префиксом `x86_64-w64-mingw32-` в PATH. В `artifacts/desktop/windows-x64/` появляются установщик `*-setup.exe` и автономный файл `*-portable.exe`. Оба включают Electron и статический FFmpeg с лицензией.
 
+Режим «Диджей» использует ONNX Runtime: `scripts/setup/setup-onnx.mjs` скачивает его в `.toolchain/onnx-<платформа>/`, сборка кладёт его в `resources/onnx`. Нейросети в пакет не входят. Их адрес, размер и SHA-256 записаны в `desktop/media/dj/models.mjs`, файлы приложены к релизу 1.7.0. Чтобы заменить их, положите новые файлы в `artifacts/models/<версия>/`: скрипт выпуска приложит их к релизу этой версии.
+
 ## Проверки
 
 ```sh

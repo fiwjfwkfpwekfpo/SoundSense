@@ -9,6 +9,7 @@
   import Button from '../../components/common/Button.svelte';
   import Icon from '../../icons/Icon.svelte';
   import AppSection from '../../settings/AppSection.svelte';
+  import DjModels from '../../settings/DjModels.svelte';
   import LyricsSection from '../../settings/LyricsSection.svelte';
   import SettingField from '../../settings/SettingField.svelte';
   import SettingRow from '../../settings/SettingRow.svelte';
@@ -28,7 +29,7 @@
   let query = $state(''), flash = $state('');
   const matches = (text: string, value: string) => text.toLocaleLowerCase().includes(value);
   const isDebugRow = (key: string) => key === 'debugPanel' || key.startsWith('debugShow');
-  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop()) && (!isDebugRow(definition.key) || !!ui.debug && (definition.key === 'debugPanel' || ui.settings.values.debugPanel === true))));
+  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop()) && (definition.section !== 'dj' || definition.key === 'dj' || ui.settings.values.dj === true) && (!isDebugRow(definition.key) || !!ui.debug && (definition.key === 'debugPanel' || ui.settings.values.debugPanel === true))));
   let visible = $derived(definitions.filter(definition => !definition.hidden));
   let sections = $derived(ui.contributions('settingsSections').map(item => ({ ...item, definitions: visible.filter(definition => definition.section === item.section) }))
     .filter(item => tabOf(item.section) === tab && item.definitions.some(definition => !definition.disabled)));
@@ -88,7 +89,7 @@
       <SettingsSection bare title={ui.t('source.ya')} search="yandex" flash={flash === 'yandex'}><YandexAccount onconnected={() => ui.nav.go({ name: 'import', source: 'ya' })} /></SettingsSection>
     {/if}
     {#each sections as section (section.id)}{@const title = ui.t(section.titleKey)}
-      <SettingsSection title={title === ui.t(`settings.tab.${tab}`) ? undefined : title}>{#each section.definitions as definition (definition.key)}<SettingField {definition} flash={flash === definition.key} />{/each}</SettingsSection>
+      <SettingsSection title={title === ui.t(`settings.tab.${tab}`) ? undefined : title}>{#each section.definitions as definition (definition.key)}<SettingField {definition} flash={flash === definition.key} />{/each}{#if section.section === 'dj'}<DjModels />{/if}</SettingsSection>
     {/each}
     {#if (tab === 'app' || tab === 'debug') && needsRestart}<div class="restart"><Button onclick={restartInterface}>{ui.t('settings.restartInterface')}</Button></div>{/if}
     {#if tab === 'playback'}<LyricsSection {flash} />

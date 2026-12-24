@@ -66,6 +66,8 @@ export interface PlayerApi {
   cycleRepeat(): void;
   enqueue(trackId: string, next?: boolean): void;
   move(entryId: string, toIndex: number): void;
+  /** The DJ mode's own choice of the next entry; a listener's choice is made with move() or enqueue(). */
+  placeNext?(entryId: string): void;
   remove(entryId: string): void;
   clearUpcoming(): void;
   resume(): void;
@@ -124,6 +126,8 @@ export interface AppApi {
   accountEncrypted?(): Promise<boolean>;
   audioSettings?: import('./audio/audio-settings').AudioSettingsApi;
   offline?: import('./library/offline').OfflineApi;
+  /** Beat-matched transitions (desktop). */
+  dj?: import('./dj/dj').DjApi;
   /** Listening statistics, counted and kept on this device. */
   stats?: import('./library/stats').StatsApi;
   /** Device-to-device sync (likes, playlists, history, synced settings). */

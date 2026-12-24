@@ -14,7 +14,7 @@ export const tabGroups: readonly { id: string; tabs: readonly SettingsTab[] }[] 
 
 /** Each section of the schema belongs to one tab. */
 const sectionTabs: Record<string, SettingsTab> = {
-  appearance: 'appearance', home: 'appearance', library: 'appearance', playback: 'playback', lyrics: 'playback', sound: 'sound', sources: 'sources',
+  appearance: 'appearance', home: 'appearance', library: 'appearance', playback: 'playback', lyrics: 'playback', sound: 'sound', dj: 'sound', sources: 'sources',
   files: 'storage', offline: 'storage', sync: 'sync', updates: 'app', plugins: 'app', debug: 'debug',
 };
 export const tabOf = (section: string): SettingsTab => sectionTabs[section] ?? 'app';

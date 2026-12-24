@@ -14,6 +14,8 @@ import { processingRate, processingPitch } from '../../core/audio/audio-settings
 import { debugHooks } from '../../core/diagnostics/debug-hooks';
 import { filterClock } from '../../core/audio/clock-filter';
 import { connectOutput } from './output-limiter';
+import { clearBass, setStretch, startMix } from './mix';
+import type { MixSlot } from './mix';
 import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 
 interface AudioClock { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number }
@@ -144,10 +146,10 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
 }
 function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine {
   const context = new AudioContext();
-  const mix = context.createGain();
+  const master = context.createGain();
   let output: Promise<MessagePort | undefined> | undefined;
   let monitored: AudioSlot | undefined, overlapping: AudioSlot | undefined, outputPort: MessagePort | undefined;
-  const prepareOutput = () => output ??= connectOutput(context, mix, diagnostics).then(port => { outputPort = port; return port; });
+  const prepareOutput = () => output ??= connectOutput(context, master, diagnostics).then(port => { outputPort = port; return port; });
   if (diagnostics) void prepareOutput();
   function meter(slot?: AudioSlot, from?: AudioSlot) {
     monitored = slot; overlapping = from;
@@ -163,10 +165,12 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   const make = () => {
     const media = new Audio(); media.preload = 'auto'; media.crossOrigin = 'anonymous';
     const source = context.createMediaElementSource(media), volume = context.createGain(), gain = context.createGain();
-    source.connect(volume); const tone = createToneStage(context, volume, gain); gain.connect(mix); gain.gain.value = 0;
-    return { media, source, volume, gain, tone, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
+    source.connect(volume); const tone = createToneStage(context, volume, gain); gain.connect(master); gain.gain.value = 0;
+    return { media, source, volume, gain, tone, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, stretch: 1, bass: undefined as MixSlot['bass'], trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
   };
   const slots = { a: make(), b: make() };
+  let endMix: (() => void) | undefined, mixed: AudioSlot | undefined;
+  const leaveMix = (slot: AudioSlot) => { endMix?.(); endMix = undefined; setStretch(slots[slot], 1); clearBass(slots[slot], context.currentTime); };
   const listeners = new Set<(event: AudioEvent) => void>();
   for (const slot of ['a', 'b'] as const) {
     const { media } = slots[slot];
@@ -176,7 +180,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   return {
     async prepare(slot, track, _intent, load) {
       const readyOutput = prepareOutput();
-      const target = slots[slot], token = ++target.generation;
+      const target = slots[slot], token = ++target.generation; if (mixed === slot) { endMix?.(); mixed = undefined; }
       target.resolving?.abort(); const controller = target.resolving = new AbortController();
       const { uri, headers, provider } = streamValue(await resolve(track, controller.signal, load));
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
@@ -225,7 +229,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
         if (hlsStream && !nativeHls) throw new Error('HLS is not supported');
         target.media.src = url; target.media.load();
       }
-      target.media.defaultPlaybackRate = target.rate; target.media.playbackRate = target.rate;
+      target.media.defaultPlaybackRate = target.rate; setStretch(target, 1); clearBass(target, context.currentTime);
       await new Promise<void>((ok, fail) => {
         const timeout = setTimeout(() => finish(new Error('Audio load timeout')), 25000);
         function finish(error?: Error) { clearTimeout(timeout); target.media.removeEventListener('loadedmetadata', ready); target.media.removeEventListener('error', bad); error ? fail(error) : ok(); }
@@ -245,16 +249,20 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
     },
     start(slot, position) { const target = slots[slot]; clearTimeout(idleTimer); meter(slot); void context.resume(); target.media.currentTime = position; void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); },
-    pause(slot) { slots[slot].media.pause(); if (monitored === slot) meter(); idle(); }, stop(slot) { idle(); if (monitored === slot) meter(); else if (overlapping === slot) meter(monitored); const target = slots[slot]; target.generation++; target.resolving?.abort(); target.media.pause(); target.hls?.destroy(); target.hls = undefined; target.media.removeAttribute('src'); target.media.load(); },
+    pause(slot) { slots[slot].media.pause(); if (monitored === slot) meter(); idle(); }, stop(slot) { idle(); if (monitored === slot) meter(); else if (overlapping === slot) meter(monitored); const target = slots[slot]; if (mixed === slot) { endMix?.(); mixed = undefined; } target.generation++; target.resolving?.abort(); target.media.pause(); target.hls?.destroy(); target.hls = undefined; target.media.removeAttribute('src'); target.media.load(); },
     seek(slot, position) { const media = slots[slot].media; if (media.readyState >= 1) media.currentTime = position; },
     loop(slot, enabled) { slots[slot].media.loop = enabled; },
-    gain(slot, value) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(Math.max(0, Math.min(1, value)), context.currentTime); },
+    gain(slot, value) { clearBass(slots[slot], context.currentTime); const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(Math.max(0, Math.min(1, value)), context.currentTime); },
     fadeOut(slot, seconds) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(gain.value, context.currentTime); gain.linearRampToValueAtTime(0, context.currentTime + seconds); },
-    crossfade(from, to, seconds, position) { this.start(to, position); meter(to, from); const fromCurve = new Float32Array(128), toCurve = new Float32Array(128); for (let index = 0; index < 128; index++) { const gain = equalPower(index / 127); fromCurve[index] = gain.from; toCurve[index] = gain.to; } for (const [slot, curve] of [[from, fromCurve], [to, toCurve]] as const) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueCurveAtTime(curve, context.currentTime, seconds); } },
+    mix(from, to, mix) {
+      endMix?.(); mixed = to;
+      endMix = startMix(context, master, slots[from], slots[to], mix, position => { this.start(to, position); meter(to, from); }, (event, detail) => diagnostics?.record('audio', event, detail));
+    },
+    crossfade(from, to, seconds, position) { leaveMix(from); leaveMix(to); this.start(to, position); meter(to, from); const fromCurve = new Float32Array(128), toCurve = new Float32Array(128); for (let index = 0; index < 128; index++) { const gain = equalPower(index / 127); fromCurve[index] = gain.from; toCurve[index] = gain.to; } for (const [slot, curve] of [[from, fromCurve], [to, toCurve]] as const) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueCurveAtTime(curve, context.currentTime, seconds); } },
     clock(slot) { const target = slots[slot], media = target.media; return { position: media.currentTime, playing: !media.paused, ended: media.ended, buffering: target.waiting || media.readyState < 3, rate: media.playbackRate }; },
     processing(slot, values) {
       const target = slots[slot], plan = playbackPlan(processingRate(values), processingPitch(values));
-      target.rate = plan.rate; target.media.playbackRate = plan.rate; target.media.preservesPitch = plan.preservesPitch;
+      target.rate = plan.rate; setStretch(target, target.stretch); target.media.preservesPitch = plan.preservesPitch;
       target.volume.gain.setTargetAtTime(Math.max(0, Math.min(4, values.volume)), context.currentTime, .03);
       target.tone.apply(values.effects);
       target.shift = plan.shift;
@@ -275,6 +283,6 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       });
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    dispose() { disposed = true; clearTimeout(idleTimer); for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].tone.disconnect(); slots[slot].gain.disconnect(); } void context.close(); listeners.clear(); },
+    dispose() { disposed = true; clearTimeout(idleTimer); endMix?.(); for (const slot of ['a', 'b'] as const) { this.stop(slot); slots[slot].tone.disconnect(); slots[slot].gain.disconnect(); slots[slot].bass?.disconnect(); } void context.close(); listeners.clear(); },
   };
 }

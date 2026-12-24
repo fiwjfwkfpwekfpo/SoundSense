@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, protocol, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, protocol, session, shell, Tray, utilityProcess } from 'electron';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { readFile } from 'node:fs/promises';
@@ -12,6 +12,7 @@ import { createFiles } from './storage/files.mjs';
 import { mediaHandler } from './media/media.mjs';
 import { createWaveforms, streamBytes } from './media/waveform.mjs';
 import { createMusicCache } from './media/music-cache.mjs';
+import { createDj } from './media/dj/dj.mjs';
 import { integrate, unintegrate } from './system/integration.mjs';
 import { linkCaches } from './storage/caches.mjs';
 import { createUpdater } from './system/updater.mjs';
@@ -74,6 +75,8 @@ const updater = createUpdater({ cache: paths.cache, appImage: process.platform =
 // Listened and downloaded tracks: <cache>/tracks (desktop/media/music-cache.mjs).
 const music = createMusicCache({ directory: join(paths.cache, 'tracks'), fetch: (url, options) => net.fetch(url, options), onChange: value => window?.webContents.send('cache:change', value) });
 const waves = createWaveforms(paths, value => window?.webContents.send('waves:progress', value), music);
+// Beat-matched transitions (desktop/media/dj): the analysis runs in its own process.
+const dj = createDj({ paths, music, fetch: (url, options) => net.fetch(url, options), fork: file => utilityProcess.fork(file, [], { serviceName: 'SoundSense analysis', stdio: 'ignore' }), onChange: value => window?.webContents.send('dj:change', value) });
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
 
 /** app://soundsense/… serves the built web app; unknown paths fall back to index.html. */
@@ -132,6 +135,15 @@ function registerIpc() {
   handle('cache:clear', () => music.clear());
   handle('cache:preferred', ids => music.setPreferred(ids));
   handle('cache:source', id => music.source(id));
+  if (dj.supported) {
+    handle('dj:state', check => dj.state(check === true));
+    handle('dj:download', () => dj.download());
+    handle('dj:cancel', () => dj.cancel());
+    handle('dj:remove', () => dj.remove());
+    handle('dj:known', ids => dj.known(Array.isArray(ids) ? ids : []));
+    handle('dj:profile', (id, vocals) => dj.profile(id, vocals));
+  }
+  ipcMain.on('dj:supported', event => { event.returnValue = trusted(event.senderFrame) && dj.supported; });
   handle('waves:cancel', key => waves.cancel(key));
   handle('waves:stats', () => waves.stats());
   handle('waves:clear', () => waves.clear());
