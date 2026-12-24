@@ -85,7 +85,7 @@ async function start() {
     const ports = accountPorts(), account = createYandexAccount(http, ports.secrets, ports.open), ya = createYandex(http, account.getToken, diagnostics), youtube = createYouTube(http);
     // The Yandex sign-in state explains "auth" failures and missing Yandex lyrics in reports.
     if (diagnostics) { let last = ''; const note = (value: ReturnType<typeof account.api.getSnapshot>) => { const key = `${value.phase}:${'error' in value && value.error ? (value.error as { kind?: string }).kind ?? 'error' : ''}`; if (key !== last) { last = key; diagnostics.record('account', 'yandex', { phase: value.phase, error: key.split(':')[1] || null }); } }; note(account.api.getSnapshot()); account.api.subscribe(note); }
-    const services: readonly MusicService[] = [{ id: 'sc', inspect: sc.inspect, collection: sc.collection,
+    const services: readonly MusicService[] = [{ id: 'sc', inspect: sc.inspect, collection: sc.collection, searchPlaylists: sc.searchPlaylists,
       async getTrack(id, signal) { const track = await sc.getTrack(id, signal); if (!track) throw new ImportFailure('not_found'); return track; },
       async search(query, signal) { const tracks = await sc.search(query, signal); return { tracks, artists: [...new Map(tracks.map(track => [track.artist.id, track.artist])).values()], playlists: [] }; },
       async stream(track, signal) { const source = track.sources.find(source => source.kind === 'sc'); if (!source) return null; const uri = await sc.stream(track, signal); return uri ? { uri, source } : null; },

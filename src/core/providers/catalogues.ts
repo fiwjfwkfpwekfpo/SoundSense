@@ -3,8 +3,8 @@ import { getJson } from '../system/http';
 import type { ImportCollection, ImportChoice } from '../importing/imports';
 import { ImportFailure } from '../importing/imports';
 import type { MusicLink } from './links';
-import type { Track, SearchResults } from '../types';
-import { asImportTrack, catalogueTrack } from './music-service';
+import type { Playlist, Track, SearchResults } from '../types';
+import { asImportTrack, cataloguePlaylist, catalogueTrack } from './music-service';
 import type { MusicService } from './music-service';
 
 type ObjectValue = Record<string, unknown>;
@@ -35,7 +35,11 @@ export function createDeezer(http: HttpClient): MusicService {
     if (items.length < (data.nb_tracks ?? data.tracks?.total ?? items.length)) throw new ImportFailure('incomplete');
     return { id: `deezer-${link.kind}-${link.id}`, title: data.title ?? 'Deezer', tracks: items.map(item => { const track = deezerTrack(item); return track ? asImportTrack(track) : { id: `deezer-${item.id}`, title: item.title ?? '', artist: item.artist?.name ?? '', unavailable: 'deleted' as const }; }) };
   }
-  return { id: 'deezer', getTrack, collection, async inspect(link, signal) { const value = requireLink(link); return singleChoice(value, await collection(value, signal)); }, async search(query, signal) { const data = await api<{ data?: readonly DeezerTrack[] }>(`/search?${new URLSearchParams({ q: query, limit: '40' })}`, signal); return results((data.data ?? []).flatMap(item => { const track = deezerTrack(item); return track ? [track] : []; })); } };
+  async function searchPlaylists(query: string, signal?: AbortSignal): Promise<readonly Playlist[]> {
+    const data = await api<{ data?: readonly { title?: string; link?: string; nb_tracks?: number; picture_big?: string; user?: { name?: string } }[] }>(`/search/playlist?${new URLSearchParams({ q: query, limit: '30' })}`, signal);
+    return (data.data ?? []).flatMap(item => cataloguePlaylist({ url: item.link, title: item.title, author: item.user?.name, count: item.nb_tracks, artwork: item.picture_big }) ?? []);
+  }
+  return { id: 'deezer', getTrack, collection, searchPlaylists, async inspect(link, signal) { const value = requireLink(link); return singleChoice(value, await collection(value, signal)); }, async search(query, signal) { const data = await api<{ data?: readonly DeezerTrack[] }>(`/search?${new URLSearchParams({ q: query, limit: '40' })}`, signal); return results((data.data ?? []).flatMap(item => { const track = deezerTrack(item); return track ? [track] : []; })); } };
 }
 
 interface AppleTrack { trackId?: number; trackName?: string; artistName?: string; trackTimeMillis?: number; artworkUrl100?: string; collectionId?: number; collectionName?: string; trackCount?: number; trackExplicitness?: string }
@@ -43,29 +47,43 @@ const appleTrack = (value: AppleTrack): Track | null => value.trackId && value.t
 const duration = (value: unknown): number => { if (typeof value === 'number') return value > 1000 ? value / 1000 : value; const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(text(value)); return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0; };
 
 /** Parse bounded JSON data islands only. No scripts from a music page run. */
+const appleData = (html: string): unknown[] => [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(match => /\bid=["'](?:serialized-server-data|schema:music-playlist)["']/i.test(match[1]!))
+  .flatMap(match => { try { return [JSON.parse(match[2]!)]; } catch { return []; } });
+const appleImage = (artwork: unknown): string => text(object(artwork).url ?? object(object(artwork).dictionary).url).replace('{w}', '400').replace('{h}', '400').replace('{f}', 'jpg');
 export function parseApplePlaylist(html: string, id: string): ImportCollection {
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(match => /\bid=["'](?:serialized-server-data|schema:music-playlist)["']/i.test(match[1]!));
   const records = new Map<string, Track>(); let title = '', total = 0, visited = 0;
-  for (const script of scripts) {
-    let value: unknown; try { value = JSON.parse(script[2]!); } catch { continue; }
+  for (const value of appleData(html)) {
     const stack = [value];
     while (stack.length) {
       if (++visited > 150000) throw new ImportFailure('incomplete');
-      const raw = stack.pop(); if (Array.isArray(raw)) { stack.push(...raw); continue; }
+      const raw = stack.pop(); if (Array.isArray(raw)) { stack.push(...[...raw].reverse()); continue; }
       const node = object(raw), attrs = object(node.attributes), descriptor = object(node.contentDescriptor), artist = text(node.artistName ?? attrs.artistName ?? node.artist ?? object(node.byArtist).name);
       const name = text(node.title ?? node.name ?? attrs.name), kind = text(node.type ?? node['@type'] ?? descriptor.kind);
-      if (['playlist', 'playlists', 'MusicPlaylist'].includes(kind)) { title ||= name; total = Math.max(total, number(node.trackCount ?? attrs.trackCount)); }
+      // The page also lists other playlists of the curator; their sizes are not this one's.
+      const listed = text(object(descriptor.identifiers).storeAdamID);
+      if (['playlist', 'playlists', 'MusicPlaylist'].includes(kind) && (!listed || listed === id)) { title ||= name; total = Math.max(total, number(node.trackCount ?? attrs.trackCount)); }
       if (name && artist && (['songs', 'song', 'library-songs', 'MusicRecording'].includes(kind) || descriptor.kind === 'song')) {
         const rawId = text(node.id ?? node.identifier) || String(number(node.id)) || `${artist}-${name}`;
-        const track = catalogueTrack('apple', { id: rawId === '0' ? `${artist}-${name}` : rawId, title: name, artist, duration: duration(node.durationInMillis ?? attrs.durationInMillis ?? node.duration), artwork: text(object(node.artwork ?? attrs.artwork).url).replace('{w}', '400').replace('{h}', '400').replace('{f}', 'jpg') });
+        const track = catalogueTrack('apple', { id: rawId === '0' ? `${artist}-${name}` : rawId, title: name, artist, duration: duration(node.durationInMillis ?? attrs.durationInMillis ?? node.duration), artwork: appleImage(node.artwork ?? attrs.artwork) });
         records.set(track.id, track); continue;
       }
-      stack.push(...Object.values(node).filter(item => item && typeof item === 'object'));
+      stack.push(...Object.values(node).filter(item => item && typeof item === 'object').reverse());
     }
   }
   if (!records.size) throw new ImportFailure('private');
   if (total && total > records.size) throw new ImportFailure('incomplete');
   return { id: `apple-playlist-${id}`, title: title || 'Apple Music', tracks: [...records.values()].map(asImportTrack) };
+}
+
+export function parseAppleSearch(html: string): Playlist[] {
+  const found = new Map<string, Playlist>(), stack = appleData(html);
+  while (stack.length) {
+    const raw = stack.pop(), node = object(raw), descriptor = object(node.contentDescriptor);
+    const playlist = descriptor.kind === 'playlist' ? cataloguePlaylist({ url: text(descriptor.url), title: text(object(list(node.titleLinks)[0]).title), author: text(object(list(node.subtitleLinks)[0]).title), artwork: appleImage(node.artwork) }) : null;
+    if (playlist) { if (!found.has(playlist.id)) found.set(playlist.id, playlist); continue; }
+    stack.push(...Object.values(raw ?? {}).filter(item => item && typeof item === 'object').reverse());
+  }
+  return [...found.values()];
 }
 
 export function createApple(http: HttpClient): MusicService {
@@ -77,7 +95,8 @@ export function createApple(http: HttpClient): MusicService {
     if (link.kind !== 'playlist' || new URL(link.url).hostname !== 'music.apple.com') throw new ImportFailure('invalid_link');
     return parseApplePlaylist(await http.text(link.url, signal), link.id);
   }
-  return { id: 'apple', collection, getTrack, async inspect(link, signal) { const value = requireLink(link); return singleChoice(value, await collection(value, signal)); }, async search(query, signal) { const data = await getJson<{ results?: readonly AppleTrack[] }>(http, `https://itunes.apple.com/search?${new URLSearchParams({ term: query, entity: 'song', limit: '40' })}`, signal); return results((data.results ?? []).flatMap(item => { const track = appleTrack(item); return track ? [track] : []; })); } };
+  const searchPlaylists = async (query: string, signal?: AbortSignal) => parseAppleSearch(await http.text(`https://music.apple.com/us/search?${new URLSearchParams({ term: query })}`, signal));
+  return { id: 'apple', collection, getTrack, searchPlaylists, async inspect(link, signal) { const value = requireLink(link); return singleChoice(value, await collection(value, signal)); }, async search(query, signal) { const data = await getJson<{ results?: readonly AppleTrack[] }>(http, `https://itunes.apple.com/search?${new URLSearchParams({ term: query, entity: 'song', limit: '40' })}`, signal); return results((data.results ?? []).flatMap(item => { const track = appleTrack(item); return track ? [track] : []; })); } };
 }
 
 const spotifyItem = (input: unknown): Track | null => {

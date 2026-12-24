@@ -1,10 +1,10 @@
 import type { HttpClient } from '../../system/http';
 import type { MusicService } from '../music-service';
-import { asImportTrack, catalogueTrack } from '../music-service';
+import { asImportTrack, cataloguePlaylist, catalogueTrack } from '../music-service';
 import { ImportFailure } from '../../importing/imports';
 import type { ImportCollection } from '../../importing/imports';
 import type { MusicLink } from '../links';
-import type { Track } from '../../types';
+import type { Playlist, Track } from '../../types';
 import { PlaybackFailure } from '../../audio/audio-engine';
 import { sameRecording } from '../../importing/matching';
 
@@ -30,6 +30,17 @@ export function youtubeTrack(value: unknown, music = false): Track | null {
   const duration = seconds(obj(data.duration).seconds ?? (lockup ? obj(badges[0]).text : data.duration));
   const thumbs = arr(lockup ? image.image : data.thumbnails ?? obj(data.thumbnail).contents), cover = thumbs.map(obj).sort((a, b) => Math.abs(Number(a.width) - 400) - Math.abs(Number(b.width) - 400))[0];
   return catalogueTrack(music ? 'ytm' : 'yt', { id, title, artist: name, duration, artwork: cover ? str(cover.url) : `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
+}
+
+export function youtubePlaylist(value: unknown, music = false): Playlist | null {
+  const data = obj(value), image = obj(obj(data.content_image).primary_thumbnail), metadata = obj(data.metadata);
+  if (music ? data.item_type !== 'playlist' : data.content_type !== 'PLAYLIST') return null;
+  const id = str(music ? data.id : data.content_id).replace(/^VL/, ''), host = music ? 'music.youtube.com' : 'www.youtube.com';
+  // The first row is "author • Playlist"; without an author only the kind is left.
+  const row = arr(obj(arr(obj(metadata.metadata).metadata_rows)[0]).metadata_parts), badge = arr(image.overlays).flatMap(item => arr(obj(item).badges))[0];
+  const thumbs = arr(music ? obj(data.thumbnail).contents : image.image).map(obj).sort((a, b) => Math.abs(Number(a.width) - 400) - Math.abs(Number(b.width) - 400));
+  return cataloguePlaylist({ url: `https://${host}/playlist?list=${encodeURIComponent(id)}`, title: str(music ? data.title : metadata.title), author: music ? str(obj(data.author).name) : row.length > 1 ? str(obj(row[0]).text) : '',
+    count: Number(str(music ? data.item_count : obj(badge).text).replace(/\D/g, '')), artwork: str(thumbs[0]?.url) });
 }
 
 /** Select a complete audio rendition. Previews and DRM cipher material are
@@ -80,6 +91,12 @@ export function createYouTube(http: HttpClient) {
     const tracks = values.slice(0, 50).flatMap(value => youtubeTrack(value, music) ?? []);
     return { tracks, artists: [...new Map(tracks.map(track => [track.artist.id, track.artist])).values()], playlists: [] };
   }
+  async function searchPlaylists(query: string, signal?: AbortSignal, music = false): Promise<readonly Playlist[]> {
+    const tube = await ready(); signal?.throwIfAborted();
+    const page = music ? await tube.music.search(query, { type: 'playlist' }) : await tube.search(query, { type: 'playlist' }); signal?.throwIfAborted();
+    const values = music ? arr(obj(page).contents).flatMap(value => arr(obj(value).contents)) : arr(obj(page).results);
+    return values.flatMap(value => youtubePlaylist(value, music) ?? []);
+  }
   async function collection(link: MusicLink, signal?: AbortSignal, music = false): Promise<ImportCollection> {
     if (link.kind === 'track') { const track = await getTrack(link.id, signal, music); return { id: track.id, title: track.title, tracks: [asImportTrack(track)] }; }
     if (link.kind !== 'playlist' || !/^[\w-]{2,160}$/.test(link.id)) throw new ImportFailure('invalid_link');
@@ -119,7 +136,7 @@ export function createYouTube(http: HttpClient) {
     if (direct?.url) return { uri: mediaUrl(direct.url), headers: { 'User-Agent': USER_AGENT }, source };
     throw new PlaybackFailure(response.playabilityStatus?.status === 'LOGIN_REQUIRED' ? 'auth' : 'unavailable', 'YouTube did not provide a full public audio stream');
   }
-  const service = (music = false): MusicService => ({ id: music ? 'ytm' : 'yt', getTrack: (id, signal) => getTrack(id, signal, music), search: (query, signal) => search(query, signal, music), collection: (link, signal) => collection(link, signal, music), stream,
+  const service = (music = false): MusicService => ({ id: music ? 'ytm' : 'yt', getTrack: (id, signal) => getTrack(id, signal, music), search: (query, signal) => search(query, signal, music), searchPlaylists: (query, signal) => searchPlaylists(query, signal, music), collection: (link, signal) => collection(link, signal, music), stream,
     async inspect(link, signal) { if (!link) throw new ImportFailure('invalid_link'); const data = await collection(link, signal, music); return [{ id: data.id, title: data.title, count: data.tracks.length, link }]; },
   });
   return { youtube: service(), music: service(true) };

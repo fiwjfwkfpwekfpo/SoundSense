@@ -69,6 +69,12 @@ it('parses Apple Music data islands and export files without dropping multiline 
   const csv = parseAppleExport('Title,Artist,Playlist Name,Duration\nSong,Artist,Night,3:04', 'csv'); expect(csv[0]).toMatchObject({ title: 'Night', liked: false, tracks: [{ duration: 184 }] });
   const json = parseAppleExport(JSON.stringify({ tracks: [{ 'Title': 'Song', 'Artist': 'Artist', 'Track Duration': 184000 }] }), 'json'); expect(json[0]?.tracks[0]?.duration).toBe(184); expect(json[0]?.liked).toBe(true);
 });
+it('reads an Apple playlist in order and ignores the sizes of other playlists on the page', () => {
+  const descriptor = (id: string) => ({ kind: 'playlist', identifiers: { storeAdamID: id } }), song = (id: string) => ({ id, title: `Song ${id}`, artistName: 'Artist', duration: 180000, contentDescriptor: { kind: 'song' } });
+  const page = (count: number) => `<script type="application/json" id="serialized-server-data">${JSON.stringify([{ items: [{ title: 'Phonk', trackCount: count, contentDescriptor: descriptor('pl.one') }] }, { items: [song('1'), song('2')] }, { items: [{ trackCount: 139, contentDescriptor: descriptor('pl.two') }] }])}</script>`;
+  const found = parseApplePlaylist(page(2), 'pl.one'); expect(found.title).toBe('Phonk'); expect(found.tracks.map(track => track.title)).toEqual(['Song 1', 'Song 2']);
+  expect(() => parseApplePlaylist(page(3), 'pl.one')).toThrow('incomplete');
+});
 it('rejects a partial Spotify embed instead of reporting a successful truncated import', async () => {
   const data = { props: { pageProps: { state: { data: { entity: { name: 'Mix', totalCount: 200, trackList: [{ uri: 'spotify:track:abc', title: 'Song', subtitle: 'Artist', duration: 180000 }] } } } } } };
   const service = createSpotify({ async text() { return `<script id="__NEXT_DATA__">${JSON.stringify(data)}</script>`; } });

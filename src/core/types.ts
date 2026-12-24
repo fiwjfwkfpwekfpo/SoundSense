@@ -1,3 +1,4 @@
+import type { MusicLink } from './providers/links';
 export type SourceKind = 'sc' | 'yt' | 'ya' | 'local' | (string & {});
 export type PlaybackFailureReason = 'network' | 'auth' | 'region' | 'protected' | 'preview' | 'unavailable' | 'unsupported' | 'file' | 'timeout' | 'decoder';
 export interface TrackSource { url?: string; kind: SourceKind; externalId: string }
@@ -20,6 +21,8 @@ export interface Track {
 export interface Playlist {
   id: string; title: string; titleKey?: string; descriptionKey?: string;
   trackIds: readonly string[]; artwork: Artwork; kind: 'liked' | 'playlist';
+  /** Found on a service: its tracks are loaded from the link when it is opened. */
+  link?: MusicLink; author?: string; count?: number;
 }
 export type RepeatMode = 'off' | 'all' | 'one';
 export interface QueueEntry { id: string; trackId: string }

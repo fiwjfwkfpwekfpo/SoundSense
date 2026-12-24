@@ -1,6 +1,7 @@
 import type { HttpClient } from '../../system/http';
 import { getJson } from '../../system/http';
-import type { Track } from '../../types';
+import type { Playlist, Track } from '../../types';
+import { cataloguePlaylist } from '../music-service';
 import type { MusicLink } from '../links';
 import { parseMusicLink } from '../links';
 import type { ImportChoice, ImportCollection, ImportTrack } from '../../importing/imports';
@@ -16,7 +17,7 @@ const RENEW_MS = 10 * 60_000;
 const nominalBitrate = (format: Transcoding) => Number(/(?:^|_)(\d{2,3})k(?:_|$)/i.exec(format.preset)?.[1] ?? 0);
 interface SoundCloudTrack { id: number; kind?: string; title?: string; duration?: number; full_duration?: number; permalink_url?: string; artwork_url?: string; waveform_url?: string;
   user?: { id?: number; username?: string; avatar_url?: string }; publisher_metadata?: { artist?: string; explicit?: boolean }; policy?: string; track_authorization?: string; media?: { transcodings?: readonly Transcoding[] } }
-interface SoundCloudSet { id: number; kind: string; title?: string; username?: string; likes_count?: number; public_favorites_count?: number; track_count?: number; permalink_url?: string; tracks?: readonly SoundCloudTrack[] }
+interface SoundCloudSet { id: number; kind: string; title?: string; username?: string; artwork_url?: string; user?: SoundCloudTrack['user']; likes_count?: number; public_favorites_count?: number; track_count?: number; permalink_url?: string; tracks?: readonly SoundCloudTrack[] }
 interface Page { collection: readonly (SoundCloudTrack | { track?: SoundCloudTrack })[]; next_href?: string }
 export function soundCloudTrack(data: SoundCloudTrack): Track | null {
   const duration = (data.full_duration || data.duration || 0) / 1000;
@@ -74,6 +75,10 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
   async function getTrack(id: string, signal?: AbortSignal): Promise<Track> { const data = await api<SoundCloudTrack>(`tracks/${encodeURIComponent(id.replace(/^sc-/, ''))}`, {}, signal); const track = remember(data); if (!track) throw new ImportFailure('not_found'); return track; }
   async function resolve(url: string, signal?: AbortSignal): Promise<SoundCloudTrack & SoundCloudSet> { return api('resolve', { url }, signal); }
   async function search(query: string, signal?: AbortSignal): Promise<readonly Track[]> { const data = await api<{ collection: readonly SoundCloudTrack[] }>('search/tracks', { q: query, limit: '30', linked_partitioning: '1' }, signal); return data.collection.flatMap(data => { const track = remember(data); return track ? [track] : []; }); }
+  async function searchPlaylists(query: string, signal?: AbortSignal): Promise<readonly Playlist[]> {
+    const data = await api<{ collection: readonly SoundCloudSet[] }>('search/playlists_without_albums', { q: query, limit: '30', linked_partitioning: '1' }, signal);
+    return data.collection.flatMap(set => cataloguePlaylist({ url: set.permalink_url, title: set.title, author: set.user?.username, count: set.track_count, artwork: (set.artwork_url || set.tracks?.find(track => track.artwork_url)?.artwork_url)?.replace(/-large\./, '-t500x500.') }) ?? []);
+  }
   async function directStream(track: Track, signal?: AbortSignal): Promise<string | null> {
     const source = track.sources.find(source => source.kind === 'sc'); if (!source) return null;
     // Search transcodings expire. Fetch fresh full metadata before resolving a stream.
@@ -144,7 +149,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     while (page) { signal?.throwIfAborted(); const data: { collection: readonly SoundCloudSet[]; next_href?: string } = await api(page, {}, signal); for (const set of data.collection) { if (!set.permalink_url) continue; const parsed = parseMusicLink(set.permalink_url); if (parsed) result.push({ id: `sc-set-${set.id}`, title: set.title || 'SoundCloud', count: set.track_count ?? set.tracks?.length, link: parsed }); } page = data.next_href; }
     return result;
   }
-  return { search, getTrack, stream, resolve, collection, inspect, remember, clientId,
+  return { search, searchPlaylists, getTrack, stream, resolve, collection, inspect, remember, clientId,
     async fromLink(link: MusicLink, signal?: AbortSignal) { const track = remember(await resolve(link.url, signal)); if (!track) throw new ImportFailure('not_found'); return track; },
     async waveform(id: string, signal?: AbortSignal) {
       signal?.throwIfAborted();

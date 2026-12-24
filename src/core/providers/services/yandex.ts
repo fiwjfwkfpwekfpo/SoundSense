@@ -3,10 +3,11 @@ import { hmac } from '@noble/hashes/hmac';
 import { sha256 } from '@noble/hashes/sha256';
 import type { HttpClient, HttpOptions } from '../../system/http';
 import { HttpFailure } from '../../system/http';
-import type { Artwork, Track, SearchResults } from '../../types';
+import type { Artwork, Playlist, Track, SearchResults } from '../../types';
 import type { ImportChoice, ImportCollection, ImportTrack } from '../../importing/imports';
 import { ImportFailure } from '../../importing/imports';
 import type { MusicLink } from '../links';
+import { cataloguePlaylist } from '../music-service';
 import { PlaybackFailure, playbackFailureReason } from '../../audio/audio-engine';
 import { sameRecording } from '../../importing/matching';
 import type { DiagnosticsApi } from '../../diagnostics/diagnostics';
@@ -14,7 +15,7 @@ import { errorDetails } from '../../diagnostics/diagnostics';
 
 export interface YaTrack { id?: string | number; title?: string; version?: string; durationMs?: number; available?: boolean; coverUri?: string; artists?: readonly { id: string | number; name: string }[]; albums?: readonly { id: string | number }[]; explicit?: boolean; contentWarning?: string }
 interface Ref { id?: string | number; albumId?: string | number; track?: YaTrack; richData?: YaTrack; title?: string; durationMs?: number }
-interface YaPlaylist { uid?: string | number; kind?: string | number; playlistUuid?: string; title?: string; trackCount?: number; tracks?: readonly Ref[]; owner?: { uid?: string | number; login?: string }; volumes?: readonly (readonly YaTrack[])[] }
+interface YaPlaylist { uid?: string | number; kind?: string | number; playlistUuid?: string; title?: string; trackCount?: number; tracks?: readonly Ref[]; owner?: { uid?: string | number; login?: string; name?: string }; cover?: { uri?: string; itemsUri?: readonly string[] }; ogImage?: string; volumes?: readonly (readonly YaTrack[])[] }
 const headers = { Accept: 'application/json', 'X-Yandex-Music-Client': 'YandexMusicAndroid/24023231' };
 const root = 'https://api.music.yandex.net';
 const idOf = (value: string | number | undefined) => String(value ?? '');
@@ -85,6 +86,10 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     const data = await api<{ tracks?: { results?: readonly YaTrack[] } }>(`/search?${new URLSearchParams({ text: query, type: 'all', page: '0', nocorrect: 'true' })}`, signal);
     const tracks = (data.tracks?.results ?? []).flatMap(item => { const track = yandexTrack(item); return track ? [track] : []; });
     return { tracks, artists: [...new Map(tracks.map(track => [track.artist.id, track.artist])).values()], playlists: [] };
+  }
+  async function searchPlaylists(query: string, signal?: AbortSignal): Promise<readonly Playlist[]> {
+    const data = await api<{ playlists?: { results?: readonly YaPlaylist[] } }>(`/search?${new URLSearchParams({ text: query, type: 'playlist', page: '0', nocorrect: 'true' })}`, signal);
+    return (data.playlists?.results ?? []).flatMap(item => cataloguePlaylist({ url: `https://music.yandex.ru/users/${encodeURIComponent(idOf(item.owner?.uid ?? item.uid))}/playlists/${idOf(item.kind)}`, title: item.title, author: item.owner?.name || item.owner?.login, count: item.trackCount, artwork: cover(item.cover?.uri ?? item.cover?.itemsUri?.[0] ?? item.ogImage) }) ?? []);
   }
   async function playlist(link: MusicLink, signal?: AbortSignal): Promise<YaPlaylist> {
     if (link.kind === 'album') return api(`/albums/${encodeURIComponent(link.id)}/with-tracks`, signal);
@@ -214,7 +219,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     }
     return result.synced || result.plain ? result : null;
   }
-  return { account, inspect, collection, search, getTrack, stream, lyrics,
+  return { account, inspect, collection, search, searchPlaylists, getTrack, stream, lyrics,
     canSearchForPlayback: async () => !!(await token()),
     loadLiveCovers: () => import('../covers/yandex-live-covers').then(module => module.createYandexLiveCovers((path, signal) => api(path, signal, undefined, 'required'))),
   };

@@ -104,3 +104,25 @@ test('Apple export allows several named playlists without mixing their membershi
   await page.getByTestId('import-result').getByRole('button', { name: 'Открыть результат', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Road', exact: true })).toBeVisible(); await expect(page.locator('main .track-row')).toHaveCount(1);
 });
+
+test('a playlist found on a service opens with its tracks and the search keeps its tab', async ({ page }) => {
+  const song = (id: number) => ({ id, title: `Song ${id}`, duration: 180, artist: { name: 'Artist' } });
+  let failing = true;
+  await page.route('**/public/deezer/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/search/playlist')) return route.fulfill({ json: { data: [{ id: 7, title: 'Road mix', link: 'https://www.deezer.com/playlist/7', nb_tracks: 2, user: { name: 'Driver' } }] } });
+    if (path.endsWith('/search')) return route.fulfill({ json: { data: [song(1)] } });
+    if (failing) { failing = false; return route.fulfill({ status: 500, json: {} }); }
+    return route.fulfill({ json: { title: 'Road mix', nb_tracks: 2, tracks: { data: [song(1), song(2)] } } });
+  });
+  await actualApp(page); await goTab(page, 'Поиск');
+  await page.getByRole('button', { name: 'Музыкальный сервис', exact: true }).click(); await page.getByRole('option', { name: 'Deezer', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Поиск музыки' }).fill('road'); await expect(page.getByText('Song 1', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Плейлисты', exact: true }).click();
+  const card = page.getByRole('button', { name: 'Road mix, Driver · 2 трека', exact: true }); await card.click();
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Road mix', exact: true })).toBeVisible(); await expect(page.locator('main .track-row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Назад', exact: true }).first().click();
+  await expect(page.getByRole('tab', { name: 'Плейлисты', exact: true })).toHaveAttribute('aria-selected', 'true'); await expect(card).toBeVisible();
+  await goTab(page, 'Библиотека'); await expect(page.getByText('Road mix', { exact: true })).toHaveCount(0);
+});

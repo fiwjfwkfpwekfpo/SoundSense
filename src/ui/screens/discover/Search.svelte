@@ -11,19 +11,24 @@
   import YandexAccount from '../../settings/YandexAccount.svelte';
   import { primaryArtist } from '../../../core/library/artists';
   const ui = useModel();
+  const view = ui.nav.view;
   let input: HTMLInputElement;
   let query = $state(ui.nav.searchQuery);
   $effect(() => { ui.nav.searchQuery = query; });
-  let hasQuery = $derived(query.trim().length > 0); let source = $state<SourceKind | 'all'>('all'); let type = $state<SearchFilters['type']>('tracks');
+  let hasQuery = $derived(query.trim().length > 0); let source = $state<SourceKind | 'all'>((view.source as SourceKind) ?? 'all'); let type = $state<SearchFilters['type']>((view.type as SearchFilters['type']) ?? 'tracks');
+  $effect(() => { view.source = source; view.type = type; });
   let recent = $state<readonly string[]>(ui.api.search.getRecent());
   let results = $state.raw<SearchResults>({ tracks: [], artists: [], playlists: [] });
   let loading = $state(false); let delayed = $state(false); let failed = $state(false); let retry = $state(0);
   $effect(() => { if (!loading || results[type].length) { delayed = false; return; } const timer = setTimeout(() => delayed = true, 150); return () => clearTimeout(timer); });
+  // Tracks and artists come in one answer, playlists are a separate request.
+  let requested = $derived<SearchFilters['type']>(type === 'playlists' ? 'playlists' : 'tracks');
   $effect(() => {
     void retry; failed = false;
+    const filters = { source, type: requested };
     if (!query.trim()) { results = { tracks: [], artists: [], playlists: [] }; loading = false; return; }
     const controller = new AbortController(); loading = true; results = { tracks: [], artists: [], playlists: [] };
-    const delay = setTimeout(() => { void ui.api.search.search(query, { source, type }, controller.signal, value => { if (!controller.signal.aborted) results = value; }).then(value => {
+    const delay = setTimeout(() => { void ui.api.search.search(query, filters, controller.signal, value => { if (!controller.signal.aborted) results = value; }).then(value => {
       if (!controller.signal.aborted) { results = value; loading = false; }
     }).catch(() => { if (!controller.signal.aborted) { loading = false; failed = true; } }); }, 220);
     return () => { clearTimeout(delay); controller.abort(); };

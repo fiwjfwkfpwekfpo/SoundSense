@@ -808,6 +808,7 @@
   "library.albumCount": "albums: {count}",
   "library.noAlbums": "No albums in the file tags. If the folder was imported earlier, import it again to read albums and track numbers.",
   "common.album": "Album",
+  "common.playlist": "Playlist",
   "onboarding.syncProfile": "SoundSense on another device",
   "onboarding.syncProfileHint": "Bring over likes, playlists, history and settings",
   "onboarding.syncSteps": "On the device that already has SoundSense, open Settings → Device sync → “Show code” and enter the code here.",

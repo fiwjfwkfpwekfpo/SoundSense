@@ -16,7 +16,10 @@ export function registerProviders(extensions: Extensions, library: LibraryApi & 
     dispose.push(extensions.imports.register({ id: service.id, titleKey: `source.${service.id}`, accepts: request => request.source === service.id, run, inspect: service.inspect, load: service.collection }));
     if (!service.search) continue;
     dispose.push(extensions.sources.register({ id: service.id, titleKey: `source.${service.id}`, supportsPlayback: !!service.stream, ...(['yt', 'ytm'].includes(service.id) ? { streamFamily: 'youtube' } : {}),
-      async search(query, _filters, signal) { const found = await service.search!(query, signal); signal?.throwIfAborted(); library.addTracks(found.tracks); return found; },
+      async search(query, filters, signal) {
+        if (filters.type === 'playlists') return { tracks: [], artists: [], playlists: await service.searchPlaylists?.(query, signal) ?? [] };
+        const found = await service.search!(query, signal); signal?.throwIfAborted(); library.addTracks(found.tracks); return found;
+      },
       getTrack: service.getTrack,
       async resolveStream(original, signal) {
         if (!service.stream) return null;
