@@ -79,7 +79,8 @@ try {
     await page.getByRole('button', { name: /Плагины/ }).first().click({ timeout: 8000 });
     const catalog = page.getByTestId('plugin-catalog'); await catalog.getByRole('article').first().waitFor({ timeout: 10000 });
     for (const name of ['Таймер сна', 'Now Playing в Discord']) { await catalog.locator('article', { hasText: name }).getByRole('button', { name: 'Скачать' }).click(); await page.waitForTimeout(700); }
-    await page.evaluate(() => window.scrollTo(0, 0)); await shot('plugins');
+    await page.locator('.toast').waitFor({ state: 'hidden', timeout: 15000 });
+    await catalog.evaluate(node => { for (let item = node; item; item = item.parentElement) item.scrollTop = 0; }); await shot('plugins');
   });
 } finally { await browser.close(); try { process.kill(-server.pid); } catch {} }
 if (failed.length) { console.log('Failed steps:', failed.join(', ')); process.exitCode = 2; }

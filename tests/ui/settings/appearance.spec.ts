@@ -116,9 +116,9 @@ test('all three axes export valid independent browser JSON files', async ({ page
 
 test('capture independent styles, colors, mixing and editors', async ({ page }) => {
   test.setTimeout(120000);
-  await mkdir('docs/screens/appearance', { recursive: true });
+  await mkdir('artifacts/tests/screens/appearance', { recursive: true });
   await goTab(page, 'Настройки'); await chooseAppearance(page, 'Анимации', 'Выкл'); await chooseAppearance(page, 'Цвета', 'Монохром');
-  const shot = async (name: string) => { await page.screenshot({ path: `docs/screens/appearance/${name}.png`, animations: 'disabled' }); };
+  const shot = async (name: string) => { await page.screenshot({ path: `artifacts/tests/screens/appearance/${name}.png`, animations: 'disabled' }); };
   const screens = async (name: string) => { await goTab(page, 'Главная'); await shot(`${name}-home`); await openPlayer(page); await shot(`${name}-player`); await goTab(page, 'Настройки'); };
   for (const [id, label] of [['standard', 'Стандарт'], ['retro', 'Ретро'], ['flat', 'Плоский']]) { await chooseAppearance(page, 'Стиль', label!); await screens(`style-${id}`); }
   await chooseAppearance(page, 'Стиль', 'Стандарт');

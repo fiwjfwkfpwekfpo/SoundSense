@@ -3,10 +3,10 @@ import { mkdir } from 'node:fs/promises';
 import { ready, goTab, openPlayer, chooseAppearance } from '../helpers';
 test('capture every screen at 412 × 915 with safe insets', async ({ page }) => {
   test.setTimeout(90000);
-  await mkdir('docs/screens', { recursive: true });
+  await mkdir('artifacts/tests/screens', { recursive: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
-  const shot = async (name: string) => { await page.screenshot({ path: `docs/screens/${name}.png`, animations: 'disabled' }); };
+  const shot = async (name: string) => { await page.screenshot({ path: `artifacts/tests/screens/${name}.png`, animations: 'disabled' }); };
   await shot('01-home-dark'); await goTab(page, 'Мне нравится'); await expect(page.getByTestId('virtual-list')).toHaveAttribute('data-total', '2048'); await shot('02-liked-dark');
   await openPlayer(page); await shot('03-player-dark'); await page.getByRole('button', { name: 'Очередь', exact: false }).click(); await shot('04-queue-dark');
   await page.getByRole('button', { name: 'Назад', exact: true }).click(); await page.getByRole('button', { name: 'Текст песни', exact: true }).click(); await expect(page.locator('[data-line="5"]')).toHaveAttribute('aria-current', 'true'); await shot('05-lyrics-dark');

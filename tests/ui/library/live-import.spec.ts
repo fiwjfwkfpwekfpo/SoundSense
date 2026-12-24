@@ -11,7 +11,7 @@ test('actual files: tags, deselection, invalid file, audible transport and persi
   await expect(page.getByRole('checkbox', { name: 'broken.mp3', exact: true })).toBeDisabled();
   await expect(page.getByText('Выбрано 2 из 3', { exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Local FLAC test', exact: true }).uncheck();
-  await page.screenshot({ path: 'docs/screens/live/import-selection.png', fullPage: true });
+  await page.screenshot({ path: 'artifacts/tests/screens/live/import-selection.png', fullPage: true });
   await page.getByRole('button', { name: 'Добавить треки · 1', exact: true }).click();
   await expect(page.getByTestId('import-result')).toContainText('Импортировано 1 из 1');
   await page.getByTestId('import-result').getByRole('button', { name: 'Открыть результат', exact: true }).click();
@@ -32,7 +32,7 @@ test('actual files: three-second overlap uses two real media streams and hides n
   await expect(page.getByTestId('player')).toBeVisible(); await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__media.filter((media: HTMLAudioElement) => !media.paused).length), { timeout: 10000 }).toBe(2);
   await expect(page.getByTestId('player')).toContainText('Local FLAC test');
-  await page.screenshot({ path: 'docs/screens/live/real-crossfade.png' });
+  await page.screenshot({ path: 'artifacts/tests/screens/live/real-crossfade.png' });
 });
 test('real folder picker, many files and large text fit inside the phone viewport', async ({ page }) => {
   await actualApp(page, true); await page.getByRole('button', { name: 'Импорт музыки', exact: true }).click(); await page.getByRole('button', { name: 'Файлы', exact: true }).click();
@@ -41,5 +41,5 @@ test('real folder picker, many files and large text fit inside the phone viewpor
   await page.getByRole('searchbox', { name: 'Найти среди выбранных файлов', exact: true }).fill('FLAC');
   await expect(page.getByTestId('local-preview').getByRole('checkbox')).toHaveCount(1);
   const overflow = await page.evaluate(() => ({ body: document.body.scrollWidth > innerWidth, labels: [...document.querySelectorAll('.chip')].some(node => node.scrollWidth > node.clientWidth) }));
-  expect(overflow).toEqual({ body: false, labels: false }); await page.screenshot({ path: 'docs/screens/live/import-folder-130.png', fullPage: true });
+  expect(overflow).toEqual({ body: false, labels: false }); await page.screenshot({ path: 'artifacts/tests/screens/live/import-folder-130.png', fullPage: true });
 });

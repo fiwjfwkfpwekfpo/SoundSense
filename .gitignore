@@ -22,10 +22,7 @@
 *.dex
 *.class
 
-# Test output, recordings and profiles. Only curated screenshots in docs/screens/{desktop,mobile} are tracked.
-/docs/screens/*
-!/docs/screens/desktop/
-!/docs/screens/mobile/
+# Test output, recordings and profiles.
 /test-results/
 /playwright-report/
 /blob-report/
