@@ -7,9 +7,9 @@
 **A personal music player for Android, Windows and Linux.**<br>
 SoundCloud, YouTube Music, Yandex Music and local files in one library.
 
-[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](../../releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](../../releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](../../releases/latest)
+[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
 ![Svelte](https://img.shields.io/badge/Svelte_5-FF3E00?style=flat&logo=svelte&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-8b5cf6?style=flat)
@@ -27,7 +27,8 @@ SoundCloud, YouTube Music, Yandex Music and local files in one library.
 ## Features
 
 - **One library for every source.** Likes, playlists and history are shared. If a track disappears from one service, the player finds it in another.
-- **Import by link** from SoundCloud, YouTube Music and Yandex Music. Large lists load in batches, and a repeated import adds only new tracks.
+- **Search for tracks, artists and playlists** across all services at once or in one of them.
+- **Import by link** from SoundCloud, YouTube Music, Yandex Music, Spotify, Apple Music and Deezer. Large lists load in batches, and a repeated import adds only new tracks.
 - **Smooth crossfade** between tracks (0–12 s), loudness normalization, resume where you stopped.
 - **Sound:** speed and pitch, Slowed + Reverb and Nightcore presets, reverb, 10-band equalizer.
 - **A waveform instead of a progress bar.** Computed on the device as a stream, tap to seek.
@@ -77,7 +78,7 @@ SoundCloud, YouTube Music, Yandex Music and local files in one library.
 
 ## Install
 
-**[⬇ Download the latest version](../../releases/latest)** — the release description links to Android, Windows and Linux builds. To receive prereleases, enable the option in Settings.
+**[⬇ Download the latest version](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)** — the release description links to Android, Windows and Linux builds. To receive prereleases, enable the option in Settings.
 
 | Platform | File | |
 |---|---|---|
@@ -90,7 +91,7 @@ Install the first APK manually. Android asks for permission to install from that
 
 ### Linux
 
-Download the AppImage from [Releases](../../releases/latest) or build it with `npm run desktop:appimage` (the file appears in `artifacts/desktop/`). Put the AppImage wherever you like (for example `~/Applications`), make it executable and run it. On first start the app adds itself to the menu: `~/.local/share/applications/soundsense.desktop` and icons in `~/.local/share/icons/hicolor/`. If you move the file, the entry is updated on the next start. If AppImageLauncher or a similar tool already manages the AppImage, the app leaves everything alone. Remove the entry with `./SoundSense.AppImage --remove-integration`; turn the automatic step off with `SS_NO_INTEGRATION=1`.
+Download the AppImage from [Releases](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest) or build it with `npm run desktop:appimage` (the file appears in `artifacts/desktop/`). Put the AppImage wherever you like (for example `~/Applications`), make it executable and run it. On first start the app adds itself to the menu: `~/.local/share/applications/soundsense.desktop` and icons in `~/.local/share/icons/hicolor/`. If you move the file, the entry is updated on the next start. If AppImageLauncher or a similar tool already manages the AppImage, the app leaves everything alone. Remove the entry with `./SoundSense.AppImage --remove-integration`; turn the automatic step off with `SS_NO_INTEGRATION=1`.
 
 Files follow XDG: settings in `~/.config/soundsense/`, data in `~/.local/share/soundsense/`, cache in `~/.cache/soundsense/`.
 
@@ -107,7 +108,7 @@ Settings live in `%APPDATA%\SoundSense\`, data and cache in `%LOCALAPPDATA%\Soun
 
 ### Updates
 
-The app watches the `releases` branch. If it holds a version newer than the installed one, the app offers to download it. Before installing, it checks the Ed25519 signature, SHA-256, size, package ID and certificate; it will not accept an older version. Checks run on their own, at launch and on a timer. On Windows the installed version updates itself (it runs the new installer silently and restarts); download the portable build from [Releases](../../releases/latest).
+The app watches the `releases` branch. If it holds a version newer than the installed one, the app offers to download it. Changelogs of earlier versions are on the updates screen. Before installing, it checks the Ed25519 signature, SHA-256, size, package ID and certificate; it will not accept an older version. Checks run on their own, at launch and on a timer. On Windows the installed version updates itself (it runs the new installer silently and restarts); download the portable build from [Releases](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest).
 
 ## Plugins
 
@@ -141,7 +142,7 @@ npm run desktop                 # Electron in development mode
 npm run desktop:appimage        # AppImage in artifacts/desktop/
 npm run desktop:win             # Windows x64: installer and portable (build notes in docs/RELEASES.md)
 npm run android:setup           # once: SDK and JDK in .toolchain/
-npm run android:apk        # APK in artifacts/android/
+npm run android:apk             # APK in artifacts/android/
 npm run plugin:catalog          # rebuild the plugin catalog
 ```
 
@@ -153,11 +154,13 @@ Releasing (checks, APK, signing, publishing to the `releases` branch): `npm run 
 src/core/        core: sources, library, queue, sync, updates, plugins
 src/platform/    browser, Android and Electron adapters
 src/ui/          Svelte interface (shared by PC and phone)
-android/         Capacitor and native Kotlin/Java parts
+android/         Capacitor and native Java parts
 desktop/         Electron shell
+config/          build and test configuration
 plugins/         plugin catalog: src/, packages/, catalog.json
 scripts/         build, checks, releases
 tests/           unit, UI, build, performance
+tools/           Telegram bot for the channel and forum
 docs/            spec, appearance, plugins, releases, changes
 ```
 
@@ -172,8 +175,9 @@ Most documents are in Russian.
 
 - [Spec and principles](docs/SPEC.md)
 - [Appearance: style, colors, animations](docs/APPEARANCE.md)
+- [Shared interface components](docs/UI.md)
 - [Plugins and catalog](docs/PLUGINS.md)
-- [Releases and updates](docs/RELEASES.md)
+- [Building and releasing](docs/RELEASES.md) · [Updates and changelogs](docs/updates-and-releases.md)
 - [Android changelog](docs/CHANGELOG.android.md) · [Desktop changelog](docs/CHANGELOG.desktop.md)
 - [About the repository](docs/REPOSITORY.md)
 - [Telegram bot for the channel and forum](tools/telegram/README.md)

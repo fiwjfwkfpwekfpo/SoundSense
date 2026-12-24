@@ -7,9 +7,9 @@
 **Личный музыкальный плеер для Android, Windows и Linux.**<br>
 SoundCloud, YouTube Music, Яндекс Музыка и локальные файлы в одной библиотеке.
 
-[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](../../releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](../../releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](../../releases/latest)
+[![Android](https://img.shields.io/badge/Android-3DDC84?style=flat&logo=android&logoColor=white)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
+[![Linux](https://img.shields.io/badge/Linux-AppImage-FCC624?style=flat&logo=linux&logoColor=black)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
+[![Windows](https://img.shields.io/badge/Windows-x64-0078D4?style=flat&logo=windows&logoColor=white)](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)
 ![Svelte](https://img.shields.io/badge/Svelte_5-FF3E00?style=flat&logo=svelte&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
 ![Telemetry](https://img.shields.io/badge/телеметрия-нет-8b5cf6?style=flat)
@@ -27,7 +27,8 @@ SoundCloud, YouTube Music, Яндекс Музыка и локальные фа�
 ## Возможности
 
 - **Одна библиотека для всех источников.** Лайки, плейлисты и история общие. Если трек пропал в одном сервисе, плеер найдёт его в другом.
-- **Импорт по ссылке** из SoundCloud, YouTube Music и Яндекс Музыки; большие списки грузятся пачками. Повторный импорт добавляет только новое.
+- **Поиск треков, исполнителей и плейлистов** сразу по всем сервисам или в одном выбранном.
+- **Импорт по ссылке** из SoundCloud, YouTube Music, Яндекс Музыки, Spotify, Apple Music и Deezer; большие списки грузятся пачками. Повторный импорт добавляет только новое.
 - **Плавные переходы** между треками (0–12 с), выравнивание громкости, продолжение с того же места.
 - **Звук:** скорость и тон, пресеты Slowed + Reverb и Nightcore, реверб, 10-полосный эквалайзер.
 - **Волна вместо прогресс-бара.** Считается на устройстве потоково, перемотка касанием.
@@ -77,7 +78,7 @@ SoundCloud, YouTube Music, Яндекс Музыка и локальные фа�
 
 ## Установка
 
-**[⬇ Скачать последнюю версию](../../releases/latest)** — в описании выпуска есть ссылки на Android, Windows и Linux. Для получения предрелизов включите соответствующую настройку в приложении.
+**[⬇ Скачать последнюю версию](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest)** — в описании выпуска есть ссылки на Android, Windows и Linux. Для получения предрелизов включите соответствующую настройку в приложении.
 
 | Платформа | Файл | |
 |---|---|---|
@@ -90,7 +91,7 @@ SoundCloud, YouTube Music, Яндекс Музыка и локальные фа�
 
 ### Linux
 
-Скачай AppImage из [Releases](../../releases/latest) или собери сам: `npm run desktop:appimage` (файл появится в `artifacts/desktop/`). Положи AppImage куда удобно (например, `~/Applications`), сделай исполняемым и запусти. При первом запуске приложение само добавит себя в меню: `~/.local/share/applications/soundsense.desktop` и иконки в `~/.local/share/icons/hicolor/`. Если переместить файл, запись обновится при следующем запуске. Если AppImage уже ведёт AppImageLauncher или похожая программа, приложение ничего не трогает. Убрать запись: `./SoundSense.AppImage --remove-integration`; отключить автоматическую: `SS_NO_INTEGRATION=1`.
+Скачай AppImage из [Releases](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest) или собери сам: `npm run desktop:appimage` (файл появится в `artifacts/desktop/`). Положи AppImage куда удобно (например, `~/Applications`), сделай исполняемым и запусти. При первом запуске приложение само добавит себя в меню: `~/.local/share/applications/soundsense.desktop` и иконки в `~/.local/share/icons/hicolor/`. Если переместить файл, запись обновится при следующем запуске. Если AppImage уже ведёт AppImageLauncher или похожая программа, приложение ничего не трогает. Убрать запись: `./SoundSense.AppImage --remove-integration`; отключить автоматическую: `SS_NO_INTEGRATION=1`.
 
 Файлы раскладываются по XDG: настройки в `~/.config/soundsense/`, данные в `~/.local/share/soundsense/`, кэш в `~/.cache/soundsense/`.
 
@@ -107,7 +108,7 @@ Windows 10 и 11, x64. Есть два варианта, внутри одно �
 
 ### Обновления
 
-Приложение смотрит на ветку `releases`. Если там версия новее установленной, оно предложит скачать её. Перед установкой проверяются подпись Ed25519, SHA-256, размер, идентификатор и сертификат пакета; откатиться на старую версию приложение не даст. Проверка идёт сама, при запуске и по таймеру. На Windows сама обновляется установленная версия (тихо ставит новый установщик и перезапускается); portable-версию скачивай из [Releases](../../releases/latest).
+Приложение смотрит на ветку `releases`. Если там версия новее установленной, оно предложит скачать её. Списки изменений прошлых версий есть на экране обновлений. Перед установкой проверяются подпись Ed25519, SHA-256, размер, идентификатор и сертификат пакета; откатиться на старую версию приложение не даст. Проверка идёт сама, при запуске и по таймеру. На Windows сама обновляется установленная версия (тихо ставит новый установщик и перезапускается); portable-версию скачивай из [Releases](https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/latest).
 
 ## Плагины
 
@@ -141,7 +142,7 @@ npm run desktop                 # Electron в режиме разработки
 npm run desktop:appimage        # AppImage в artifacts/desktop/
 npm run desktop:win             # Windows x64: установщик и portable (сборка — в docs/RELEASES.md)
 npm run android:setup           # один раз: SDK и JDK в .toolchain/
-npm run android:apk        # APK в artifacts/android/
+npm run android:apk             # APK в artifacts/android/
 npm run plugin:catalog          # пересобрать каталог плагинов
 ```
 
@@ -153,11 +154,13 @@ npm run plugin:catalog          # пересобрать каталог плаг
 src/core/        ядро: источники, библиотека, очередь, синхронизация, обновления, плагины
 src/platform/    адаптеры браузера, Android и Electron
 src/ui/          интерфейс на Svelte (общий для ПК и телефона)
-android/         Capacitor и нативные части на Kotlin/Java
+android/         Capacitor и нативные части на Java
 desktop/         оболочка Electron
+config/          настройки сборки и тестов
 plugins/         каталог плагинов: src/, packages/, catalog.json
 scripts/         сборка, проверки, выпуск
 tests/           unit, UI, сборка, производительность
+tools/           Telegram-бот канала и форума
 docs/            ТЗ, оформление, плагины, выпуски, изменения
 ```
 
@@ -170,8 +173,9 @@ docs/            ТЗ, оформление, плагины, выпуски, и�
 
 - [ТЗ и принципы](docs/SPEC.md)
 - [Оформление: стиль, цвета, анимации](docs/APPEARANCE.md)
+- [Общие компоненты интерфейса](docs/UI.md)
 - [Плагины и каталог](docs/PLUGINS.md)
-- [Выпуски и обновления](docs/RELEASES.md)
+- [Сборка и выпуск](docs/RELEASES.md) · [Обновления и списки изменений](docs/updates-and-releases.md)
 - [Изменения Android](docs/CHANGELOG.android.md) · [Изменения ПК](docs/CHANGELOG.desktop.md)
 - [О репозитории](docs/REPOSITORY.md)
 - [Telegram-бот канала и форума](tools/telegram/README.md)
