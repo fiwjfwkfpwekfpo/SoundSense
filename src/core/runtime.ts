@@ -1,9 +1,10 @@
 import type { AppApi } from './api';
+import type { DiagnosticsApi } from './diagnostics/diagnostics';
 import { EventBus } from './events';
 import { ImportRegistry, LyricsRegistry, SettingsRegistry, SourceRegistry, UiSlotRegistry } from './registries';
-export function createExtensions() {
+export function createExtensions(diagnostics?: DiagnosticsApi) {
   const events = new EventBus();
-  return { events, sources: new SourceRegistry(events), lyrics: new LyricsRegistry(events), imports: new ImportRegistry(events), settings: new SettingsRegistry(events), ui: new UiSlotRegistry(events) };
+  return { events, sources: new SourceRegistry(events, diagnostics), lyrics: new LyricsRegistry(events, diagnostics), imports: new ImportRegistry(events), settings: new SettingsRegistry(events), ui: new UiSlotRegistry(events) };
 }
 export type Extensions = ReturnType<typeof createExtensions>;
 /** Instrument the shared ports themselves so nested mock calls also use the bus. */
@@ -19,7 +20,6 @@ export function bindCoreEvents(api: Omit<AppApi, 'extensions'>, extensions: Exte
   wrap('settings', api.settings, ['set', 'setMany', 'reset']); wrap('imports', api.imports, ['start', 'retry', 'cancel', 'resolve']);
   let player = api.player.getSnapshot(), library = api.library.getSnapshot(), settings = api.settings.getSnapshot(), phase = api.imports.getSnapshot()?.phase;
   const subscriptions = [
-    events.on('source:resolve', result => api.diagnostics?.record('sources', `resolve.${result.outcome}`, { ...result }, result.outcome === 'failed' ? 'warn' : 'info')),
     events.on('registry:change', change => {
       if (change.registry !== 'settings') return;
       const current = api.settings.getSnapshot();

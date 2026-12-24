@@ -9,6 +9,7 @@ import { ImportFailure } from '../../importing/imports';
 import publicClient from './soundcloud-public-client.json';
 import { PlaybackFailure } from '../../audio/audio-engine';
 import type { DiagnosticsApi } from '../../diagnostics/diagnostics';
+import type { Operation } from '../../diagnostics/operation';
 import { errorDetails } from '../../diagnostics/diagnostics';
 import { samePlaybackRecording } from '../../importing/matching';
 
@@ -79,7 +80,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     const data = await api<{ collection: readonly SoundCloudSet[] }>('search/playlists_without_albums', { q: query, limit: '30', linked_partitioning: '1' }, signal);
     return data.collection.flatMap(set => cataloguePlaylist({ url: set.permalink_url, title: set.title, author: set.user?.username, count: set.track_count, artwork: (set.artwork_url || set.tracks?.find(track => track.artwork_url)?.artwork_url)?.replace(/-large\./, '-t500x500.') }) ?? []);
   }
-  async function directStream(track: Track, signal?: AbortSignal): Promise<string | null> {
+  async function directStream(track: Track, signal?: AbortSignal, load?: Operation): Promise<string | null> {
     const source = track.sources.find(source => source.kind === 'sc'); if (!source) return null;
     // Search transcodings expire. Fetch fresh full metadata before resolving a stream.
     await getTrack(source.externalId, signal); const data = records.get(`sc-${source.externalId}`);
@@ -89,20 +90,20 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     const transcodings = data.media?.transcodings ?? [];
     const formats = transcodings.filter(format => !format.snipped && !format.preset.startsWith('abr') && ['hls', 'progressive'].includes(format.format?.protocol ?? '') && (!format.duration || Math.abs(format.duration / 1000 - track.duration) < 4))
       .sort((a, b) => nominalBitrate(b) - nominalBitrate(a));
-    diagnostics?.record('soundcloud', 'stream.variants', { trackId: track.id, title: track.title, variants: transcodings.map(item => `${item.preset}:${item.format?.protocol}:${item.snipped ? 'preview' : 'full'}`).join(', '), usable: formats.length });
+    load?.record('variants', { source: 'sc', variants: transcodings.map(item => `${item.preset}:${item.format?.protocol}:${item.snipped ? 'preview' : 'full'}`).join(', '), usable: formats.length });
     if (!formats.length && transcodings.some(format => /encrypted/.test(format.format?.protocol ?? ''))) throw new PlaybackFailure('protected', 'SoundCloud provides only licensed DRM streams');
     let last: unknown;
     for (const format of formats) {
       try {
         const result = await api<{ url?: string }>(format.url, data.track_authorization ? { track_authorization: data.track_authorization } : {}, signal);
-        if (result.url && /^https:\/\//.test(result.url)) { diagnostics?.record('soundcloud', 'stream.selected', { trackId: track.id, preset: format.preset, protocol: format.format?.protocol }); return result.url; }
-      } catch (error) { signal?.throwIfAborted(); last = error; diagnostics?.record('soundcloud', 'stream.variant.failed', { trackId: track.id, preset: format.preset, ...errorDetails(error) }, 'warn'); }
+        if (result.url && /^https:\/\//.test(result.url)) { if (load) load.format = { codec: format.preset.split('_')[0], bitrate: nominalBitrate(format) * 1000 || undefined }; return result.url; }
+      } catch (error) { signal?.throwIfAborted(); last = error; load?.record('variant.failed', { source: 'sc', preset: format.preset, ...errorDetails(error) }, 'warn'); }
     }
     if (last) throw last;
     throw new PlaybackFailure('unavailable', 'No full SoundCloud stream is available');
   }
-  async function stream(track: Track, signal?: AbortSignal): Promise<string | null> {
-    try { return await directStream(track, signal); }
+  async function stream(track: Track, signal?: AbortSignal, load?: Operation): Promise<string | null> {
+    try { return await directStream(track, signal, load); }
     catch (error) {
       signal?.throwIfAborted();
       if (!(error instanceof PlaybackFailure) || !['protected', 'region', 'preview', 'unavailable'].includes(error.reason)) throw error;
@@ -110,7 +111,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
       const candidates = await search(`${track.artist.name} ${track.title}`, signal).catch(() => []);
       const exact = candidates.filter(candidate => candidate.id !== track.id && !candidate.playbackHint && samePlaybackRecording({ title: track.title, artist: track.artist.name, duration: track.duration }, { title: candidate.title, artist: candidate.artist.name, duration: candidate.duration }));
       for (const candidate of exact.slice(0, 2)) {
-        try { const uri = await directStream(candidate, signal); if (uri) { diagnostics?.record('soundcloud', 'stream.alternative', { trackId: track.id, candidateId: candidate.id, title: candidate.title, artist: candidate.artist.name, duration: candidate.duration }); return uri; } }
+        try { const uri = await directStream(candidate, signal, load); if (uri) { load?.record('alternative', { source: 'sc', track: candidate.id, title: candidate.title, artist: candidate.artist.name, duration: candidate.duration }); return uri; } }
         catch { signal?.throwIfAborted(); }
       }
       throw error;

@@ -35,6 +35,7 @@ import { createSync } from './core/sync/engine';
 import { peerTransport } from './platform/sync/sync-transport';
 import { combinedTransport, relayTransport } from './platform/sync/relay-transport';
 import { createLibrary } from './core/library/library';
+import { traceHttp } from './core/diagnostics/http-trace';
 import { createPlayer } from './core/playback/player';
 import { createStreamLinks } from './core/playback/stream-links';
 import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/system/app-settings';
@@ -67,7 +68,8 @@ async function start() {
   const settings = await initializeAppSettings(defaultSettings, storage, legacyChannel);
   const debug = settings.getSnapshot().debugTools === true ? await (await import('./debug/runtime')).loadDebugTools() : undefined;
   const diagnostics = debug?.createDiagnostics({ storage, version: APP_VERSION, platform: PLATFORM, native: Capacitor.isNativePlatform() ? () => NativeAudio.getDiagnostics() : undefined });
-  const extensions = createExtensions(), files = createFiles();
+  const network = diagnostics ? traceHttp(createHttp(), diagnostics) : createHttp();
+  const extensions = createExtensions(diagnostics), files = createFiles();
   // The lyrics provider order lives in settings; a change drops remembered answers.
   { let order = String(settings.getSnapshot().lyricsOrder ?? ''); extensions.lyrics.setOrder(() => String(settings.getSnapshot().lyricsOrder ?? '')); settings.subscribe(values => { const next = String(values.lyricsOrder ?? ''); if (next !== order) { order = next; extensions.lyrics.orderChanged(); } }); }
   applyAppearance(createAppearanceLoader().resolve(settings.getSnapshot()));
@@ -81,14 +83,14 @@ async function start() {
     unregisterProviders = providersModule.registerBuiltInProviders(extensions, library, lyricsModule.mockLyrics, imports, environment);
     api = { audioSettings: createAudioSettings(storage), library, player, imports, environment, settings, files, haptics, extensions, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
   } else {
-    const environment = createEnvironment(navigator.onLine), library = createLibrary(storage), http = createHttp(), sc = createSoundCloud(http, storage, diagnostics);
-    const ports = accountPorts(), account = createYandexAccount(http, ports.secrets, ports.open), ya = createYandex(http, account.getToken, diagnostics), youtube = createYouTube(http);
+    const environment = createEnvironment(navigator.onLine), library = createLibrary(storage), http = network, sc = createSoundCloud(http, storage, diagnostics);
+    const ports = accountPorts(), account = createYandexAccount(http, ports.secrets, ports.open), ya = createYandex(http, account.getToken), youtube = createYouTube(http);
     // The Yandex sign-in state explains "auth" failures and missing Yandex lyrics in reports.
     if (diagnostics) { let last = ''; const note = (value: ReturnType<typeof account.api.getSnapshot>) => { const key = `${value.phase}:${'error' in value && value.error ? (value.error as { kind?: string }).kind ?? 'error' : ''}`; if (key !== last) { last = key; diagnostics.record('account', 'yandex', { phase: value.phase, error: key.split(':')[1] || null }); } }; note(account.api.getSnapshot()); account.api.subscribe(note); }
     const services: readonly MusicService[] = [{ id: 'sc', inspect: sc.inspect, collection: sc.collection, searchPlaylists: sc.searchPlaylists,
       async getTrack(id, signal) { const track = await sc.getTrack(id, signal); if (!track) throw new ImportFailure('not_found'); return track; },
       async search(query, signal) { const tracks = await sc.search(query, signal); return { tracks, artists: [...new Map(tracks.map(track => [track.artist.id, track.artist])).values()], playlists: [] }; },
-      async stream(track, signal) { const source = track.sources.find(source => source.kind === 'sc'); if (!source) return null; const uri = await sc.stream(track, signal); return uri ? { uri, source } : null; },
+      async stream(track, signal, load) { const source = track.sources.find(source => source.kind === 'sc'); if (!source) return null; const uri = await sc.stream(track, signal, load); return uri ? { uri, source } : null; },
     }, { id: 'ya', ...ya }, youtube.youtube, youtube.music, createApple(http), createDeezer(http), createSpotify(http)];
     const service = (id: string) => { const found = services.find(value => value.id === id); if (!found) throw new ImportFailure('invalid_link'); return found; };
     const imports = createImports(library, environment, {
@@ -100,7 +102,7 @@ async function start() {
     }, storage);
     const unregisterCoreProviders = registerProviders(extensions, library, imports, services, http);
     if (storage) extensions.sources.remember(storage);
-    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, diagnostics, storage);
+    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, storage);
     unregisterProviders = () => { unregisterLyrics(); unregisterCoreProviders(); };
     const localWaves = createWaveforms(library, diagnostics);
     let cacheLimit = 0;
@@ -112,10 +114,10 @@ async function start() {
     library.getLoudness = id => localWaves.loudness(id);
     library.subscribeWaveform = localWaves.subscribe; library.setWaveformTargets = localWaves.setTargets; library.getRhythm = localWaves.rhythm;
     const links = createStreamLinks({ stored: offlineSource, online: () => environment.getSnapshot().online, diagnostics,
-      async resolve(track, signal) { const result = await extensions.sources.resolve(track, signal); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; } });
+      async resolve(track, signal, load) { const result = await extensions.sources.resolve(track, signal, load); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', result.message ?? 'No playable full stream', result.status, result.code); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; } });
     // Desktop: the waveform of a streamed track is decoded from the same address the player uses
     // (Android reads it from the playback cache, which registers it the same way).
-    const playbackResolve: typeof links.take = desktop ? async (track, signal) => { const value = await links.take(track, signal); const stream = typeof value === 'string' ? { uri: value } : value; if (/^https:/.test(stream.uri)) void desktop!.waves.register(track.id, stream.uri, stream.headers, stream.provider).catch(() => {}); return value; } : links.take;
+    const playbackResolve: typeof links.take = desktop ? async (track, signal, load) => { const value = await links.take(track, signal, load); const stream = typeof value === 'string' ? { uri: value } : value; if (/^https:/.test(stream.uri)) void desktop!.waves.register(track.id, stream.uri, stream.headers, stream.provider).catch(() => {}); return value; } : links.take;
     const audio = createAudioEngine(playbackResolve, { diagnostics, errorText: reason => translate(String(settings.getSnapshot().language), `player.error.${reason}`),
       // Android: the playback service continues the queue by itself while this WebView is frozen in the background.
       soundCloudClient: () => sc.clientId(), peekStream: links.peek });
@@ -153,12 +155,12 @@ async function start() {
     player.subscribe(state => {
       if (state.trackId === lookaheadTrack || state.resolving || !state.playing) return; lookaheadTrack = state.trackId; clearTimeout(lookahead);
       // Lyrics of the playing track are looked up right away, so the lyrics screen opens filled.
-      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) void extensions.lyrics.find(playing).catch(() => undefined); }, 600);
+      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) void extensions.lyrics.find(playing, undefined, { preload: true }).catch(() => undefined); }, 600);
       lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) links.prepare(track); } }, 5000);
     });
     api = { shareLinks: createShareLinks(http, services), async exportTrack(track, send) {
       if (track.playbackHint === 'protected' || track.playbackHint === 'preview') throw Error('Full track unavailable');
-      const value = await links.take(track);
+      const value = await links.take(track, undefined, 'export');
       const opts = { ...(typeof value === 'string' ? { uri: value } : value), id: track.id, tags: exportTags(track), artwork: track.artwork.url, format: String(settings.getSnapshot().exportFormat ?? 'original'), send };
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
@@ -183,7 +185,7 @@ async function start() {
         return covers.find(track, signal);
       },
     };
-    const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics); api.capabilities!.downloads = true; }
+    const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track, undefined, 'download'); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics); api.capabilities!.downloads = true; }
     api.replaceTrack = async (id, replacement) => {
       if (!library.getTrack(id)) throw Error('Unknown track');
       await api.offline?.remove(id).catch(() => {});
@@ -251,7 +253,7 @@ async function start() {
   window.addEventListener('pagehide', persistBeforeBackground);
   document.addEventListener('visibilitychange', onHidden);
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
-  api.lyricsTools = createLyricsTools(createHttp(), storage, diagnostics);
+  api.lyricsTools = createLyricsTools(network, storage, diagnostics);
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
   api.imports.start = request => extensions.imports.run(request);
   const unbindEvents = bindCoreEvents(api, extensions);

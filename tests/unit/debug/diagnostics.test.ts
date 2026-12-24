@@ -19,8 +19,8 @@ describe('local playback diagnostics', () => {
   });
   it('bounds stored entries and keeps the most recent failure after restart', async () => {
     vi.useFakeTimers(); const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
-    const diagnostics = createDiagnostics({ version: '0.4.0', platform: 'test', storage }); for (let i = 0; i < 500; i++) diagnostics.record('test', 'event', { index: i }); diagnostics.record('test', 'last', {}, 'error');
-    const restored = createDiagnostics({ version: '0.4.0', platform: 'test', storage }); expect(restored.getSnapshot()).toHaveLength(350); expect(restored.getSnapshot().at(-1)?.event).toBe('last'); restored.clear(); expect(JSON.parse(values.get('ss_diagnostics_v1')!)).toEqual([]); vi.useRealTimers();
+    const diagnostics = createDiagnostics({ version: '0.4.0', platform: 'test', storage }); for (let i = 0; i < 700; i++) diagnostics.record('test', 'event', { index: i }); diagnostics.record('test', 'last', {}, 'error');
+    const restored = createDiagnostics({ version: '0.4.0', platform: 'test', storage }); expect(restored.getSnapshot()).toHaveLength(600); expect(restored.getSnapshot().at(-1)?.event).toBe('last'); restored.clear(); expect(JSON.parse(values.get('ss_diagnostics_v1')!)).toEqual([]); vi.useRealTimers();
   });
   it('redacts authorization text even when it is embedded in an error message', () => { expect(redactDiagnostic('authorization=abc OAuth secret https://host/path?Policy=x')).toBe('authorization=[redacted] [credentials] https://host/path'); });
 });

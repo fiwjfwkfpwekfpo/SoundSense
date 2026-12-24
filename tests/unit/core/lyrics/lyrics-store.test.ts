@@ -16,7 +16,7 @@ function setup(found: (url: string) => boolean = () => false) {
     }
     return url.startsWith('https://lrclib.net') ? '[]' : '{}';
   } };
-  const start = () => { const extensions = createExtensions(); return { extensions, lyrics: registerLyrics(extensions, { getTrack: track }, http, undefined, undefined, storage) }; };
+  const start = () => { const extensions = createExtensions(); return { extensions, lyrics: registerLyrics(extensions, { getTrack: track }, http, undefined, storage) }; };
   return { start, writes, requests, saved: () => JSON.parse(values.get(KEY) ?? '{}') as Record<string, { v: unknown }> };
 }
 describe('lyrics kept across restarts', () => {

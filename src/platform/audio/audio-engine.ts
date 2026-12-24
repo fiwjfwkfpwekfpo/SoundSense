@@ -7,6 +7,7 @@ import { desktop, desktopMediaUrl } from '../system/desktop';
 import { playbackFailureReason } from '../../core/audio/audio-engine';
 import type { PlaybackFailureReason } from '../../core/types';
 import type { DiagnosticsApi } from '../../core/diagnostics/diagnostics';
+import type { Operation } from '../../core/diagnostics/operation';
 import { createToneStage } from './audio-effects';
 import type { AudioEffects } from '../../core/audio/audio-effects';
 import { processingRate, processingPitch } from '../../core/audio/audio-settings';
@@ -39,7 +40,7 @@ interface EngineOptions {
 const DECISION_STALE_MS = 2000;
 /** The output sleeps after this long without playback, so a short pause resumes at once. */
 const IDLE_MS = 10_000;
-type Resolve = (track: Track, signal?: AbortSignal) => Promise<string | AudioStream>;
+type Resolve = (track: Track, signal?: AbortSignal, load?: Operation) => Promise<string | AudioStream>;
 const streamValue = (value: string | AudioStream): AudioStream => typeof value === 'string' ? { uri: value } : value;
 export function createAudioEngine(resolve: Resolve, options: EngineOptions = {}): AudioEngine {
   return Capacitor.isNativePlatform() ? nativeEngine(resolve, options) : webEngine(resolve, desktop ? options.diagnostics : undefined);
@@ -91,12 +92,12 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
   function command(action: string, slot?: AudioSlot, options: { position?: number; gain?: number; seconds?: number; to?: AudioSlot; loop?: boolean } = {}) { void NativeAudio.command({ action, slot, ...options }).catch(() => { if (!disposed) for (const listener of listeners) listener({ type: 'error', slot }); }); }
   return {
     select,
-    async prepare(slot, track, intent = 'play') {
+    async prepare(slot, track, intent = 'play', load) {
       const token = ++generation[slot]; clock[slot] = empty();
       resolving[slot]?.abort(); const controller = resolving[slot] = new AbortController();
       if (intent === 'play') select(slot, track);
       try {
-        const stream = streamValue(await resolve(track, controller.signal));
+        const stream = streamValue(await resolve(track, controller.signal, load));
         if (disposed || token !== generation[slot]) throw new DOMException('Superseded', 'AbortError');
         await NativeAudio.prepare({ slot, ...stream, trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration });
         if (disposed || token !== generation[slot]) throw new DOMException('Superseded', 'AbortError');
@@ -173,11 +174,11 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
     media.addEventListener('error', () => { if (media.currentSrc) for (const listener of listeners) listener({ type: 'error', slot }); });
   }
   return {
-    async prepare(slot, track) {
+    async prepare(slot, track, _intent, load) {
       const readyOutput = prepareOutput();
       const target = slots[slot], token = ++target.generation;
       target.resolving?.abort(); const controller = target.resolving = new AbortController();
-      const { uri, headers, provider } = streamValue(await resolve(track, controller.signal));
+      const { uri, headers, provider } = streamValue(await resolve(track, controller.signal, load));
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
       target.hls?.destroy(); target.hls = undefined; target.media.pause(); target.waiting = true;
       // Desktop: streams that need headers (User-Agent…) go through ss-media://stream, which <audio> can read.
@@ -185,7 +186,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
       target.trackId = track.id;
       const hlsStream = /\.m3u8(?:\?|$)/i.test(url);
-      const source = { trackId: track.id, provider: provider ?? 'unknown',
+      const source = { ...(load ? { run: load.run } : {}), trackId: track.id, provider: provider ?? 'unknown',
         delivery: uri.startsWith('ss-media:') ? 'cache' : uri.startsWith('file:') ? 'file' : hlsStream ? 'hls' : 'stream', outputSampleRate: context.sampleRate };
       const nativeHls = hlsStream && !!target.media.canPlayType('application/vnd.apple.mpegurl');
       // Chromium can report native HLS support while hiding the selected audio format.

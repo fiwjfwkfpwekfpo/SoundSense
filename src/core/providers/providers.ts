@@ -21,7 +21,7 @@ export function registerProviders(extensions: Extensions, library: LibraryApi & 
         const found = await service.search!(query, signal); signal?.throwIfAborted(); library.addTracks(found.tracks); return found;
       },
       getTrack: service.getTrack,
-      async resolveStream(original, signal) {
+      async resolveStream(original, signal, load) {
         if (!service.stream) return null;
         let track = original;
         const ownsSource = track.sources.some(source => source.kind === service.id || ['yt', 'ytm'].includes(service.id) && ['yt', 'ytm'].includes(source.kind));
@@ -46,7 +46,7 @@ export function registerProviders(extensions: Extensions, library: LibraryApi & 
           if (!candidate || !metadata.duration && matches.filter(value => !value.playbackHint).length > 1) return null;
           track = { ...original, duration: original.duration || candidate.duration, sources: [...original.sources, ...candidate.sources] };
         }
-        const stream = await service.stream(track, signal);
+        const stream = await service.stream(track, signal, load);
         if (stream && (track.duration !== original.duration || !original.sources.some(source => source.kind === stream.source.kind && source.externalId === stream.source.externalId))) library.addTracks([{ ...track, sources: [...new Map([...track.sources, stream.source].map(source => [`${source.kind}:${source.externalId}`, source])).values()] }]);
         return stream;
       },

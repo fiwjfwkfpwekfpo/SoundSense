@@ -1,4 +1,5 @@
 import type { HttpClient } from '../../system/http';
+import type { Operation } from '../../diagnostics/operation';
 import type { MusicService } from '../music-service';
 import { asImportTrack, cataloguePlaylist, catalogueTrack } from '../music-service';
 import { ImportFailure } from '../../importing/imports';
@@ -115,7 +116,7 @@ export function createYouTube(http: HttpClient) {
     }
     return { id: `yt-playlist-${link.id}`, title, tracks };
   }
-  async function stream(track: Track, signal?: AbortSignal) {
+  async function stream(track: Track, signal?: AbortSignal, load?: Operation) {
     let source = track.sources.find(item => item.kind === 'yt' || item.kind === 'ytm');
     if (!source) {
       const candidates = (await search(`${track.artist.name} ${track.title}`, signal, true)).tracks;
@@ -133,6 +134,7 @@ export function createYouTube(http: HttpClient) {
     const language = (playable.find(format => format.audioTrack?.audioIsDefault) ?? playable[0])?.audioTrack?.id;
     const direct = playable.filter(format => format.audioTrack?.id === language)
       .sort((a, b) => (b.averageBitrate ?? b.bitrate ?? 0) - (a.averageBitrate ?? a.bitrate ?? 0))[0];
+    if (direct && load) load.format = { codec: /codecs="([^"]+)/.exec(direct.mimeType ?? '')?.[1], bitrate: direct.averageBitrate ?? direct.bitrate };
     if (direct?.url) return { uri: mediaUrl(direct.url), headers: { 'User-Agent': USER_AGENT }, source };
     throw new PlaybackFailure(response.playabilityStatus?.status === 'LOGIN_REQUIRED' ? 'auth' : 'unavailable', 'YouTube did not provide a full public audio stream');
   }

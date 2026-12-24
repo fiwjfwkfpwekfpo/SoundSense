@@ -3,6 +3,8 @@ import type { AudioEngine, AudioSlot } from '../audio/audio-engine';
 import { playbackFailureReason } from '../audio/audio-engine';
 import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 import { errorDetails } from '../diagnostics/diagnostics';
+import type { Operation } from '../diagnostics/operation';
+import { gaveUp, startLoad, streamFailed } from '../diagnostics/operation';
 import { planCrossfade } from '../audio/crossfade';
 import type { PlayerState, QueueEntry } from '../types';
 
@@ -22,6 +24,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     }
   } catch { /* Empty state is valid. No demo queue is injected. */ }
   let active: AudioSlot = 'a', prepared = '', nextPrepared = '', originalOrder: readonly QueueEntry[] | null = null;
+  let nextLoad: { id: string; log: Operation } | undefined;
   let nextPreparing: { id: string; slot: AudioSlot; promise: Promise<void> } | undefined;
   const other = (slot: AudioSlot): AudioSlot => slot === 'a' ? 'b' : 'a';
   const waves = new Map<string, readonly number[]>(), listeners = new Set<(state: PlayerState) => void>();
@@ -181,9 +184,14 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     const token = ++buffering;
     const track = library.getTrack(nextId); if (!track) return;
     if (processing) audio.processing?.(other(active), processingFor(track.id), track.id);
-    const pending = nextPreparing = { id: nextId, slot: other(active), promise: audio.prepare(other(active), track, 'preload') };
-    try { await pending.promise; if (token === buffering && !disposed) { nextPrepared = nextId; preloadFailed = 0; syncArm(); } }
-    catch (error) { if (token === buffering && !disposed) notePreloadFailure(nextId, playbackFailureReason(error), entryId); }
+    const load = diagnostics && startLoad(diagnostics, track, 'preload'); nextLoad = load && { id: nextId, log: load };
+    const pending = nextPreparing = { id: nextId, slot: other(active), promise: audio.prepare(other(active), track, 'preload', load) };
+    try { await pending.promise; load?.record('ready', { source: load.source, ms: load.ms() }); if (token === buffering && !disposed) { nextPrepared = nextId; preloadFailed = 0; syncArm(); } }
+    catch (error) {
+      const failed = token === buffering && !disposed;
+      if (load) { if ((failed || state.trackId === nextId) && !aborted(error)) { streamFailed(load, error); gaveUp(load, error, 'warn'); } else load.record('cancelled', { ms: load.ms() }); }
+      if (failed) notePreloadFailure(nextId, playbackFailureReason(error), entryId);
+    }
     finally { if (nextPreparing === pending) nextPreparing = undefined; }
   }
   // A failed preload (network blip, expired link) is tried again a few times while that track is still next.
@@ -243,11 +251,11 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   }
   let skipped = 0;
   function cancelOverlap() { if (state.crossfade) audio.stop(other(active)); state = { ...state, crossfade: undefined }; overlapEnd = 0; }
-  async function change(index: number, playing = state.playing, manual = true, direction: 1 | -1 = 1, position = 0, automatic = false) {
+  const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
+  async function change(index: number, playing = state.playing, manual = true, direction: 1 | -1 = 1, position = 0, automatic = false, cause = 'play', earlier?: Operation) {
     const token = ++generation, item = state.queue[index], from = state.trackId;
     const reuseNext = !!item && nextPrepared === item.trackId && !state.crossfade;
     const pendingNext = item && nextPreparing?.id === item.trackId && nextPreparing.slot === other(active) && !state.crossfade ? nextPreparing.promise : undefined;
-    const started = performance.now(); diagnostics?.record('player', 'prepare.start', { trackId: item?.trackId, previous: from, index, playing });
     buffering++; nextPrepared = ''; nextPreparing = undefined; cancelOverlap();
     const old = active; active = other(active); if (!reuseNext && !pendingNext) audio.stop(active);
     if (manual && state.playing && from) audio.fadeOut(old, .3); else audio.stop(old);
@@ -255,26 +263,37 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     publish({ ...state, currentIndex: item ? index : -1, trackId: item?.trackId ?? null, position, playing: !!item && playing, resolving: !!item,
       transition: manual && item && from && item.trackId !== from ? { id: ++transitionId, kind: 'manual', from, to: item.trackId, duration: 240, direction } : undefined });
     if (!item) { audio.stop(old); return; }
-    const track = library.getTrack(item.trackId)!;
+    const track = library.getTrack(item.trackId)!, ahead = nextLoad?.id === track.id && (reuseNext || pendingNext) ? nextLoad.log : undefined;
+    const load = earlier ?? (diagnostics && startLoad(diagnostics, track, cause));
+    if (load) load.source = undefined;
     if (reuseNext || pendingNext) audio.select?.(active, track);
     fix(track.id);
     if (processing) audio.processing?.(active, processingFor(track.id), track.id);
     try {
       const minimumFade = manual && playing && from ? new Promise<void>(resolve => later(resolve, 300)) : Promise.resolve();
       const selected = active;
-      await Promise.all([reuseNext ? Promise.resolve() : pendingNext ? pendingNext.catch(error => { if (token !== generation || disposed) throw error; return audio.prepare(selected, track, 'play'); }) : audio.prepare(active, track, 'play'), minimumFade]);
-      if (token !== generation || disposed) return;
+      await Promise.all([reuseNext ? Promise.resolve() : pendingNext ? pendingNext.catch(error => { if (token !== generation || disposed) throw error; return audio.prepare(selected, track, 'play', load); }) : audio.prepare(active, track, 'play', load), minimumFade]);
+      if (token !== generation || disposed) { load?.record('cancelled', { ms: load.ms() }); return; }
       audio.stop(old); prepared = track.id; syncLoop(); skipped = 0; if (unplayable.delete(item.id)) queueRevision++;
       if (state.playing) { if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, state.position); }
-      diagnostics?.record('player', 'prepare.ready', { trackId: track.id, ms: Math.round(performance.now() - started) });
+      load?.record('ready', { source: load.source ?? ahead?.source ?? null, ms: load.ms(), ...(ahead && !load.source ? { ahead: true } : {}) });
       publish({ ...state, resolving: false }); void prepareNext();
     } catch (error) {
-      if (token !== generation || disposed || error instanceof DOMException && error.name === 'AbortError') return;
+      if (token !== generation || disposed || aborted(error)) { load?.record('cancelled', { ms: load.ms() }); return; }
+      if (load) streamFailed(load, error);
       const reason = playbackFailureReason(error);
       // Stream links expire and networks blip: one silent retry with a freshly resolved link first.
       const wait = retry(track.id, reason);
-      if (wait) { diagnostics?.record('player', 'prepare.retry', { trackId: track.id, reason }); audio.stop(old); prepared = ''; retryLater(() => { if (token === generation && !disposed) void change(index, playing, false, direction, position, automatic); }, wait); return; }
-      diagnostics?.record('player', 'prepare.failed', { trackId: track.id, title: track.title, reason, ms: Math.round(performance.now() - started), ...errorDetails(error) }, 'error');
+      if (wait) {
+        load?.record('retry', { reason, wait }); audio.stop(old); prepared = '';
+        retryLater(() => {
+          if (token !== generation || disposed) { load?.record('cancelled', { ms: load.ms() }); return; }
+          load?.record('start', { track: track.id, title: track.title, reason: 'retry' });
+          void change(index, playing, false, direction, position, automatic, 'retry', load);
+        }, wait);
+        return;
+      }
+      if (load) gaveUp(load, error);
       audio.stop(old);
       // The queue moved here by itself and this track cannot be played: go on to the next one (not when the network is down).
       const following = nextIndex();
@@ -382,7 +401,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       if (!state.playing && !state.resolving) return;
       // A 403 from an expired CDN link is reported as "auth"; re-resolve and continue from the same place.
       const wait = id ? retry(id, reason) : 0;
-      if (id && wait) { const index = state.currentIndex, position = state.position, token = ++generation; diagnostics?.record('player', 'stream.retry', { trackId: id, reason, position }); prepared = ''; retryLater(() => { if (token === generation && !disposed && state.trackId === id) void change(index, true, false, 1, position); }, wait === 700 ? 0 : wait); return; }
+      if (id && wait) { const index = state.currentIndex, position = state.position, token = ++generation; diagnostics?.record('player', 'stream.retry', { trackId: id, reason, position }); prepared = ''; retryLater(() => { if (token === generation && !disposed && state.trackId === id) void change(index, true, false, 1, position, false, 'retry'); }, wait === 700 ? 0 : wait); return; }
       audio.pause(active); publish({ ...state, playing: false, resolving: false, notice: { id: ++noticeId, key: `player.error.${reason}` } });
     }
     // The engine reached the end and had nothing armed: move on now, without waiting for a (throttled) timer.
@@ -424,7 +443,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     toggle() {
       if (!state.trackId) return;
       if (state.playing) { audio.pause(active); audio.pause(other(active)); publish({ ...state, playing: false }); }
-      else if (prepared !== state.trackId) void change(state.currentIndex, true, false, 1, state.position);
+      else if (prepared !== state.trackId) void change(state.currentIndex, true, false, 1, state.position, false, 'resume');
       else { const position = state.position >= library.getTrack(state.trackId)!.duration ? 0 : state.position; cancelOverlap(); if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, position); publish({ ...state, playing: true, position }); }
     },
     resume() { if (!state.playing) this.toggle(); }, next() { advance(); },

@@ -1,6 +1,9 @@
 import type { Lyrics, SearchFilters, SearchResults, Track, TrackSource, PlaybackFailureReason } from './types';
 import { playbackFailureReason } from './audio/audio-engine';
+import type { DiagnosticsApi } from './diagnostics/diagnostics';
 import { errorDetails } from './diagnostics/diagnostics';
+import type { Operation } from './diagnostics/operation';
+import { gaveUp, startLoad, startOperation } from './diagnostics/operation';
 import { ImportFailure } from './importing/imports';
 import type { ImportChoice, ImportCollection, ImportRequest } from './importing/imports';
 import type { MusicLink } from './providers/links';
@@ -30,8 +33,12 @@ export interface SourceProvider {
   fallback?: boolean;
   search(query: string, filters: SearchFilters, signal?: AbortSignal): Promise<SearchResults>;
   getTrack(id: string, signal?: AbortSignal): Promise<Track | undefined>;
-  resolveStream(track: Track, signal?: AbortSignal): Promise<{ uri: string; source: TrackSource; headers?: Readonly<Record<string, string>> } | null>;
+  resolveStream(track: Track, signal?: AbortSignal, load?: Operation): Promise<{ uri: string; source: TrackSource; headers?: Readonly<Record<string, string>> } | null>;
   parseLink(input: string): MusicLink | null;
+}
+function firstResult({ tracks, artists, playlists }: SearchResults): string | null {
+  const [track] = tracks, [playlist] = playlists;
+  return track ? `${track.title} — ${track.artist.name}` : playlist ? [playlist.title, playlist.author].filter(Boolean).join(' — ') : artists[0]?.name ?? null;
 }
 /**
  * A service that cannot give a track (DRM-only, preview-only, removed, region-blocked) is
@@ -44,7 +51,7 @@ export class SourceRegistry extends Registry<SourceProvider> {
   private attemptSequence = 0;
   private skip = new Map<string, number>();
   private storage: Pick<Storage, 'getItem' | 'setItem'> | undefined;
-  constructor(events: EventBus) { super('sources', events); }
+  constructor(events: EventBus, private diagnostics?: DiagnosticsApi) { super('sources', events); }
   /** Keeps the "service cannot give this track" memory across restarts. */
   remember(storage: Pick<Storage, 'getItem' | 'setItem'>) {
     this.storage = storage;
@@ -64,29 +71,42 @@ export class SourceRegistry extends Registry<SourceProvider> {
     const unique = <T extends { id: string }>(values: T[]) => [...new Map(values.map(value => [value.id, value])).values()];
     const combined = (values: readonly SearchResults[]): SearchResults => ({ tracks: unique(values.flatMap(result => [...result.tracks])), artists: unique(values.flatMap(result => [...result.artists])), playlists: unique(values.flatMap(result => [...result.playlists])) });
     const arrived = new Map<string, SearchResults>();
+    const log = this.diagnostics && startOperation(this.diagnostics, 'search', { query, type: filters.type, source: filters.source });
+    const cancelled = log && (() => log.record('cancelled', { ms: log.ms() }));
+    if (cancelled) { if (signal?.aborted) cancelled(); else signal?.addEventListener('abort', cancelled, { once: true }); }
     const results = await Promise.allSettled(providers.map(async source => {
       const controller = new AbortController(), abort = () => controller.abort(); signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
       let timer: ReturnType<typeof setTimeout> | undefined;
+      const asked = log?.ms() ?? 0;
       try {
         const found = await Promise.race([source.search(query, filters, controller.signal), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('Search request timed out')); }, 12000); })]);
         signal?.throwIfAborted(); arrived.set(source.id, found);
+        log?.record('service', { source: source.id, ms: log.ms() - asked, tracks: found.tracks.length, artists: found.artists.length, playlists: found.playlists.length, first: firstResult(found) });
         partial?.(combined(providers.flatMap(provider => arrived.get(provider.id) ?? []))); return found;
+      } catch (error) {
+        if (!signal?.aborted) log?.record('service.failed', { source: source.id, ms: log.ms() - asked, ...errorDetails(error) }, 'warn');
+        throw error;
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
     }));
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const successes = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+    const successes = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []), merged = combined(successes);
+    if (cancelled) signal?.removeEventListener('abort', cancelled);
+    log?.record('done', { ms: log.ms(), total: merged.tracks.length + merged.artists.length + merged.playlists.length });
     if (!successes.length && results.length) throw (results[0] as PromiseRejectedResult).reason;
     if (!successes.some(result => result.tracks.length || result.artists.length || result.playlists.length) && results.some(result => result.status === 'rejected')) throw (results.find(result => result.status === 'rejected') as PromiseRejectedResult).reason;
-    return combined(successes);
+    return merged;
   }
-  async resolve(track: Track, signal?: AbortSignal): Promise<{ source: TrackSource | null; uri?: string; headers?: Readonly<Record<string, string>>; switchedFrom?: TrackSource['kind']; reason?: PlaybackFailureReason; code?: string; status?: number; message?: string; provider?: string }> {
+  /** load: the operation this lookup is part of, or why a separate one is made. */
+  async resolve(track: Track, signal?: AbortSignal, load: Operation | string = 'lookup'): Promise<{ source: TrackSource | null; uri?: string; headers?: Readonly<Record<string, string>>; switchedFrom?: TrackSource['kind']; reason?: PlaybackFailureReason; code?: string; status?: number; message?: string; provider?: string }> {
     const preferred = track.sources[0]?.kind;
+    const own = typeof load === 'string' ? this.diagnostics && startLoad(this.diagnostics, track, load) : undefined, log = typeof load === 'string' ? own : load;
     const known = new Set(track.sources.map(source => source.kind)), attemptId = ++this.attemptSequence;
     const candidates = [...this.list()].filter(provider => provider.supportsPlayback !== false && (provider.fallback !== false || known.has(provider.id)))
       .sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || Number(known.has(b.id)) - Number(known.has(a.id)));
     const now = Date.now(), usable = candidates.filter(provider => (this.skip.get(`${provider.id}:${track.id}`) ?? 0) <= now);
     // If every service was ruled out, try them all again rather than give up.
     const ordered = usable.length ? usable : candidates;
+    if (usable.length !== candidates.length && usable.length) log?.record('skipped', { sources: candidates.filter(provider => !usable.includes(provider)).map(provider => provider.id).join(','), code: 'SKIPPED_REMEMBERED' });
     if (usable.length !== candidates.length && usable.length) this.events.emit('source:resolve', { trackId: track.id, attemptId, provider: candidates.filter(provider => !usable.includes(provider)).map(provider => provider.id).join(','), outcome: 'unmatched', ms: 0, code: 'SKIPPED_REMEMBERED' });
     let failure: { reason: PlaybackFailureReason; provider: string; message?: string; status?: number; code?: string } | undefined;
     const failedFamilies = new Set<string>();
@@ -94,12 +114,16 @@ export class SourceRegistry extends Registry<SourceProvider> {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       if (provider.streamFamily && failedFamilies.has(provider.streamFamily)) continue;
       const started = performance.now();
+      if (log) { log.record('try', { source: provider.id }); log.source = log.format = undefined; }
       try {
         const controller = new AbortController(), abort = () => controller.abort(); signal?.addEventListener('abort', abort, { once: true });
         let stream: Awaited<ReturnType<SourceProvider['resolveStream']>>;
-        try { stream = await withTimeout(provider.resolveStream(track, controller.signal), STREAM_TIMEOUT, provider.id, controller); } finally { signal?.removeEventListener('abort', abort); }
+        try { stream = await withTimeout(provider.resolveStream(track, controller.signal, log), STREAM_TIMEOUT, provider.id, controller); } finally { signal?.removeEventListener('abort', abort); }
         signal?.throwIfAborted();
         this.events.emit('source:resolve', { trackId: track.id, attemptId, provider: provider.id, outcome: stream ? 'selected' : 'unmatched', ms: Math.round(performance.now() - started), ...(!stream ? { code: 'NO_MATCHING_RECORDING' } : {}) });
+        if (stream && log) { log.source = provider.id; log.record('ok', { source: provider.id, ms: Math.round(performance.now() - started), from: provider.id === 'local' ? 'local' : 'network', codec: log.format?.codec ?? null, bitrate: log.format?.bitrate ?? null }); }
+        else log?.record('failed', { source: provider.id, ms: Math.round(performance.now() - started), code: 'NO_MATCHING_RECORDING', message: 'No matching recording' }, 'warn');
+        if (stream) own?.record('ready', { source: provider.id, ms: own.ms() });
         if (stream) return { ...stream, ...(provider.id !== preferred ? { switchedFrom: preferred } : {}) };
       } catch (error) {
         if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -108,19 +132,28 @@ export class SourceRegistry extends Registry<SourceProvider> {
         this.note(provider.id, track.id, reason);
         const failed = { reason, provider: provider.id, ...(typeof detail.message === 'string' ? { message: detail.message } : {}), ...(typeof detail.code === 'string' ? { code: detail.code } : {}), ...(typeof detail.status === 'number' ? { status: detail.status } : {}) };
         this.events.emit('source:resolve', { trackId: track.id, attemptId, ...failed, outcome: 'failed', ms: Math.round(performance.now() - started) });
+        log?.record('failed', { source: provider.id, ms: Math.round(performance.now() - started), ...detail, reason }, 'warn');
         // A preview/DRM restriction of an alternative must not overwrite the
         // actual failure of the track's original service.
         if (!failure || provider.id === preferred) failure = failed;
       }
     }
+    if (own) gaveUp(own, failure ?? { message: 'No playable stream' }, 'warn');
     return { source: null, ...failure };
   }
 }
 /** deeper: the user asked again after nothing was found; providers that answered "nothing" search wider, failed ones just ask again. */
-export interface LyricsLookup { deeper?: boolean }
+export interface LyricsLookup {
+  deeper?: boolean;
+  /** Looked up ahead of time, before the lyrics are opened. */
+  preload?: boolean;
+  /** Diagnostics only: the provider notes here that it answered from memory, or an HTTP error taken as "no lyrics". */
+  trace?: { cached?: boolean; status?: number };
+}
 export interface LyricsProvider { id: string; titleKey: string; find(trackId: string, signal?: AbortSignal, options?: LyricsLookup): Promise<Lyrics | null> }
 /** How precise a text is: word timings > line timings > plain text. */
 export function lyricsRank(lyrics: Lyrics | null | undefined): number { return !lyrics ? 0 : lyrics.synced === false ? 1 : lyrics.words ? 3 : 2; }
+const lyricsPrecision = (lyrics: Lyrics | null) => (['none', 'plain', 'line', 'word'] as const)[lyricsRank(lyrics)];
 /**
  * Saved provider order: ids in priority order, a leading "-" marks a provider the user
  * turned off. Providers missing from the list (new ones, plugins) keep registration order
@@ -133,7 +166,9 @@ export function parseLyricsOrder(value: string): { order: string[]; disabled: Se
 }
 const LYRICS_GRACE = 1500, LYRICS_MEMORY = 60;
 export class LyricsRegistry extends Registry<LyricsProvider> {
-  constructor(events: EventBus) { super('lyrics', events); }
+  constructor(events: EventBus, private diagnostics?: DiagnosticsApi) { super('lyrics', events); }
+  /** Titles for the journal. */
+  titleOf?: (trackId: string) => string | undefined;
   private running = new Map<string, Promise<Lyrics | null>>();
   /** Texts that replaced an earlier answer, so the next find() does not go back to the less precise one. */
   private answers = new Map<string, Lyrics | null>();
@@ -161,10 +196,22 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
    */
   async find(trackId: string, signal?: AbortSignal, options?: LyricsLookup): Promise<Lyrics | null> {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (!this.diagnostics) return this.answer(trackId, signal, options);
+    const log = startOperation(this.diagnostics, 'lyrics', { track: trackId, title: this.titleOf?.(trackId) ?? null, reason: options?.deeper ? 'retry' : options?.preload ? 'preload' : 'open' });
+    try {
+      const value = await this.answer(trackId, signal, options, log);
+      if (value) log.record('chosen', { source: value.providerId ?? null, result: lyricsPrecision(value), ms: log.ms() }); else log.record('none', { ms: log.ms() });
+      return value;
+    } catch (error) {
+      if (signal?.aborted) log.record('cancelled', { ms: log.ms() }); else log.record('none', { ms: log.ms(), failed: true });
+      throw error;
+    }
+  }
+  private async answer(trackId: string, signal?: AbortSignal, options?: LyricsLookup, log?: Operation): Promise<Lyrics | null> {
     if (options?.deeper) this.answers.delete(trackId);
     else if (this.answers.has(trackId)) return this.answers.get(trackId)!;
     let shared = options?.deeper ? undefined : this.running.get(trackId);
-    if (!shared) { shared = this.lookup(trackId, options).finally(() => this.running.delete(trackId)); this.running.set(trackId, shared); }
+    if (!shared) { shared = this.lookup(trackId, options, log).finally(() => this.running.delete(trackId)); this.running.set(trackId, shared); }
     if (!signal) return shared;
     return new Promise((resolve, reject) => {
       const abort = () => reject(new DOMException('Aborted', 'AbortError'));
@@ -176,7 +223,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
     this.answers.delete(trackId); this.answers.set(trackId, value);
     while (this.answers.size > LYRICS_MEMORY) this.answers.delete(this.answers.keys().next().value!);
   }
-  private lookup(trackId: string, options?: LyricsLookup): Promise<Lyrics | null> {
+  private lookup(trackId: string, options?: LyricsLookup, log?: Operation): Promise<Lyrics | null> {
     const providers = this.ordered().filter(item => item.enabled).map(item => item.provider);
     if (!providers.length) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
@@ -188,7 +235,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
         const { index, rank } = best(), winner = index >= 0 ? results[index]! : null;
         if (answered !== undefined) {
           // Only a strictly more precise text replaces what is already shown.
-          if (winner && lyricsRank(winner) > lyricsRank(answered)) { answered = winner; this.remember(trackId, winner); for (const listener of this.listeners) listener(trackId, winner); }
+          if (winner && lyricsRank(winner) > lyricsRank(answered)) { answered = winner; this.remember(trackId, winner); log?.record('chosen', { source: winner.providerId ?? null, result: lyricsPrecision(winner), ms: log.ms(), replaced: true }); for (const listener of this.listeners) listener(trackId, winner); }
           return;
         }
         if (!pending) { if (winner) answer(winner); else if (failed) { clearTimeout(graceTimer); reject(failed); } else answer(null); return; }
@@ -199,8 +246,15 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
         else if (rank >= 2 && !graceTimer) graceTimer = setTimeout(() => { graceTimer = undefined; if (answered === undefined) { const current = best(); if (current.rank >= 2) answer(results[current.index]!); } }, LYRICS_GRACE);
       };
       providers.forEach((provider, i) => {
-        withTimeout(Promise.resolve().then(() => provider.find(trackId, undefined, options)), LYRICS_TIMEOUT, provider.id)
-          .then(value => { results[i] = value ? { ...value, providerId: provider.id } : null; }, (error: unknown) => { results[i] = null; failed ??= error; })
+        const asked = log?.ms() ?? 0, trace: LyricsLookup['trace'] = log && {};
+        withTimeout(Promise.resolve().then(() => provider.find(trackId, undefined, trace ? { ...options, trace } : options)), LYRICS_TIMEOUT, provider.id)
+          .then(value => {
+            results[i] = value ? { ...value, providerId: provider.id } : null;
+            log?.record('provider', { source: provider.id, ms: log.ms() - asked, result: trace?.cached ? 'cached' : lyricsPrecision(value), lines: value?.lines.length ?? 0, first: value?.lines.find(line => line.text)?.text.slice(0, 80) ?? null, ...(trace?.status ? { status: trace.status } : {}) });
+          }, (error: unknown) => {
+            results[i] = null; failed ??= error;
+            log?.record('provider.failed', { source: provider.id, ms: log.ms() - asked, ...errorDetails(error) }, 'warn');
+          })
           .finally(() => { pending--; settle(); });
       });
     });

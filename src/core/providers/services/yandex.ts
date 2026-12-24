@@ -10,7 +10,7 @@ import type { MusicLink } from '../links';
 import { cataloguePlaylist } from '../music-service';
 import { PlaybackFailure, playbackFailureReason } from '../../audio/audio-engine';
 import { sameRecording } from '../../importing/matching';
-import type { DiagnosticsApi } from '../../diagnostics/diagnostics';
+import type { Operation } from '../../diagnostics/operation';
 import { errorDetails } from '../../diagnostics/diagnostics';
 
 export interface YaTrack { id?: string | number; title?: string; version?: string; durationMs?: number; available?: boolean; coverUri?: string; artists?: readonly { id: string | number; name: string }[]; albums?: readonly { id: string | number }[]; explicit?: boolean; contentWarning?: string }
@@ -52,7 +52,7 @@ async function pooled<T, R>(items: readonly T[], count: number, run: (item: T, i
   await Promise.all(Array.from({ length: Math.min(count, items.length) }, async () => { while (index < items.length) { const current = index++; results[current] = await run(items[current]!, current); } }));
   return results;
 }
-export function createYandex(http: HttpClient, token: () => Promise<string | undefined>, diagnostics?: DiagnosticsApi) {
+export function createYandex(http: HttpClient, token: () => Promise<string | undefined>) {
   const likes = new Map<string, readonly Ref[]>();
   async function api<T>(path: string, signal?: AbortSignal, options?: HttpOptions, authorization: 'public' | 'optional' | 'required' = 'optional'): Promise<T> {
     async function request(credential?: string): Promise<T> {
@@ -151,7 +151,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     return { id: `ya-${link.id}`, title, liked: link.kind === 'likes', tracks };
   }
   let legacyBrokenAt = 0; const LEGACY_RETRY_MS = 6 * 60 * 60_000;
-  async function stream(track: Track, signal?: AbortSignal): Promise<{ uri: string; source: Track['sources'][number] } | null> {
+  async function stream(track: Track, signal?: AbortSignal, load?: Operation): Promise<{ uri: string; source: Track['sources'][number] } | null> {
     let source = track.sources.find(item => item.kind === 'ya');
     const credential = await token(); if (!credential) { if (!source) return null; throw new ImportFailure('auth'); }
     if (!source) { const result = await search(`${track.artist.name} ${track.title}`, signal); const match = result.tracks.find(candidate => sameRecording({ title: track.title, artist: track.artist.name, duration: track.duration }, { title: candidate.title, artist: candidate.artist.name, duration: candidate.duration })); source = match?.sources[0]; }
@@ -163,7 +163,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
       const options = await api<readonly { codec?: string; bitrateInKbps?: number; downloadInfoUrl?: string; preview?: boolean }[]>(`/tracks/${encodeURIComponent(source.externalId)}/download-info`, signal, undefined, 'required');
       if (!Array.isArray(options)) throw new PlaybackFailure('unavailable', 'Invalid Yandex download variants', undefined, 'YA_VARIANTS_FORMAT');
       const full = options.filter(item => !item.preview && fullCodecs.has(item.codec ?? '') && item.downloadInfoUrl).sort((a, b) => (b.bitrateInKbps ?? 0) - (a.bitrateInKbps ?? 0));
-      diagnostics?.record('yandex', 'stream.variants', { trackId: track.id, count: options.length, full: full.length, variants: options.map(item => `${item.codec}:${item.bitrateInKbps}:${item.preview ? 'preview' : 'full'}`).join(', ') });
+      load?.record('variants', { source: 'ya', count: options.length, full: full.length, variants: options.map(item => `${item.codec}:${item.bitrateInKbps}:${item.preview ? 'preview' : 'full'}`).join(', ') });
       if (!full.length) throw new PlaybackFailure(options.some(item => item.preview) ? 'preview' : 'unavailable', 'Yandex returned no full legacy audio variant', undefined, options.length ? 'YA_NO_FULL_VARIANT' : 'YA_EMPTY_VARIANTS');
       for (const variant of full.slice(0, 3)) {
         try {
@@ -172,6 +172,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
           const details = downloadTicket(await http.text(ticket.href, signal));
           if (!details.host || !/^[a-z\d.-]+\.yandex(?:music)?\.net$/i.test(details.host) || !details.path?.startsWith('/') || /[?#]/.test(details.path) || !/^\d+$/.test(details.ts ?? '') || !details.s) throw new PlaybackFailure('unavailable', 'Invalid Yandex download ticket fields', undefined, 'YA_TICKET_FIELDS');
           const signature = [...md5(new TextEncoder().encode(`XGRlBW9FXlekgbPrRHuSiA${details.path.slice(1)}${details.s}`))].map(value => value.toString(16).padStart(2, '0')).join('');
+          if (load) load.format = { codec: variant.codec, bitrate: (variant.bitrateInKbps ?? 0) * 1000 || undefined };
           return { uri: mediaUrl(`https://${details.host}/get-mp3/${signature}/${details.ts}${details.path}`).href, source };
         } catch (error) { signal?.throwIfAborted(); legacyFailure = error; }
       }
@@ -181,7 +182,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
       const reason = playbackFailureReason(error);
       if (['network', 'timeout', 'region', 'preview'].includes(reason)) throw error;
       if (['YA_TICKET_FIELDS', 'YA_TICKET_FORMAT', 'YA_VARIANTS_FORMAT'].includes(String((error as { code?: unknown }).code))) legacyBrokenAt = Date.now();
-      diagnostics?.record('yandex', 'stream.legacy.unavailable', { trackId: track.id, reason, ...errorDetails(error) });
+      load?.record('variant.failed', { source: 'ya', preset: 'legacy', reason, ...errorDetails(error) }, 'warn');
     }
     // Current API also supports ordinary raw files for an authorized account.
     // Request signing is independent of media encryption; encrypted transports
@@ -196,7 +197,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
     if (file.preview || !fullCodecs.has(file.codec ?? '')) throw new PlaybackFailure(file.preview ? 'preview' : 'unsupported', 'Yandex did not return a supported full audio file', undefined, 'YA_FILE_CODEC');
     const uri = file.url ?? file.urls?.[0];
     if (!uri) throw legacyFailure ?? new PlaybackFailure('unavailable', 'Yandex returned no full audio URL', undefined, 'YA_FILE_URL');
-    diagnostics?.record('yandex', 'stream.raw.selected', { trackId: track.id, codec: file.codec, transport: file.transport });
+    if (load) load.format = { codec: file.codec };
     return { uri: mediaUrl(uri).href, source };
   }
   /**

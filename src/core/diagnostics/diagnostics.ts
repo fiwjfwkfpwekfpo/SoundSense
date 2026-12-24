@@ -9,6 +9,8 @@ export interface DiagnosticsApi {
   export(): Promise<string>;
   clear(): void;
 }
+/** Some services put keys and signatures into the path itself. */
+export const safePath = (path: string) => path.split('/').map(part => /(?=\w*\d)\w{20,}/.test(part) ? '…' : part).join('/');
 export function errorDetails(error: unknown): Record<string, unknown> {
   if (!error || typeof error !== 'object') return { message: String(error) };
   const value = error as Record<string, unknown>;

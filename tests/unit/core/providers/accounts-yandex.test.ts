@@ -7,6 +7,7 @@ import { parseMusicLink } from '../../../../src/core/providers/links';
 import { catalogueTrack } from '../../../../src/core/providers/music-service';
 import { createHmac } from 'node:crypto';
 import { createDiagnostics } from '../../../../src/debug/diagnostics';
+import { startLoad } from '../../../../src/core/diagnostics/operation';
 
 const secrets = (initial: string | null = null) => { let value = initial; return { read: vi.fn(async () => value), write: vi.fn(async (next: string) => { value = next; }), remove: vi.fn(async () => { value = null; }) }; };
 it('imports public Yandex collections without reading account credentials, even if a login has expired', async () => {
@@ -102,10 +103,10 @@ it('uses the authorized raw file endpoint when the old API returns no full varia
     const expected = createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5').update(`${q.get('ts')}7hq${q.get('codecs')!.replaceAll(',', '')}raw`).digest('base64').slice(0, -1);
     expect(q.get('sign')).toBe(expected);
     return JSON.stringify({ result: { downloadInfo: { codec: 'aac-mp4', transport: 'raw', urls: ['https://strm.yandex.net/audio/full.m4a?signature=private'] } } });
-  } }, async () => 'token', diagnostics);
-  const result = await ya.stream(catalogueTrack('ya', { id: '7', title: 'Song', artist: 'Artist', duration: 180 }));
+  } }, async () => 'token'), track = catalogueTrack('ya', { id: '7', title: 'Song', artist: 'Artist', duration: 180 });
+  const result = await ya.stream(track, undefined, startLoad(diagnostics, track, 'play'));
   expect(result?.uri).toContain('/audio/full.m4a'); expect(result).not.toHaveProperty('headers');
-  expect(diagnostics.getSnapshot().find(e => e.event === 'stream.legacy.unavailable')?.data.code).toBe('YA_EMPTY_VARIANTS');
+  expect(diagnostics.getSnapshot().find(e => e.event === 'variant.failed')?.data.code).toBe('YA_EMPTY_VARIANTS');
   expect(await diagnostics.export()).not.toContain('private'); diagnostics.clear();
 });
 it('rejects encrypted transports and previews returned by the file endpoint', async () => {

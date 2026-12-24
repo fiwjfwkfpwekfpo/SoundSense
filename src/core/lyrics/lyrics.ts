@@ -242,7 +242,8 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   lyrics(id: string, signal?: AbortSignal): Promise<RawLyrics | null>;
   search(query: string, signal?: AbortSignal): Promise<{ tracks: readonly Track[] }>;
   signedIn(): Promise<boolean>;
-}, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+}, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+  extensions.lyrics.titleOf = id => library.getTrack(id)?.title;
   const json = async <T,>(url: string, signal?: AbortSignal, headers?: Record<string, string>) => JSON.parse(await http.text(url, signal, headers ? { headers } : undefined)) as T;
   const cache = new Map<string, Lyrics | null>();
   /*
@@ -277,24 +278,24 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     // Asked again: a service that answered "nothing" searches wider; one that failed is simply asked again.
     const key = `${id}:${trackId}`, deep = !!options?.deeper && (cache.has(key) ? cache.get(key) === null : fromStore(key) === null);
     if (!deep) {
+      const remembered = cache.has(key) ? undefined : fromStore(key);
+      if (options?.trace && (cache.has(key) || remembered !== undefined)) options.trace.cached = true;
       if (cache.has(key)) return cache.get(key)!;
-      const remembered = fromStore(key); if (remembered !== undefined) {
+      if (remembered !== undefined) {
         const value = remembered ? { ...remembered, language: detect(remembered.lines.map(line => line.text).join(' ')) || 'und' } : null;
         cache.set(key, value); return value;
       }
     }
     // A slow service must not hold up the next one in the chain.
-    const started = performance.now();
     const timeout = AbortSignal.timeout(9000), combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
       const attempt = async () => { for (const [index, query] of queries(track).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw); } return null; };
       const value = toLyrics(trackId, await Promise.race([attempt(), new Promise<never>((_, reject) => combined.addEventListener('abort', () => reject(new DOMException('Timed out', 'TimeoutError')), { once: true }))]), titleKey, track.duration);
-      diagnostics?.record('lyrics', 'provider', { trackId, provider: id, outcome: value ? (value.words ? 'words' : value.synced ? 'synced' : 'plain') : 'none', lines: value?.lines.length ?? 0, ms: Math.round(performance.now() - started) });
       cache.set(key, value); if (cache.size > 200) cache.delete(cache.keys().next().value!);
       // "Nothing" from Yandex (signed out) or Musixmatch (temporarily blocked) may change soon: only keep real answers there.
       if (value || (!deep && (id === 'lrclib' || id === 'genius' || id === 'deezer' || id === 'ytmusic'))) toStore(key, value);
       return value;
-    } catch (error) { signal?.throwIfAborted(); diagnostics?.record('lyrics', 'provider', { trackId, provider: id, outcome: 'failed', status: (error as { status?: number }).status ?? null, message: String((error as Error)?.message ?? error).slice(0, 120), ms: Math.round(performance.now() - started) }, 'warn'); if ((error as { status?: number }).status === 404) { cache.set(key, null); return null; } throw error; }
+    } catch (error) { signal?.throwIfAborted(); if ((error as { status?: number }).status === 404) { if (options?.trace) options.trace.status = 404; cache.set(key, null); return null; } throw error; }
   } });
   const dispose: (() => void)[] = [];
   if (yandex) dispose.push(wrap('ya', 'provider.yandex', async (track, signal) => {

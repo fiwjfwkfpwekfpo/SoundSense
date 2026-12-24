@@ -2,6 +2,7 @@ import type { ImportChoice, ImportCollection } from '../importing/imports';
 import { parseMusicLink } from './links';
 import type { MusicLink } from './links';
 import type { Artwork, Playlist, SearchResults, Track, TrackSource } from '../types';
+import type { Operation } from '../diagnostics/operation';
 import type { AudioStream } from '../audio/audio-engine';
 import { localId } from '../library/local';
 
@@ -15,7 +16,7 @@ export interface MusicService {
   inspect(link?: MusicLink, signal?: AbortSignal): Promise<readonly ImportChoice[]>;
   collection(link: MusicLink, signal?: AbortSignal): Promise<ImportCollection>;
   canSearchForPlayback?(): Promise<boolean>;
-  stream?(track: Track, signal?: AbortSignal): Promise<(AudioStream & { source: TrackSource }) | null>;
+  stream?(track: Track, signal?: AbortSignal, load?: Operation): Promise<(AudioStream & { source: TrackSource }) | null>;
 }
 
 function catalogueArtwork(key: string, input?: string): Artwork {

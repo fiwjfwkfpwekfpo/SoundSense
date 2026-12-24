@@ -52,7 +52,8 @@
   let query = $state(''), flash = $state('');
   const matches = (text: string, value: string) => text.toLocaleLowerCase().includes(value);
   let sections = $derived(ui.contributions('settingsSections').filter(section => ui.settingDefinitions.some(definition => definition.section === section.section && !definition.hidden)));
-  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop())));
+  const isDebugRow = (key: string) => key === 'debugPanel' || key.startsWith('debugShow');
+  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop()) && (!isDebugRow(definition.key) || !!ui.debug && (definition.key === 'debugPanel' || ui.settings.values.debugPanel === true))));
   let needle = $derived(query.trim().toLocaleLowerCase());
   let foundTabs = $derived(tabs.map(item => item.id).filter(id => !needle || matches(ui.t(`settings.tab.${id}`), needle) || matches(ui.t(`settings.tab.${id}.hint`), needle)));
   let foundSettings = $derived(needle ? [
@@ -74,7 +75,7 @@
   function swipeStart(event: PointerEvent) { swipe = !wide && opened && !(event.target as Element).closest('input, select, textarea, [role="slider"]') ? { x: event.clientX, y: event.clientY } : null; }
   function swipeEnd(event: PointerEvent) { if (swipe && event.clientX - swipe.x > 80 && Math.abs(event.clientY - swipe.y) < 50) closeTab(); swipe = null; }
   // Items shown for the first time on this device are marked new (see new-badges.ts).
-  $effect.pre(() => { noteFeatures([...definitions.filter(definition => !definition.hidden).map(definition => definition.key), ...(ui.api.plugins ? ['screen.plugins'] : []), 'lyricsOrder']); });
+  $effect.pre(() => { noteFeatures([...definitions.filter(definition => !definition.hidden && !isDebugRow(definition.key)).map(definition => definition.key), ...(ui.api.plugins ? ['screen.plugins'] : []), 'lyricsOrder']); });
   let waveStats = $state<{ bytes: number; count: number } | null>(null), clearingWaves = $state(false);
   let powerState = $state<PlaybackPowerState>();
   onMount(() => {

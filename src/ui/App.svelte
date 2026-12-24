@@ -33,7 +33,7 @@
   import { bindHorizontalScroll } from './components/common/hscroll';
   let { api, debug }: { api: AppApi; debug?: DebugTools } = $props();
   const ui = untrack(() => new UiModel(api, debug)); provideModel(ui);
-  const TraceHud = ui.debug?.TraceHud;
+  const TraceHud = ui.debug?.TraceHud, DebugPanel = ui.debug?.DebugPanel;
   let pluginScreens = $state.raw<Record<string, Component<any>>>({});
   if (ui.api.plugins) void Promise.all([import('./screens/settings/Plugins.svelte'), import('./screens/settings/PluginScreen.svelte')]).then(([catalog, screen]) => {
     pluginScreens = { plugins: catalog.default, plugin: screen.default };
@@ -196,6 +196,7 @@
   {/if}
   {#if ui.profiler?.recording}<div class="rec-pill" data-profiler role="status"><span class="rec-dot"></span><span>{ui.t('profile.recording', { actions: ui.profiler.actions })}</span><button onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }, () => ui.nav.go({ name: 'diagnostics' })); }}>{ui.t('profile.stop')}</button></div>{/if}
   {#if TraceHud && ui.trace?.hud && (ui.trace.clock || ui.trace.beat)}<TraceHud />{/if}
+  {#if DebugPanel && ui.settings.values.debugPanel}<DebugPanel />{/if}
   <ActionSheets />
   <TitleBar />
   {#if !ui.settings.values.onboardingDone}<Onboarding />{/if}

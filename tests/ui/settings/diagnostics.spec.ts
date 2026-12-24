@@ -5,7 +5,7 @@ import { actualApp, goTab, settingsTab } from '../helpers';
 test('a full playback journal downloads above the old 100 KB palette limit', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, debugTools: true }));
-    localStorage.setItem('ss_diagnostics_v1', JSON.stringify(Array.from({ length: 350 }, (_, id) => ({
+    localStorage.setItem('ss_diagnostics_v1', JSON.stringify(Array.from({ length: 600 }, (_, id) => ({
       id, at: new Date().toISOString(), scope: 'player', event: 'prepare.failed', level: 'error',
       data: { trackId: `ya-${id}`, message: 'Подробная запись воспроизведения. '.repeat(20), status: 404 },
     }))));
@@ -19,7 +19,7 @@ test('a full playback journal downloads above the old 100 KB palette limit', asy
   const bytes = await readFile((await file.path())!);
   expect(bytes.length).toBeGreaterThan(100_000);
   const data = JSON.parse(bytes.toString());
-  expect(data.entries).toHaveLength(350); expect(data.entries.some((e: { event: string }) => e.event === 'prepare.failed')).toBe(true);
+  expect(data.entries).toHaveLength(600); expect(data.entries.some((e: { event: string }) => e.event === 'prepare.failed')).toBe(true);
   await expect(page.getByText('Журнал сохранён', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Сохранить журнал', exact: true })).toBeEnabled();
 });

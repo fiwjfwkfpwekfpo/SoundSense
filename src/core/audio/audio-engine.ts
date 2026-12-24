@@ -1,3 +1,4 @@
+import type { Operation } from '../diagnostics/operation';
 import type { Track, PlaybackFailureReason } from '../types';
 export class PlaybackFailure extends Error {
   constructor(readonly reason: PlaybackFailureReason, message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'PlaybackFailure'; }
@@ -27,7 +28,7 @@ export interface HandOffPlan { track: Track; at: number; until: number; duration
 export interface AudioEngine {
   /** Select metadata even when a prepared slot is reused while paused. */
   select?(slot: AudioSlot, track: Track): void;
-  prepare(slot: AudioSlot, track: Track, intent?: 'play' | 'preload'): Promise<void>;
+  prepare(slot: AudioSlot, track: Track, intent?: 'play' | 'preload', load?: Operation): Promise<void>;
   start(slot: AudioSlot, position: number): void;
   pause(slot: AudioSlot): void;
   stop(slot: AudioSlot): void;
