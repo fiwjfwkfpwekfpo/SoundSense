@@ -34,6 +34,14 @@
         "from": ".toolchain/onnx-linux",
         "to": "onnx",
         "filter": [
+          "package.json",
+          "LICENSE"
+        ]
+      },
+      {
+        "from": ".toolchain/onnx-linux/node_modules",
+        "to": "onnx/node_modules",
+        "filter": [
           "**/*"
         ]
       }
@@ -85,6 +93,14 @@
       {
         "from": ".toolchain/onnx-win32",
         "to": "onnx",
+        "filter": [
+          "package.json",
+          "LICENSE"
+        ]
+      },
+      {
+        "from": ".toolchain/onnx-win32/node_modules",
+        "to": "onnx/node_modules",
         "filter": [
           "**/*"
         ]

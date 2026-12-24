@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 /*
@@ -88,6 +88,8 @@ if (command === 'dev') {
       await rm(portable, { recursive: true, force: true });
     } else await builder(['--linux', 'AppImage'], output, [`-c.artifactName=SoundSense-\${version}-\${arch}.\${ext}`]);
     await rm(resolve(output, 'builder-debug.yml'), { force: true });
+    // The packager leaves out node_modules folders without a word.
+    await access(resolve(output, windows ? 'win-unpacked' : 'linux-unpacked', 'resources/onnx/node_modules/onnxruntime-node/package.json'));
     console.log(`Desktop packages are in ${output}`);
   }
 }

@@ -23,8 +23,10 @@ export interface DjApi extends Mixer {
   download(): void; cancel(): void; remove(): void;
   attach(player: PlayerApi): void; dispose(): void;
 }
-/** Candidates looked at more closely, tracks analysed ahead for later choices, and the time left for changing the next track. */
-const SHORTLIST = 6, AHEAD = 120, STOCK = 30, MARGIN = 15, RETRY = 6000;
+/** Only a few tracks in a hundred match, so many of the waiting ones are analysed ahead (once: profiles are kept). */
+const AHEAD = 150;
+/** Candidates looked at more closely, seconds left for changing the next track, and the pause while a track downloads. */
+const SHORTLIST = 6, MARGIN = 15, RETRY = 6000;
 
 export function createDj({ port, library, settings, diagnostics }: { port: DjPort; library: LibraryApi; settings: SettingsApi; diagnostics?: DiagnosticsApi }): DjApi {
   let models: DjModels = { phase: 'missing', bytes: 0, total: 0 }, player: PlayerApi | undefined, key = '', run = 0, timer: ReturnType<typeof setTimeout> | undefined, unsubscribePlayer = () => {};
@@ -96,13 +98,8 @@ export function createDj({ port, library, settings, diagnostics }: { port: DjPor
     }
     return false;
   }
-  /** Keeps enough analysed tracks waiting, so that the next choice is instant. */
-  async function stock(token: number) {
-    for (;;) {
-      const state = player!.getSnapshot(), ready = state.queue.slice(state.currentIndex + 1, state.currentIndex + 1 + AHEAD).filter(item => profiles.has(item.trackId)).length;
-      if (ready >= STOCK || token !== run || !await learn(token)) return;
-    }
-  }
+  /** Analyses the waiting tracks one by one, so that the next choice is instant. */
+  async function stock(token: number) { while (token === run && await learn(token)); }
   const keyOf = (nextId?: string) => { const state = player!.getSnapshot(), values = settings.getSnapshot(); return [state.trackId, state.shuffle, nextId ?? state.queue[state.currentIndex + 1]?.id, state.repeat === 'one', values.dj, values.djShuffle, values.djOrdered, models.phase].join('|'); };
   function update() {
     if (!player) return;
