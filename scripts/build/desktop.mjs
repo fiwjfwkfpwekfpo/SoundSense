@@ -1,6 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 /*
@@ -25,7 +24,8 @@ function run(file, args, options = {}) {
   const result = spawnSync(file, args, { cwd: root, env, stdio: 'inherit', ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-if (!existsSync(electron)) run(process.execPath, ['scripts/setup/setup-desktop.mjs', target]);
+// Does nothing when the unpacked Electron already matches package.json.
+run(process.execPath, ['scripts/setup/setup-desktop.mjs', target]);
 // Waveforms need the bundled static ffmpeg (built once into .toolchain/ffmpeg).
 run(process.execPath, ['scripts/build/build-ffmpeg.mjs', target]);
 

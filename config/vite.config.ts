@@ -19,6 +19,8 @@ export default defineConfig({
   server: { port: 5173, strictPort: true, proxy,
     watch: { ignored: ['**/.release', '**/.release/**', '**/artifacts/**', '**/.toolchain/**', '**/android/**/build/**', '**/android/.gradle/**'] },
   },
+  // The light build plays the same streams; it leaves out subtitles, DRM and alternate audio tracks.
+  resolve: { alias: { 'hls.js': 'hls.js/light' } },
   worker: { format: 'es' },
   optimizeDeps: { entries: ['index.html'], include: ['music-metadata'] },
   build: { target: 'es2022', manifest: true },
