@@ -29,6 +29,13 @@
           "COPYING.LGPLv2.1",
           "COPYING.LAME"
         ]
+      },
+      {
+        "from": ".toolchain/onnx-linux",
+        "to": "onnx",
+        "filter": [
+          "**/*"
+        ]
       }
     ]
   },
@@ -73,6 +80,13 @@
           "LICENSE.md",
           "COPYING.LGPLv2.1",
           "COPYING.LAME"
+        ]
+      },
+      {
+        "from": ".toolchain/onnx-win32",
+        "to": "onnx",
+        "filter": [
+          "**/*"
         ]
       }
     ]

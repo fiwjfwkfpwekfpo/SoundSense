@@ -19,7 +19,7 @@ const windows = target === 'win32';
 const electronDist = target === process.platform && (!windows || process.arch === 'x64') ? resolve(root, 'node_modules/electron/dist') : resolve(toolchain, `electron-${target}-x64`);
 const electron = resolve(electronDist, windows ? 'electron.exe' : 'electron');
 const ffmpeg = resolve(toolchain, windows ? 'ffmpeg-win32-x64/ffmpeg.exe' : 'ffmpeg/ffmpeg');
-const env = { ...process.env, SS_FFMPEG: ffmpeg, ELECTRON_CACHE: resolve(toolchain, 'electron-cache'), ELECTRON_BUILDER_CACHE: resolve(toolchain, 'electron-builder-cache') };
+const env = { ...process.env, SS_FFMPEG: ffmpeg, SS_ONNX: resolve(toolchain, `onnx-${target}`), ELECTRON_CACHE: resolve(toolchain, 'electron-cache'), ELECTRON_BUILDER_CACHE: resolve(toolchain, 'electron-builder-cache') };
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, { cwd: root, env, stdio: 'inherit', ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -28,6 +28,8 @@ function run(file, args, options = {}) {
 run(process.execPath, ['scripts/setup/setup-desktop.mjs', target]);
 // Waveforms need the bundled static ffmpeg (built once into .toolchain/ffmpeg).
 run(process.execPath, ['scripts/build/build-ffmpeg.mjs', target]);
+// The DJ mode runs its networks on ONNX Runtime.
+run(process.execPath, ['scripts/setup/setup-onnx.mjs', target]);
 
 if (command === 'dev') {
   const url = 'http://127.0.0.1:5173/';

@@ -248,7 +248,9 @@ async function uploadAsset(release, file, tag) {
 }
 
 if (!dry) {
-  step('Upload release assets'); await uploadAssets([...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
+  // Extra downloads of this version, such as the networks of the DJ mode (desktop/media/dj/models.mjs).
+  const extraDir = join(root, 'artifacts/models', version), extras = existsSync(extraDir) ? readdirSync(extraDir).map(name => join(extraDir, name)) : [];
+  step('Upload release assets'); await uploadAssets([...extras, ...(withAndroid ? [apk] : []), ...(withDesktop ? [appImage] : []), ...(withWindows ? windowsFiles : [])]);
   // The page lists a single build per platform; a formatting failure does not delay delivery.
   step('Release page');
   try { refreshReleases(makeGithub(), { tags: [`v${version}`] }); } catch (error) { console.log(`Release page not updated: ${error.message}. Run: node scripts/release/github-release.mjs v${version}`); }

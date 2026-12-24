@@ -10,8 +10,8 @@ export default defineConfig({
   publicDir: false,
   ssr: { noExternal: true, external: ['electron'], target: 'node' },
   build: {
-    ssr: 'desktop/main.mjs', target: 'node22', outDir: process.env.SS_DESKTOP_OUT ?? 'artifacts/desktop/app', emptyOutDir: false,
+    ssr: true, target: 'node22', outDir: process.env.SS_DESKTOP_OUT ?? 'artifacts/desktop/app', emptyOutDir: false,
     minify: false, sourcemap: false, reportCompressedSize: false,
-    rollupOptions: { output: { format: 'es', entryFileNames: 'main.mjs', chunkFileNames: 'chunks/[name]-[hash].mjs' } },
+    rollupOptions: { input: { main: 'desktop/main.mjs', 'dj-worker': 'desktop/media/dj/worker.mjs' }, output: { format: 'es', entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs' } },
   },
 });
