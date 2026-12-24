@@ -3,6 +3,7 @@
   import type { Track } from '../../../core/types';
   import { formatTime } from '../../../core/format';
   import { useModel } from '../../state/context.svelte';
+  import IconButton from '../common/IconButton.svelte';
   import Cover from './Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
   let { track, onplay, menu = true, active = false }: { track: Track; onplay?: () => void; menu?: boolean; active?: boolean } = $props();
@@ -45,7 +46,7 @@
     <span class="info"><span class="title"><span>{track.title}</span>{#if track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</span><span class="artist">{#if track.downloaded}<span class="offline" title={ui.t('track.offlineReady')} aria-label={ui.t('track.offlineReady')}><Icon name="download" size="s" /></span>{:else if ui.cachedTracks.has(track.id)}<span class="offline cached" title={ui.t('track.cachedReady')} aria-label={ui.t('track.cachedReady')}><Icon name="check" size="s" /></span>{/if}<span class="artist-name">{track.artist.name}</span></span></span>
     {#if active && ui.player?.playing}<span class="playing" aria-hidden="true"><i></i><i></i><i></i></span>{:else}<span class="duration">{formatTime(track.duration)}</span>{/if}
   </button>
-  {#if menu}<button class="icon-button menu" aria-label={ui.t('track.menu', { title: track.title })} onclick={() => ui.nav.sheet({ kind: 'track', trackId: track.id })}><Icon name="more-vertical" size="s" /></button>{/if}
+  {#if menu}<IconButton icon="more-vertical" size="s" class="menu" label={ui.t('track.menu', { title: track.title })} onclick={() => ui.nav.sheet({ kind: 'track', trackId: track.id })} />{/if}
 </div></div>
 <style>
   .artist { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
@@ -65,7 +66,7 @@
   .title > span:first-child, .artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .artist, .duration { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .duration { padding-left: var(--space-1); font-variant-numeric: tabular-nums; }
-  .menu { color: var(--color-text-muted); margin-right: calc(-1 * var(--space-3)); }
+  .track-row :global(.menu) { color: var(--color-text-muted); margin-right: calc(-1 * var(--space-3)); }
   .active .title { color: var(--palette-accentMutedText); }
   .playing { display: flex; align-items: center; gap: calc(var(--space-1) / 2); height: var(--space-5); padding: 0 var(--space-2); }
   .playing i { width: calc(var(--space-1) / 2); height: var(--space-3); background: var(--color-text); border-radius: var(--radius-full); animation: playing var(--motion-general-duration) var(--motion-general-easing) infinite alternate; }

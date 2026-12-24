@@ -1,5 +1,6 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
+  import PlayerButton from './PlayerButton.svelte';
   import VolumeControl from './VolumeControl.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import { isDesktop } from '../../../platform/system/desktop';
@@ -9,7 +10,6 @@
   import { useModel } from '../../state/context.svelte';
   import { motionTransition, miniDrop, rememberMiniPlayer, miniPlayerRelease } from '../../appearance/motion/runtime';
   import Cover from '../library/Cover.svelte';
-  import Icon from '../../icons/Icon.svelte';
   import { loadArtwork } from '../../../platform/storage/artwork';
   const ui = useModel();
   let resolving = $derived(!!ui.player?.resolving);
@@ -65,10 +65,10 @@
     <button class="info" aria-label={ui.t('player.open')} onclick={event => { if (event.detail === 0 || !suppressClick) ui.nav.open('player'); }}>
       <span class="art"><Cover artwork={ui.track.artwork} animate={false} /></span><span class="text">{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-content" data-motion-content><strong data-title-text data-title={ui.track.title} aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}</span></span></span>{/key}</span>
     </button>
-    <button class="icon-button" aria-label={ui.t(ui.player.playing ? 'player.pause' : 'player.play')} onclick={() => ui.api.player.toggle()}><Icon name={ui.player.playing ? 'pause' : 'play'} size="s" /></button>
-    <button class="icon-button" aria-pressed={ui.track.liked} aria-label={ui.t(ui.track.liked ? 'track.unlike' : 'track.like')} onclick={() => ui.track && ui.like(ui.track)}><Icon name="heart" filled={ui.track.liked} size="s" /></button>
+    <PlayerButton command="toggle" size="s" />
+    <PlayerButton command="like" size="s" />
     {#if desktopVolume}<VolumeControl />{/if}
-    <button class="icon-button next" aria-label={ui.t('player.next')} onclick={() => ui.api.player.next()}><Icon name="next" size="s" /></button>
+    <PlayerButton command="next" size="s" class="next" />
     <div class="progress">
       {#key ui.track.id}<ProgressBar compact position={ui.position} duration={ui.track.duration} onseek={fraction => ui.track && ui.api.player.seek(fraction * ui.track.duration)} />{/key}
     </div>
@@ -84,6 +84,6 @@
   .title-content { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; }
   strong { font-size: calc(var(--font-size-sm) * var(--font-scale)); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .title-content > span { font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .next { color: var(--color-text-muted); }
+  .mini :global(.next) { color: var(--color-text-muted); }
   .progress { position: absolute; bottom: 0; left: var(--space-3); right: var(--space-3); }
 </style>

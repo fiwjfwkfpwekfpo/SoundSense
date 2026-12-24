@@ -1,5 +1,7 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
+  import IconButton from '../../components/common/IconButton.svelte';
+  import Button from '../../components/common/Button.svelte';
   import Dock from '../../components/navigation/Dock.svelte';
   import { layout } from '../../state/layout.svelte';
   import { tick, untrack } from 'svelte';
@@ -8,7 +10,6 @@
   import { followLyricsScroll, lyricsMotion, motionTransition } from '../../appearance/motion/runtime';
   import type { Lyrics, LyricsLine } from '../../../core/types';
   import EmptyState from '../../components/common/EmptyState.svelte';
-  import Icon from '../../icons/Icon.svelte';
   const ui = useModel();
   // Embedded: the right column of the wide desktop player (no header, no own dock or transition).
   let { embedded = false }: { embedded?: boolean } = $props();
@@ -194,11 +195,11 @@
   $effect(() => { if (!motionEnabled) scroll?.finish(); });
 </script>
 <section class="lyrics" class:embedded data-motion-group="general" transition:motionTransition|global={{ group: 'general', enabled: !embedded }} aria-label={ui.t('lyrics.title')}>
-  {#if !embedded}<header><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>{/if}
+  {#if !embedded}<header><IconButton icon="chevron-left" label={ui.t('nav.back')} onclick={() => ui.nav.back()} /><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><IconButton icon="close" size="s" label={ui.t('nav.close')} onclick={() => ui.nav.back()} /></header>{/if}
   {#if lyrics}<div class="tools"><button aria-pressed={bilingual} disabled={lyrics.language === target} title={lyrics.language === target ? ui.t('lyrics.sameLanguage') : undefined} onclick={() => ui.settings.set('showTranslation', !ui.settings.values.showTranslation)}>{ui.t('lyrics.translate')}</button>
     {#if lyrics.synced !== false}
       <div class="offset" class:changed={offset !== 0}>
-        {#each [-1, 1] as step}<button class="icon-button" style:order={step < 0 ? 0 : 2} aria-label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); hold(step * .1); } }} onpointerup={stopHold} onpointercancel={stopHold} onlostpointercapture={stopHold} oncontextmenu={event => event.preventDefault()} onclick={event => { if (!event.detail) adjust(offset + step * .1); }}><Icon name={step < 0 ? 'chevron-left' : 'chevron-right'} size="s" /></button>{/each}
+        {#each [-1, 1] as step}<IconButton icon={step < 0 ? 'chevron-left' : 'chevron-right'} size="s" style={`order: ${step < 0 ? 0 : 2}`} label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); hold(step * .1); } }} onpointerup={stopHold} onpointercancel={stopHold} onlostpointercapture={stopHold} oncontextmenu={event => event.preventDefault()} onclick={event => { if (!event.detail) adjust(offset + step * .1); }} />{/each}
         <button class="value" style:order={1} title={ui.t('lyrics.reset')} aria-label={ui.t('lyrics.reset')} onclick={() => adjust(0)}><output>{offset > 0 ? '+' : ''}{offset.toFixed(1)}</output></button>
       </div>
     {/if}
@@ -207,7 +208,7 @@
   </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
   {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line, index}<p class:paired={bilingual} class:gap={!line.text}><span>{line.text || '\u00a0'}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
-  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<button class="retry text-action" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</button>{/if}{/if}
+  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p><div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<Button variant="text" class="retry" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</Button>{/if}{/if}
 {#if !embedded}<Dock nav={!ui.sideNav} bar={layout.wide} />{/if}</section>
 <style>
   .lyrics { container-type: inline-size; }
@@ -233,7 +234,7 @@
   .lyrics-scroll { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: var(--space-6) calc(var(--space-6) + var(--inset-right)) calc(var(--dock-height) + var(--lyrics-scroll-padding)) calc(var(--space-6) + var(--inset-left)); scroll-padding-block: var(--lyrics-scroll-padding); }
   .loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding-bottom: var(--dock-height); color: var(--color-text-muted); }
   .loading-line { width: var(--cover-card); height: var(--space-1); border-radius: var(--radius-full); background: var(--color-surface-3); }
-  .retry { margin: 0 auto var(--dock-height); }
+  .lyrics > :global(.retry) { margin: 0 auto var(--dock-height); }
   .hint { color: var(--color-text-subtle); font-size: calc(var(--font-size-xs) * var(--font-scale)); margin-bottom: var(--space-8); text-align: start; }
   .lyrics-body { position: relative; display: flow-root; }
   .lines { display: flex; flex-direction: column; gap: var(--space-5); }

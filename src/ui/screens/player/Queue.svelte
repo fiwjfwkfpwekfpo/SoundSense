@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconButton from '../../components/common/IconButton.svelte';
   import Dock from '../../components/navigation/Dock.svelte';
   import { useModel } from '../../state/context.svelte';
   import { motionTransition } from '../../appearance/motion/runtime';
@@ -6,7 +7,6 @@
   import { layout } from '../../state/layout.svelte';
   import VirtualList from '../../components/library/VirtualList.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
-  import Icon from '../../icons/Icon.svelte';
   import ScreenHeader from '../../components/common/ScreenHeader.svelte';
   const ui = useModel();
   let scroller = $state<HTMLDivElement>();
@@ -55,10 +55,10 @@
 <svelte:window onpointermove={dragMove} onpointerup={finish} onpointercancel={() => { dragging = null; swipeStart = null; swipeX = 0; swipeId = null; }} />
 <section class="queue overlay-screen" data-motion-group="general" transition:motionTransition|global={{ group: 'general' }} aria-label={ui.t('queue.title')}>
   <div class="queue-scroll screen" bind:this={scroller}>
-    <ScreenHeader title={ui.t('queue.title')}><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></ScreenHeader>
+    <ScreenHeader title={ui.t('queue.title')}><IconButton icon="close" size="s" label={ui.t('nav.close')} onclick={() => ui.nav.back()} /></ScreenHeader>
     <span class="eyebrow">{ui.t('queue.now')}</span>{#if ui.track}<div class="current"><TrackRow track={ui.track} active menu={false} onplay={() => ui.nav.open('player')} /></div>{/if}
     <div class="next-heading"><h2>{ui.t('queue.next')} <span>{upcoming.length}</span></h2><button disabled={!upcoming.length} onclick={() => ui.api.player.clearUpcoming()}>{ui.t('queue.clear')}</button></div><p class="hint">{ui.t('queue.hint')}</p>
-    <VirtualList animateChanges items={upcoming} itemKey={entry => entry.id} {scroller}>{#snippet children(entry, index)}{@const track = ui.api.library.getTrack(entry.trackId)}{#if track}<div role="group" class="queue-row" class:dragging={dragging === entry.id} data-queue-id={entry.id} data-queue-index={(ui.player?.currentIndex ?? 0) + 1 + index} onpointerdown={event => swipeDown(event, entry.id)} onpointermove={swipeMove} style:transform={`translateX(${swipeId === entry.id ? swipeX : 0}px)`}><TrackRow {track} menu={false} onplay={() => { if (swipeX > -20) ui.api.player.skipTo(entry.id); }} /><button class="icon-button grip" aria-label={ui.t('queue.move', { title: track.title })} onpointerdown={event => { event.preventDefault(); dragging = entry.id; ui.api.haptics.pulse(); }} onkeydown={event => reorder(event, entry.id, (ui.player?.currentIndex ?? 0) + 1 + index)}><Icon name="grip" size="s" /></button></div>{/if}{/snippet}</VirtualList>{#if !upcoming.length}<EmptyState title={ui.t('queue.empty')} description={ui.t('queue.emptySub')} icon="queue" />{/if}
+    <VirtualList animateChanges items={upcoming} itemKey={entry => entry.id} {scroller}>{#snippet children(entry, index)}{@const track = ui.api.library.getTrack(entry.trackId)}{#if track}<div role="group" class="queue-row" class:dragging={dragging === entry.id} data-queue-id={entry.id} data-queue-index={(ui.player?.currentIndex ?? 0) + 1 + index} onpointerdown={event => swipeDown(event, entry.id)} onpointermove={swipeMove} style:transform={`translateX(${swipeId === entry.id ? swipeX : 0}px)`}><TrackRow {track} menu={false} onplay={() => { if (swipeX > -20) ui.api.player.skipTo(entry.id); }} /><IconButton icon="grip" size="s" class="grip" label={ui.t('queue.move', { title: track.title })} onpointerdown={event => { event.preventDefault(); dragging = entry.id; ui.api.haptics.pulse(); }} onkeydown={event => reorder(event, entry.id, (ui.player?.currentIndex ?? 0) + 1 + index)} /></div>{/if}{/snippet}</VirtualList>{#if !upcoming.length}<EmptyState title={ui.t('queue.empty')} description={ui.t('queue.emptySub')} icon="queue" />{/if}
   </div>
 <Dock nav={!ui.sideNav} bar={layout.wide} /></section>
 <style>
@@ -72,6 +72,6 @@
   .hint { color: var(--color-text-subtle); font-size: calc(var(--font-size-xs) * var(--font-scale)); line-height: var(--line-height-body); margin-bottom: var(--space-4); }
   .queue-row { display: flex; align-items: center; border-radius: var(--radius-s); touch-action: pan-y; }
   .queue-row :global(.track-row) { min-width: 0; flex: 1; }
-  .grip { color: var(--color-text-subtle); margin-right: calc(-1 * var(--space-3)); touch-action: none; cursor: grab; }
+  .queue-row :global(.grip) { color: var(--color-text-subtle); margin-right: calc(-1 * var(--space-3)); touch-action: none; cursor: grab; }
   .dragging { background: var(--color-surface-2); box-shadow: var(--shadow-nav); }
 </style>

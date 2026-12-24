@@ -6,6 +6,9 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const controls = [
   { found: /role="switch"/, name: 'a switch', files: ['Switch', 'SwitchRow'] },
   { found: /type="range"/, name: 'a slider', files: ['Slider', 'VolumeControl'] },
+  { found: /<button[^>]*class="[^"]*\bicon-button\b/, name: 'an icon button', files: ['IconButton'] },
+  { found: /<button[^>]*class="[^"]*\btext-action\b/, name: 'a text button', files: ['Button'] },
+  { found: /<button[^>]*class="chip\b/, name: 'a chip', files: ['Chip'] },
 ];
 const violations = [];
 async function scan(directory) {

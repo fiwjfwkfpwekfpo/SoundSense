@@ -2,6 +2,8 @@
   import { onMount, tick } from 'svelte';
   import type { SearchFilters, SearchResults, SourceKind } from '../../../core/types';
   import { useModel } from '../../state/context.svelte';
+  import IconButton from '../../components/common/IconButton.svelte';
+  import Button from '../../components/common/Button.svelte';
   import TrackRow from '../../components/library/TrackRow.svelte';
   import PlaylistCard from '../../components/library/PlaylistCard.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
@@ -41,14 +43,14 @@
 </script>
 <section class="screen" aria-label={ui.t('nav.search')}>
   <header class="screen-header"><h1 class="screen-title">{ui.t('nav.search')}</h1></header>
-  <form onsubmit={event => { event.preventDefault(); remember(); input.blur(); }}><label class="search-field"><Icon name="search" /><input bind:this={input} bind:value={query} placeholder={ui.t('search.placeholder')} aria-label={ui.t('search.placeholder')} autocomplete="off" enterkeyhint="search" />{#if query}<button type="button" class="icon-button clear" aria-label={ui.t('search.clearQuery')} onclick={() => { query = ''; input.focus(); }}><Icon name="close" size="s" /></button>{/if}</label></form>
+  <form onsubmit={event => { event.preventDefault(); remember(); input.blur(); }}><label class="search-field"><Icon name="search" /><input bind:this={input} bind:value={query} placeholder={ui.t('search.placeholder')} aria-label={ui.t('search.placeholder')} autocomplete="off" enterkeyhint="search" />{#if query}<IconButton icon="close" size="s" class="clear" label={ui.t('search.clearQuery')} onclick={() => { query = ''; input.focus(); }} />{/if}</label></form>
   <div class="options"><div class="sources"><span>{ui.t('search.service')}</span><Select label={ui.t('search.service')} value={source} options={['all', ...ui.api.extensions.sources.list().map(provider => provider.id)].map(value => ({ value, label: ui.t(`source.${value}`) }))} onchange={value => source = value} /></div>
   <div class="type-tabs" role="tablist" aria-label={ui.t('search.results')}>{#each ['tracks', 'artists', 'playlists'] as kind}<button role="tab" aria-selected={type === kind} class:active={type === kind} onclick={() => type = kind as SearchFilters['type']}>{ui.t(`search.${kind}`)}</button>{/each}</div></div>
-  {#if !hasQuery && recent.length}<section class="recent"><div class="recent-heading"><h2>{ui.t('search.recent')}</h2><button class="icon-button" aria-label={ui.t('search.clear')} onclick={() => { ui.api.search.clearRecent(); recent = []; }}><Icon name="close" size="s" /></button></div>{#each recent as value}<button class="recent-row" onclick={() => selectRecent(value)}><Icon name="clock" size="s" /><span>{value}</span><Icon name="arrow-up-right" size="s" /></button>{/each}</section>{/if}
-  {#if ui.pendingMatch}<p class="match-hint">{ui.t('import.matchHint')}</p><button class="text-action" onclick={() => { ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.returnResult')}</button>{/if}
+  {#if !hasQuery && recent.length}<section class="recent"><div class="recent-heading"><h2>{ui.t('search.recent')}</h2><IconButton icon="close" size="s" label={ui.t('search.clear')} onclick={() => { ui.api.search.clearRecent(); recent = []; }} /></div>{#each recent as value}<button class="recent-row" onclick={() => selectRecent(value)}><Icon name="clock" size="s" /><span>{value}</span><Icon name="arrow-up-right" size="s" /></button>{/each}</section>{/if}
+  {#if ui.pendingMatch}<p class="match-hint">{ui.t('import.matchHint')}</p><Button variant="text" onclick={() => { ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.returnResult')}</Button>{/if}
   {#if hasQuery}
   <div class="result-heading" aria-live="polite"><span class="eyebrow">{ui.t(loading ? 'search.loading' : 'search.results')}</span><span>{type === 'tracks' ? results.tracks.length : type === 'artists' ? artists.length : results.playlists.length}</span></div>
-  {#if delayed}<div aria-busy="true" aria-label={ui.t('state.loading')}><SkeletonRows /></div>{:else if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} />{#if source === 'ya' && ui.api.account}<YandexAccount onconnected={() => { retry++; }} />{/if}<button class="text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{:else if type === 'tracks' && results.tracks.length}{#each results.tracks as track, index}{@const current = ui.library && ui.api.library.getTrack(track.id) || track}<TrackRow track={current} active={ui.player?.trackId === track.id} onplay={() => { remember(); ui.play(results.tracks.map(t => t.id), index); }} />{#if ui.pendingMatch}<button class="text-action" onclick={() => { if (ui.pendingMatch) ui.api.imports.resolve(ui.pendingMatch.index, track.id, ui.pendingMatch.kind); ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.useMatch')}</button>{/if}{/each}
+  {#if delayed}<div aria-busy="true" aria-label={ui.t('state.loading')}><SkeletonRows /></div>{:else if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} />{#if source === 'ya' && ui.api.account}<YandexAccount onconnected={() => { retry++; }} />{/if}<Button variant="text" onclick={() => retry++}>{ui.t('state.retry')}</Button>{:else if type === 'tracks' && results.tracks.length}{#each results.tracks as track, index}{@const current = ui.library && ui.api.library.getTrack(track.id) || track}<TrackRow track={current} active={ui.player?.trackId === track.id} onplay={() => { remember(); ui.play(results.tracks.map(t => t.id), index); }} />{#if ui.pendingMatch}<Button variant="text" onclick={() => { if (ui.pendingMatch) ui.api.imports.resolve(ui.pendingMatch.index, track.id, ui.pendingMatch.kind); ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.useMatch')}</Button>{/if}{/each}
   {:else if type === 'artists' && artists.length}<div class="card-grid">{#each artists as artist (artist.id)}<MediaCard round artwork={artist.artwork} title={artist.name} detail={ui.t('common.artist')} label={ui.t('search.openArtist', { name: artist.name })} onclick={() => { remember(); ui.nav.go({ name: 'artist', id: artist.id }); }} />{/each}</div>
   {:else if type === 'playlists' && results.playlists.length}<div class="card-grid">{#each results.playlists as playlist}<PlaylistCard {playlist} />{/each}</div>
   {:else if !loading}<EmptyState title={ui.t('search.empty')} description={ui.t('search.emptySub')} icon="search" />{/if}
@@ -57,7 +59,7 @@
 <style>
   .match-hint { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .search-field { padding-right: var(--space-1); }
-  .clear { color: var(--color-text-muted); }
+  .search-field :global(.clear) { color: var(--color-text-muted); }
   .sources { margin: var(--space-4) 0 var(--space-3); padding: 0 var(--space-3); display: flex; align-items: center; justify-content: space-between; background: var(--color-surface-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .sources > span { color: var(--color-text-muted); }
   .type-tabs { display: flex; gap: var(--space-5); border-bottom: var(--border-width) solid var(--color-border); margin-bottom: var(--space-5); }

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { useModel } from '../../state/context.svelte';
+  import SectionLink from '../../components/common/SectionLink.svelte';
+  import IconButton from '../../components/common/IconButton.svelte';
   import PlaylistCard from '../../components/library/PlaylistCard.svelte';
   import { layout } from '../../state/layout.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
@@ -37,7 +39,7 @@
     (ui.library?.tracks ?? []).filter(t => selected === 'downloaded' ? playsOffline(t) : t.sources.some(s => s.kind === 'local')));
 </script>
 <section class="screen" aria-label={ui.t('nav.library')}>
-  <header class="screen-header">{#if selected}<button class="icon-button back" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button>{/if}<h1 class="screen-title">{ui.t(selected ? `library.${selected}` : 'nav.library')}</h1><button class="icon-button" aria-label={ui.t('import.title')} onclick={() => ui.nav.go({ name: 'import' })}><Icon name="plus" /></button></header>
+  <header class="screen-header">{#if selected}<IconButton icon="chevron-left" class="back" label={ui.t('nav.back')} onclick={() => ui.nav.back()} />{/if}<h1 class="screen-title">{ui.t(selected ? `library.${selected}` : 'nav.library')}</h1><IconButton icon="plus" label={ui.t('import.title')} onclick={() => ui.nav.go({ name: 'import' })} /></header>
   {#if !selected}
     <p class="subtitle">{ui.t('library.overviewHint')}</p>
     <button class="liked-card" data-testid="library-liked" onclick={() => ui.nav.go({ name: 'liked' })}>
@@ -49,7 +51,7 @@
         <button class="section-card" data-testid={`library-${section.id}`} onclick={() => ui.nav.go({ name: 'library', tab: section.id as 'playlists' | 'history' | 'downloaded' | 'local' | 'stats' })}><span class="section-icon"><Icon name={section.icon as 'folder' | 'clock' | 'download' | 'chart'} size="l" /></span><strong>{ui.t(`library.${section.id}`)}</strong><span>{section.id === 'playlists' ? ui.t('library.playlistCount', { count: section.count }) : section.id === 'stats' ? ui.t('stats.cardHint') : ui.count(section.count)}</span></button>
       {/each}
     </div>
-    {#if playlists.length}<button class="section-heading recent" onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })}><h2>{ui.t('library.yourPlaylists')}</h2><Icon name="chevron-right" size="s" /></button><div class="card-grid">{#each playlists.slice(0, layout.wide ? 6 : 4) as playlist}<PlaylistCard {playlist} />{/each}</div>{/if}
+    {#if playlists.length}<SectionLink title={ui.t('library.yourPlaylists')} class="recent" onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })} /><div class="card-grid">{#each playlists.slice(0, layout.wide ? 6 : 4) as playlist}<PlaylistCard {playlist} />{/each}</div>{/if}
   {:else if selected === 'stats'}
   <Stats />
   {:else}
@@ -68,7 +70,7 @@
 <style>
   .cache-hint { color: var(--color-text-muted); margin-bottom: var(--space-4); }
   .screen-header { gap: var(--space-2); }
-  .screen-header:has(.back) { margin-left: calc(-1 * var(--space-3)); }
+  .screen-header:has(:global(.back)) { margin-left: calc(-1 * var(--space-3)); }
   .screen-title { font-size: calc(var(--font-size-2xl) * var(--font-scale)); }
   .screen-header h1 { flex: 1; min-width: 0; }
   .liked-card { display: flex; align-items: center; width: 100%; gap: var(--space-4); padding: var(--space-4); margin-bottom: var(--space-5); border-radius: var(--radius-l); text-align: start; background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1)); }
@@ -85,7 +87,7 @@
   .section-icon { display: grid; place-items: center; width: var(--touch-size); height: var(--touch-size); color: var(--color-accent); margin: 0 0 var(--space-1) calc(-1 * var(--space-3)); }
   .section-card strong { font-size: calc(var(--font-size-m) * var(--font-scale)); overflow-wrap: anywhere; }
   @media (min-width: 1100px) { .sections { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .section-card:last-child:nth-child(odd) { grid-column: auto; display: flex; align-items: flex-start; } .section-card:last-child:nth-child(odd) .section-icon { margin: 0 0 var(--space-1) calc(-1 * var(--space-3)); } }
-  .recent { margin-top: var(--space-6); }
+  .screen :global(.recent) { margin-top: var(--space-6); }
   .views { margin-bottom: var(--space-5); }
   .subtitle { color: var(--color-text-muted); font-size: calc(var(--font-size-m) * var(--font-scale)); margin-bottom: var(--space-6); }
 </style>

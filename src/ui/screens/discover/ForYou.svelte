@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { useModel } from '../../state/context.svelte';
   import { layout } from '../../state/layout.svelte';
+  import Button from '../../components/common/Button.svelte';
   import SectionHeader from '../../components/common/SectionHeader.svelte';
   import SkeletonRows from '../../components/common/SkeletonRows.svelte';
   import TrackList from '../../components/library/TrackList.svelte';
@@ -16,9 +17,9 @@
   <SectionHeader title={ui.t('home.forYou')} hint={ui.t('home.forYouSub')} busy={phase === 'loading'} onrefresh={ui.api.recommendations && (() => void ui.api.recommendations?.refresh({ force: true }))} />
   {#if tracks.length}
     <div class="rows"><TrackList {tracks} limit={layout.wide ? 6 : 5} /></div>
-    <div class="actions"><button class="text-action" onclick={() => ui.play(tracks.map(item => item.id))}>{ui.t('home.playAll')}</button>{#if tracks.length > 5}<button class="text-action" onclick={() => ui.nav.go({ name: 'collection', id: 'recommendations' })}>{ui.t('home.showAll')}</button>{/if}</div>
+    <div class="actions"><Button variant="text" onclick={() => ui.play(tracks.map(item => item.id))}>{ui.t('home.playAll')}</Button>{#if tracks.length > 5}<Button variant="text" onclick={() => ui.nav.go({ name: 'collection', id: 'recommendations' })}>{ui.t('home.showAll')}</Button>{/if}</div>
   {:else if phase === 'loading'}<p class="status" role="status">{ui.t('home.forYouLoading')}</p><SkeletonRows count={5} />
-  {:else if phase === 'error'}<p class="status">{ui.t('home.forYouError')}</p><button class="text-action" onclick={() => void ui.api.recommendations?.refresh({ force: true })}>{ui.t('common.retry')}</button>
+  {:else if phase === 'error'}<p class="status">{ui.t('home.forYouError')}</p><Button variant="text" onclick={() => void ui.api.recommendations?.refresh({ force: true })}>{ui.t('common.retry')}</Button>
   {:else}<p class="status">{ui.t('home.forYouEmpty')}</p>{/if}
 </section>
 <style>

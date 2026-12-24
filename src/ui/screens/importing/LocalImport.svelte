@@ -53,13 +53,13 @@
   <div class="local-intro"><span class="local-symbol"><Icon name="folder" size="l" /></span><div><h2>{ui.t('import.local.title')}</h2><p>{ui.t('import.local.subtitle')}</p></div></div>
   <div class="pick-actions"><Button wide disabled={busy} onclick={() => pick('files')}><Icon name="music" size="s" />{ui.t('import.chooseFiles')}</Button><Button wide variant="secondary" disabled={busy} onclick={() => pick('folder')}><Icon name="folder" size="s" />{ui.t('import.chooseFolder')}</Button></div>
   <p class="formats">FLAC · MP3 · OGG · OPUS · M4A · WAV · AAC</p>
-  {#if busy}<div class="scan" role="status" aria-live="polite" data-testid="local-scan"><strong>{ui.t(listing ? 'import.local.finding' : 'import.local.reading', { count: progress.completed, total: progress.total })}</strong><progress value={listing ? undefined : progress.completed} max={Math.max(1, progress.total)}></progress><span class="scan-file">{progress.name || ui.t('import.local.background')}</span>{#if !listing}<button class="text-action" onclick={cancel}>{ui.t('import.cancel')}</button>{/if}</div>{/if}
+  {#if busy}<div class="scan" role="status" aria-live="polite" data-testid="local-scan"><strong>{ui.t(listing ? 'import.local.finding' : 'import.local.reading', { count: progress.completed, total: progress.total })}</strong><progress value={listing ? undefined : progress.completed} max={Math.max(1, progress.total)}></progress><span class="scan-file">{progress.name || ui.t('import.local.background')}</span>{#if !listing}<Button variant="text" onclick={cancel}>{ui.t('import.cancel')}</Button>{/if}</div>{/if}
   {#if failure}<p class="feedback" role="status">{ui.t(failure)}</p>{/if}
   {#if limited}<p class="feedback">{ui.t('import.local.limit')}</p>{/if}
   {#if rows.length}
     <div class="selection-summary"><strong>{ui.t('import.local.selected', { count: chosen.length, total: rows.length })}</strong><span>{formatTime(duration)}{#if existing} · {ui.t('import.local.existing', { count: existing })}{/if}</span></div>
     <label class="search-field"><Icon name="search" size="s" /><input type="search" bind:value={query} placeholder={ui.t('import.local.filter')} aria-label={ui.t('import.local.filter')} /></label>
-    <div class="selection-tools"><button class="text-action" disabled={busy} onclick={toggleAll}>{ui.t(allVisible ? 'import.local.deselect' : 'import.local.selectAll')}</button><span>{ui.count(visible.length)}</span></div>
+    <div class="selection-tools"><Button variant="text" disabled={busy} onclick={toggleAll}>{ui.t(allVisible ? 'import.local.deselect' : 'import.local.selectAll')}</Button><span>{ui.count(visible.length)}</span></div>
     <div class="local-preview" bind:this={previewScroller} data-testid="local-preview"><VirtualList items={visible} itemKey={row => row.id} scroller={previewScroller}>{#snippet children(row)}
       <label class="file-row" class:unreadable={!row.track}>
         <input type="checkbox" checked={selected.has(row.id)} disabled={!row.track || busy} onchange={() => toggle(row.id)} aria-label={row.track?.title ?? row.file.name} />

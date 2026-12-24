@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useModel } from '../state/context.svelte';
-  import Icon from '../icons/Icon.svelte';
+  import IconButton from '../components/common/IconButton.svelte';
   import Select from '../components/common/Select.svelte';
   import Slider from '../components/common/Slider.svelte';
   import { motionElement } from './loader';
@@ -66,7 +66,7 @@
     <Select label={ui.t('appearance.progress')} value={current.progress ?? 'smooth'} options={['smooth', 'stepped'].map(value => ({ value, label: ui.t(`appearance.progress.${value}`) }))} onchange={value => edit('progress', value)} />
   {/if}
   <div class="preview">
-    <button class="icon-button" aria-label={ui.t('appearance.previewGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => runPreview(sample, group)}><Icon name="play" size="s" /></button>
+    <IconButton icon="play" size="s" label={ui.t('appearance.previewGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => runPreview(sample, group)} />
     <span bind:this={sample} use:motionElement={{ id: target ?? ids[0]!, parameters: preview }} data-motion-group={group}>{ui.t(target ? `appearance.element.${target}` : `appearance.group.${group}`)}</span>
   </div>
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Chip from '../../components/common/Chip.svelte';
   import JoinForm from '../../settings/JoinForm.svelte';
   import { useModel } from '../../state/context.svelte';
   import { colors } from '../../appearance/presets';
@@ -26,7 +27,7 @@
   <div class="home-options">
     <SwitchRow card label={ui.t('onboarding.recommendationsTitle')} checked={ui.settings.values.recommendations !== false} onchange={value => ui.settings.set('recommendations', value)} />
     <SwitchRow card label={ui.t('onboarding.chartsTitle')} checked={ui.settings.values.charts !== false} onchange={value => ui.settings.set('charts', value)} />
-    {#if ui.settings.values.charts !== false}<div class="chips" role="group" aria-label={ui.t('onboarding.chartsTitle')}>{#each charts as [key, label]}<button class="chip" class:active={ui.settings.values[key] !== false} aria-pressed={ui.settings.values[key] !== false} onclick={() => ui.settings.set(key, ui.settings.values[key] === false)}>{ui.t(label)}</button>{/each}</div>{/if}
+    {#if ui.settings.values.charts !== false}<div class="chips" role="group" aria-label={ui.t('onboarding.chartsTitle')}>{#each charts as [key, label]}<Chip active={ui.settings.values[key] !== false} onclick={() => ui.settings.set(key, ui.settings.values[key] === false)}>{ui.t(label)}</Chip>{/each}</div>{/if}
   </div>
   <div class="onboarding-actions"><Button wide onclick={next}>{ui.t('onboarding.next')}</Button><Button variant="ghost" wide onclick={next}>{ui.t('onboarding.skip')}</Button></div>
   {:else if step === 'import'}

@@ -72,6 +72,7 @@ button:active:not(:disabled) { transform: var(--motion-button-press); }
 svg { display: block; flex-shrink: 0; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--touch-size); height: var(--touch-size); min-width: var(--touch-size); min-height: var(--touch-size); border-radius: var(--radius-full); }
 .icon-button.surface { background: var(--color-surface-2); }
+.icon-button.accent { background: var(--color-accent); color: var(--color-on-accent); }
 /* Toggles (like, shuffle, repeat): the active state is the accent colour on a tinted round, not only the icon's shape. */
 button.icon-button[aria-pressed='true'] { color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 18%, var(--color-clear)); }
 .presets { overscroll-behavior-x: contain; }

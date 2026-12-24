@@ -2,6 +2,8 @@
   import { onDestroy } from 'svelte';
   import { createSpring } from '../../appearance/motion/spring';
   import { gestureSpring, pointerSpeed } from '../../appearance/motion/drag';
+  import PlayerButton from '../../components/player/PlayerButton.svelte';
+  import IconButton from '../../components/common/IconButton.svelte';
   import LyricsScreen from './Lyrics.svelte';
   import { layout } from '../../state/layout.svelte';
   import { useModel } from '../../state/context.svelte';
@@ -117,7 +119,7 @@
     <div class="dim" class:two={split}></div>
     <div class="split" class:two={split}>
     <div class="player-content">
-      <header class="toolbar"><button class="icon-button" aria-label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()}><Icon name="chevron-down" size="l" /></button><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button sound-button" class:active={soundChanged} aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" /></button>{/if}<button class="icon-button" aria-label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })}><Icon name="more" /></button></div></header>
+      <header class="toolbar"><IconButton icon="chevron-down" size="l" label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()} /><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<IconButton icon="sliders" class={['sound-button', { active: soundChanged }]} label={ui.t('player.sound')} hint onclick={() => ui.nav.sheet({ kind: 'sound' })} />{/if}<IconButton icon="more" label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })} /></div></header>
       <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
         {#if ui.track.sources.some(source => source.kind === 'local') && (!activeProvider || activeProvider === 'local')}
           <Icon name="download" size="s" /><span>{ui.t('player.playingLocal')}</span>
@@ -125,18 +127,18 @@
           {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
           {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
         {/if}
-      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<button class="icon-button surface" aria-pressed={item.command === 'like' ? ui.track.liked : undefined} aria-label={ui.t(item.command === 'like' ? ui.track.liked ? 'track.unlike' : 'track.like' : item.titleKey)} onclick={() => { if (item.command === 'like' && ui.track) ui.like(ui.track); else if (item.command === 'lyrics') ui.nav.open('lyrics'); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={item.icon as IconName} filled={item.command === 'like' && ui.track.liked} /></button>{/each}</div></div>
+      </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<PlayerButton surface command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} />{/each}</div></div>
       <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
       <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
         {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position} duration={ui.track.duration} onseek={seek} />
         {:else}<Waveform samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position / (ui.track.duration || 1)} duration={ui.track.duration} onseek={seek} />{/if}
-        <div class="controls">{#each ui.contributions('playerButtons').filter(item => item.location === 'transport') as item}<button class:play-button={item.command === 'toggle'} class:icon-button={item.command !== 'toggle'} class:secondary={['shuffle', 'repeat'].includes(item.command)} class:enabled={item.command === 'shuffle' && ui.player.shuffle || item.command === 'repeat' && ui.player.repeat !== 'off'} aria-label={ui.t(item.command === 'toggle' ? ui.player.playing ? 'player.pause' : 'player.play' : item.command === 'repeat' ? `player.repeat.${ui.player.repeat}` : item.titleKey)} aria-pressed={item.command === 'shuffle' ? ui.player.shuffle : item.command === 'repeat' ? ui.player.repeat !== 'off' : undefined} onclick={() => { if (item.command === 'toggle') ui.api.player.toggle(); else if (item.command === 'shuffle') ui.api.player.setShuffle(!ui.player?.shuffle); else if (item.command === 'repeat') ui.api.player.cycleRepeat(); else if (item.command === 'previous') ui.api.player.previous(); else if (item.command === 'next') ui.api.player.next(); else ui.api.extensions.events.emit('ui:command', { command: item.command, slot: 'playerButtons', trackId: ui.track?.id }); }}><Icon name={(item.command === 'toggle' ? ui.player.playing ? 'pause' : 'play' : item.command === 'repeat' && ui.player.repeat === 'one' ? 'repeat-one' : item.icon) as IconName} size={['shuffle','repeat'].includes(item.command) ? 'm' : 'l'} /></button>{/each}</div>
+        <div class="controls">{#each ui.contributions('playerButtons').filter(item => item.location === 'transport') as item}<PlayerButton command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} accent={item.command === 'toggle'} size={['shuffle', 'repeat'].includes(item.command) ? 'm' : 'l'} />{/each}</div>
         <button class="queue-link" onclick={() => ui.nav.open('queue')}><Icon name="queue" size="s" /><span>{ui.t('queue.title')}</span><span class="queue-number">{Math.max(0, ui.player.queue.length - ui.player.currentIndex - 1)}</span></button>
       </div>
     </div>
     {#if split}<div class="lyrics-pane"><LyricsScreen embedded /></div>{/if}
     </div>
-  {:else}<button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-down" /></button><EmptyState title={ui.t('player.noTrack')} description={ui.t('player.noTrackSub')} />{/if}
+  {:else}<IconButton icon="chevron-down" label={ui.t('nav.back')} onclick={() => ui.nav.back()} /><EmptyState title={ui.t('player.noTrack')} description={ui.t('player.noTrackSub')} />{/if}
 </section>
 <style>
   .player { position: absolute; inset: 0; overflow: hidden; background: var(--color-bg); z-index: var(--z-player); touch-action: none; }
@@ -161,8 +163,7 @@
   .player-content { position: relative; display: flex; flex-direction: column; height: 100%; padding: calc(var(--space-4) + var(--inset-top)) calc(var(--space-6) + var(--inset-right)) calc(var(--space-4) + var(--inset-bottom)) calc(var(--space-6) + var(--inset-left)); }
   .toolbar { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
   .toolbar-actions { display: flex; align-items: center; gap: var(--space-1); }
-  .sound-button { position: relative; }
-  .sound-button.active { color: var(--color-accent); }
+  .toolbar-actions :global(.sound-button.active) { color: var(--color-accent); }
   .metadata { display: flex; gap: var(--space-4); justify-content: space-between; }
   /* Fixed height for two title lines and the artist: a long title must not shrink the cover. */
   .track-info { --title-size: calc(var(--font-size-3xl) * var(--font-scale)); position: relative; min-width: 0; flex: 1; padding-top: var(--space-1); }
@@ -174,16 +175,16 @@
   .stream-source { display: flex; align-items: center; white-space: nowrap; overflow: hidden; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
   .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }
-  .side-actions button { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }
-  .side-actions button[aria-pressed='true'] { color: var(--color-accent); border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 22%, var(--color-player-control-surface)); }
+  .side-actions :global(button) { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }
+  .side-actions :global(button[aria-pressed='true']) { color: var(--color-accent); border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 22%, var(--color-player-control-surface)); }
   .art-space { flex: 1 1 0; min-height: var(--space-8); container-type: size; display: flex; align-items: center; justify-content: center; padding: var(--space-4) 0 var(--space-5); }
   .playback { padding-bottom: var(--space-1); }
   .controls { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; max-width: 440px; margin: var(--space-7) auto 0; }
   /* A wide window: the buttons stay together in the middle instead of running to the edges. */
-  .secondary { color: var(--color-text-muted); position: relative; }
-  .enabled { color: var(--color-accent); }
-  .enabled::after { position: absolute; bottom: calc(var(--space-1) / 2); left: 50%; transform: translateX(-50%); content: ''; width: var(--space-1); height: var(--space-1); background: var(--color-accent); border-radius: var(--radius-full); }
-  .play-button { display: grid; place-items: center; width: var(--player-play-size); height: var(--player-play-size); flex-shrink: 0; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); }
+  .controls :global([aria-pressed]) { color: var(--color-text-muted); position: relative; }
+  .controls :global([aria-pressed='true']) { color: var(--color-accent); }
+  .controls :global([aria-pressed='true'])::after { position: absolute; bottom: calc(var(--space-1) / 2); left: 50%; transform: translateX(-50%); content: ''; width: var(--space-1); height: var(--space-1); background: var(--color-accent); border-radius: var(--radius-full); }
+  .controls :global(.accent) { width: var(--player-play-size); height: var(--player-play-size); flex-shrink: 0; }
   .queue-link { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-size); margin: var(--space-4) auto 0; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
   .queue-number { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-full); padding: 0 var(--space-2); }
   @media (max-height: 650px) { .toolbar { margin-bottom: var(--space-3); } .controls { margin-top: var(--space-3); } .queue-link { margin-top: var(--space-1); } .track-info { --title-size: calc(var(--font-size-2xl) * var(--font-scale)); } .title-motion { height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--touch-size)); } .artist { margin-top: 0; } .art-space { padding: var(--space-2) 0; } }

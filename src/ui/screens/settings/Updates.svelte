@@ -4,9 +4,9 @@
   import { REPOSITORY_URL } from '../../../core/system/repository';
   import releaseNotes from '../../../core/updates/release-notes.json';
   import { onMount } from 'svelte';
+  import IconButton from '../../components/common/IconButton.svelte';
   import Button from '../../components/common/Button.svelte';
   import Select from '../../components/common/Select.svelte';
-  import Icon from '../../icons/Icon.svelte';
   import { isDesktop } from '../../../platform/system/desktop';
   import ScreenHeader from '../../components/common/ScreenHeader.svelte';
   import Badge from '../../components/common/Badge.svelte';
@@ -70,12 +70,12 @@
     <section class="notes" aria-labelledby="changelog-title" bind:this={section} onpointerdown={swipeStart} onpointerup={swipeEnd} onpointercancel={() => swipe = null}>
       <h2 id="changelog-title">{ui.t('update.changelog')}</h2>
       <div class="pager">
-        <button class="icon-button" aria-label={ui.t('update.olderVersion')} disabled={index >= versions.length - 1} onclick={older}><Icon name="chevron-left" /></button>
+        <IconButton icon="chevron-left" label={ui.t('update.olderVersion')} disabled={index >= versions.length - 1} onclick={older} />
         <div class="version">
           <Select value={shown.version} options={versions.map(item => ({ value: item.version, label: item.beta ? `${item.version} · ${ui.t('settings.beta')}` : item.version }))} label={ui.t('update.chooseVersion')} onchange={show} />
           <p>{#if shown.date}<span>{date(shown.date)}</span>{/if}{#if shown.version === installed.version}<Badge>{ui.t('update.installedMark')}</Badge>{/if}</p>
         </div>
-        <button class="icon-button" aria-label={ui.t('update.newerVersion')} disabled={index === 0} onclick={newer}><Icon name="chevron-right" /></button>
+        <IconButton icon="chevron-right" label={ui.t('update.newerVersion')} disabled={index === 0} onclick={newer} />
       </div>
       <ul bind:this={list} aria-live="polite" style:min-height={`${listHeight}px`}>{#each shown[ui.locale === 'en' ? 'en' : 'ru'] as line}<li>{line}</li>{/each}</ul>
     </section>

@@ -3,6 +3,7 @@
   import { useModel } from '../../state/context.svelte';
   import { onDestroy } from 'svelte';
   import { motionTransition } from '../../appearance/motion/runtime';
+  import IconButton from '../common/IconButton.svelte';
   import Icon from '../../icons/Icon.svelte';
   /*
    * Desktop volume: one button that fits anywhere. Pointing at it (or focusing it) opens a
@@ -31,7 +32,7 @@
   function portal(node: HTMLElement) { (root.closest('.device') ?? document.body).appendChild(node); return { destroy() { node.remove(); } }; }
 </script>
 <span class="volume" bind:this={root} use:wheelable onpointerenter={show} onpointerleave={() => hide()} onfocusin={show} onfocusout={() => hide()} role="group" aria-label={ui.t('audio.volumeShort')}>
-  <button class="icon-button" class:muted={volume === 0} aria-label={ui.t('audio.volumeShort')} title={`${ui.t('audio.volumeShort')}: ${Math.round(volume * 100)}%`} onclick={mute} onkeydown={key}><Icon name="volume" {size} /></button>
+  <IconButton icon="volume" {size} label={ui.t('audio.volumeShort')} title={`${ui.t('audio.volumeShort')}: ${Math.round(volume * 100)}%`} class={volume === 0 ? 'off' : undefined} onclick={mute} onkeydown={key} />
 </span>
 {#if open}
   <div class="pop" class:below use:portal use:motionElement={{ id: 'volumePopover', parameters: ui.appearance.elements.volumePopover }} transition:motionTransition={{ group: 'general' }} use:wheelable style:left={`${place.x}px`} style:top={below ? `${place.y}px` : undefined} style:bottom={below ? undefined : `${place.y}px`} onpointerenter={() => clearTimeout(timer)} onpointerleave={() => hide()} data-testid="volume-pop" role="presentation">
@@ -41,9 +42,9 @@
 {/if}
 <style>
   .volume { display: inline-flex; }
-  .icon-button { color: var(--color-text-muted); }
-  .icon-button:hover { color: var(--color-text); }
-  .icon-button.muted { opacity: var(--opacity-muted); }
+  .volume :global(.icon-button) { color: var(--color-text-muted); }
+  .volume :global(.icon-button:hover) { color: var(--color-text); }
+  .volume :global(.off) { opacity: var(--opacity-muted); }
   .pop { position: absolute; z-index: calc(var(--z-overlay) + 1); translate: -50% 0; display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-2); margin: var(--space-1) 0; border-radius: var(--radius-full); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); box-shadow: var(--shadow-sheet); }
   output { min-width: calc(var(--space-6) + var(--space-1)); text-align: center; color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); font-variant-numeric: tabular-nums; }
   input { writing-mode: vertical-lr; direction: rtl; appearance: none; width: var(--space-1); height: calc(var(--space-8) * 3.5); margin: 0 var(--space-2); border-radius: var(--radius-full); background: linear-gradient(to top, var(--color-accent) var(--fill), var(--color-surface-3) var(--fill)); cursor: pointer; }

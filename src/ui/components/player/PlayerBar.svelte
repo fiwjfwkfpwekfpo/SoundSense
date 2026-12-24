@@ -2,8 +2,9 @@
   import { motionElement } from '../../appearance/loader';
   import { useModel } from '../../state/context.svelte';
   import { motionTransition, waveformProgress } from '../../appearance/motion/runtime';
+  import PlayerButton from './PlayerButton.svelte';
+  import IconButton from '../common/IconButton.svelte';
   import Cover from '../library/Cover.svelte';
-  import Icon from '../../icons/Icon.svelte';
   import VolumeControl from './VolumeControl.svelte';
   import { formatTime } from '../../../core/format';
   // Wide desktop window: the player as a bar under the content (like Yandex Music / Spotify).
@@ -46,23 +47,23 @@
   <div class="now">
     <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}</button>
     <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}</small></span></span>{/key}</button>
-    <button class="icon-button" aria-pressed={ui.track.liked} aria-label={ui.t(ui.track.liked ? 'track.unlike' : 'track.like')} onclick={() => ui.track && ui.like(ui.track)}><Icon name="heart" filled={ui.track.liked} size="s" /></button>
+    <PlayerButton command="like" size="s" />
   </div>
   <div class="center">
     <div class="transport">
-      <button class="icon-button" class:on={ui.player.shuffle} aria-pressed={ui.player.shuffle} aria-label={ui.t('player.shuffle')} onclick={() => ui.api.player.setShuffle(!ui.player?.shuffle)}><Icon name="shuffle" size="s" /></button>
-      <button class="icon-button" aria-label={ui.t('player.previous')} onclick={() => ui.api.player.previous()}><Icon name="previous" /></button>
-      <button class="play" aria-label={ui.t(ui.player.playing ? 'player.pause' : 'player.play')} onclick={() => ui.api.player.toggle()}><Icon name={ui.player.playing ? 'pause' : 'play'} /></button>
-      <button class="icon-button" aria-label={ui.t('player.next')} onclick={() => ui.api.player.next()}><Icon name="next" /></button>
-      <button class="icon-button" class:on={ui.player.repeat !== 'off'} aria-pressed={ui.player.repeat !== 'off'} aria-label={ui.t(`player.repeat.${ui.player.repeat}`)} onclick={() => ui.api.player.cycleRepeat()}><Icon name={ui.player.repeat === 'one' ? 'repeat-one' : 'repeat'} size="s" /></button>
+      <PlayerButton command="shuffle" size="s" />
+      <PlayerButton command="previous" />
+      <PlayerButton command="toggle" accent />
+      <PlayerButton command="next" />
+      <PlayerButton command="repeat" size="s" />
     </div>
     {@render timeline(ui.track)}
   </div>
   <div class="side">
-    <button class="icon-button" aria-label={ui.t('lyrics.title')} title={ui.t('lyrics.title')} onclick={() => ui.nav.open('lyrics')}><Icon name="lyrics" size="s" /></button>
-    <button class="icon-button" aria-label={ui.t('queue.title')} title={ui.t('queue.title')} onclick={() => ui.nav.open('queue')}><Icon name="queue" size="s" /></button>
+    <IconButton icon="lyrics" size="s" label={ui.t('lyrics.title')} hint onclick={() => ui.nav.open('lyrics')} />
+    <IconButton icon="queue" size="s" label={ui.t('queue.title')} hint onclick={() => ui.nav.open('queue')} />
     {#if ui.api.audioSettings}<VolumeControl />{/if}
-    {#if ui.api.capabilities?.soundProcessing !== false}<button class="icon-button" aria-label={ui.t('player.sound')} title={ui.t('player.sound')} onclick={() => ui.nav.sheet({ kind: 'sound' })}><Icon name="sliders" size="s" /></button>{/if}
+    {#if ui.api.capabilities?.soundProcessing !== false}<IconButton icon="sliders" size="s" label={ui.t('player.sound')} hint onclick={() => ui.nav.sheet({ kind: 'sound' })} />{/if}
   </div>
   </div>
 </div>
@@ -80,10 +81,8 @@
   .center { display: grid; gap: var(--space-1); justify-items: center; min-width: 0; }
   .transport { display: flex; align-items: center; gap: var(--space-1); }
   .center { min-width: 0; }
-  .icon-button { color: var(--color-text-muted); }
-  .icon-button:hover, .icon-button.on { color: var(--color-text); }
-  .icon-button.on { color: var(--color-accent); }
-  .play { display: grid; place-items: center; width: var(--touch-size); height: var(--touch-size); border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); }
+  .bar :global(.icon-button:not(.accent, [aria-pressed='true'])) { color: var(--color-text-muted); }
+  .bar :global(.icon-button:not(.accent, [aria-pressed='true']):hover) { color: var(--color-text); }
   .time { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-3); width: 100%; font-size: calc(var(--font-size-xs) * var(--font-scale)); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
   .track { position: relative; height: var(--space-4); display: flex; align-items: center; cursor: pointer; touch-action: none; user-select: none; }
   .track::before { content: ''; position: absolute; left: 0; right: 0; height: calc(var(--space-1) * .75); border-radius: var(--radius-full); background: var(--color-surface-3); }
@@ -96,5 +95,5 @@
   .side { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); min-width: 0; }
   .side > * { flex-shrink: 0; }
   .strip { display: none; }
-  @media (max-width: 1000px) { .row { grid-template-columns: minmax(0, 1fr) auto auto; } .center > .time { display: none; } .strip { display: block; } .row { gap: var(--space-2); } .center :global(.icon-button), .side :global(.icon-button) { min-width: 0; width: calc(var(--touch-size) - var(--space-3)); } }
+  @media (max-width: 1000px) { .row { grid-template-columns: minmax(0, 1fr) auto auto; } .center > .time { display: none; } .strip { display: block; } .row { gap: var(--space-2); } .center :global(.icon-button:not(.accent)), .side :global(.icon-button) { min-width: 0; width: calc(var(--touch-size) - var(--space-3)); } }
 </style>

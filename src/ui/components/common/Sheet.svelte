@@ -5,7 +5,7 @@
   import { motionElement } from '../../appearance/loader';
   import { motionTransition } from '../../appearance/motion/runtime';
   import { dismissDrag, pointerSpeed } from '../../appearance/motion/drag';
-  import Icon from '../../icons/Icon.svelte';
+  import IconButton from './IconButton.svelte';
   /** `dialog`: a centred card (short choice lists) instead of a bottom sheet. */
   let { title, children, dialog = false, panel = false, menu = false }: { title: string; children: Snippet; dialog?: boolean; panel?: boolean; menu?: boolean } = $props();
   const ui = useModel();
@@ -51,7 +51,7 @@
     }
   }
 </script>
-<div class="sheet-layer" class:dialog class:panel style:--dock-height={ui.nav.overlay === 'player' ? '0px' : undefined}><button class="scrim" data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: 'fade' }} aria-label={ui.t('nav.close')} tabindex="-1" onclick={() => ui.nav.dismissSheet()}></button><div bind:this={element} class="sheet" use:motionElement={{id:elementId, parameters:ui.appearance.elements[elementId]}} data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: dialog ? 'scale' : undefined }} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>{#if !dialog}<button class="handle-area" aria-label={ui.t("sheet.dismiss")} onclick={event => { if (!suppressClick || !event.detail) ui.nav.dismissSheet(); }} onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release}><span></span></button>{/if}<header><h2>{title}</h2><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.dismissSheet()}><Icon name="close" size="s" /></button></header><div class="sheet-body">{@render children()}</div></div></div>
+<div class="sheet-layer" class:dialog class:panel style:--dock-height={ui.nav.overlay === 'player' ? '0px' : undefined}><button class="scrim" data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: 'fade' }} aria-label={ui.t('nav.close')} tabindex="-1" onclick={() => ui.nav.dismissSheet()}></button><div bind:this={element} class="sheet" use:motionElement={{id:elementId, parameters:ui.appearance.elements[elementId]}} data-motion-group="general" transition:motionTransition|global={{ group: 'general', effect: dialog ? 'scale' : undefined }} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" onkeydown={key}>{#if !dialog}<button class="handle-area" aria-label={ui.t("sheet.dismiss")} onclick={event => { if (!suppressClick || !event.detail) ui.nav.dismissSheet(); }} onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release}><span></span></button>{/if}<header><h2>{title}</h2><IconButton icon="close" size="s" label={ui.t('nav.close')} onclick={() => ui.nav.dismissSheet()} /></header><div class="sheet-body">{@render children()}</div></div></div>
 <style>
   .sheet-layer { position: absolute; inset: 0; z-index: var(--z-overlay); display: flex; align-items: end; }
   .scrim { position: absolute; inset: 0; background: var(--color-scrim); }

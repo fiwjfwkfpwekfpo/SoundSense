@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Chart, ChartSource } from '../../../core/library/charts';
   import { useModel } from '../../state/context.svelte';
+  import Chip from '../../components/common/Chip.svelte';
+  import Button from '../../components/common/Button.svelte';
   import SectionHeader from '../../components/common/SectionHeader.svelte';
   import SkeletonRows from '../../components/common/SkeletonRows.svelte';
   import TrackList from '../../components/library/TrackList.svelte';
@@ -19,12 +21,12 @@
 </script>
 <section class="charts" data-testid="charts">
   <SectionHeader title={ui.t('home.charts')} hint={ui.t('home.chartsSub')} busy={loading} onrefresh={() => refresh++} />
-  <div class="chips" aria-label={ui.t('home.charts')}>{#each enabled as service}<button class="chip" class:active={source === service} onclick={() => picked = service}>{ui.t(`source.${service}`)}</button>{/each}</div>
+  <div class="chips" aria-label={ui.t('home.charts')}>{#each enabled as service}<Chip active={source === service} onclick={() => picked = service}>{ui.t(`source.${service}`)}</Chip>{/each}</div>
   {#if loading}<p class="chart-status" role="status">{ui.t('home.chartLoading')}</p><SkeletonRows count={5} />
-  {:else if failed}<p class="chart-status">{ui.t('home.chartError')}</p><button class="text-action" onclick={() => refresh++}>{ui.t('common.retry')}</button>
+  {:else if failed}<p class="chart-status">{ui.t('home.chartError')}</p><Button variant="text" onclick={() => refresh++}>{ui.t('common.retry')}</Button>
   {:else if chart}<div class="chart-caption"><span>{ui.t(source === 'ya' ? 'chart.yandex' : source === 'sc' ? 'chart.sc' : 'chart.spotify')}</span>{#if chart.stale}<small>{ui.t('chart.cached')}</small>{/if}</div>
     <TrackList tracks={chart.tracks} limit={expanded ? undefined : 5} />
-    <button class="text-action" onclick={() => expanded = !expanded}>{ui.t(expanded ? 'chart.collapse' : 'chart.showAll', { count: chart.tracks.length })}</button>
+    <Button variant="text" onclick={() => expanded = !expanded}>{ui.t(expanded ? 'chart.collapse' : 'chart.showAll', { count: chart.tracks.length })}</Button>
   {/if}
 </section>
 <style>
