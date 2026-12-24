@@ -14,7 +14,7 @@ describe('crossfade math and policy', () => {
   it('ignores leading/trailing silence and handles missing/all-silent waves', () => { expect(audibleRange([0, 0, .2, .7, .4, 0], 60)).toEqual({ start: 20, end: 50 }); expect(audibleRange([], 100)).toEqual({ start: 0, end: 100 }); expect(audibleRange([0, 0], 100)).toEqual({ start: 0, end: 100 }); });
   const library = createLibrary(), a = library.getTrack('track-1')!, b = library.getTrack('track-2')!;
   const options = { from: a, to: b, fromWave: [1, 1, 1, 0], toWave: [0, 1, 1, 1], seconds: 3, repeat: 'off' as const, sameAlbumGapless: true };
-  it('places the overlap relative to audible sound', () => expect(planCrossfade(options)).toEqual({ fromStart: a.duration * .75 - 3, fromEnd: a.duration * .75, toStart: b.duration * .25, duration: 3 }));
+  it('places the overlap relative to audible sound', () => expect(planCrossfade(options)).toEqual({ fromStart: a.duration * .75 - 3, fromEnd: a.duration * .75, toStart: b.duration * .25, duration: 3, fadeOut: 3, fadeIn: 3 }));
   it('disables overlap for manual switching, album neighbors, repeat-one, and zero seconds', () => { expect(planCrossfade({ ...options, manual: true })).toBeNull(); expect(planCrossfade({ ...options, repeat: 'one' })).toBeNull(); expect(planCrossfade({ ...options, seconds: 0 })).toBeNull(); const album = { ...options, from: { ...a, albumId: 'album' }, to: { ...b, albumId: 'album' } }; expect(planCrossfade(album)).toBeNull(); expect(planCrossfade({ ...album, sameAlbumGapless: false })).not.toBeNull(); });
   it('uses separate engine slots, changes metadata at the start, and advances both clocks', async () => {
     vi.useFakeTimers(); const library = createLibrary(), settings = createSettings(defaultSettings), audio = createAudioEngine();

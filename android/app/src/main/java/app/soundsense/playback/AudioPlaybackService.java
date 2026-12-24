@@ -3,6 +3,7 @@ package app.soundsense.playback;
 import app.soundsense.MainActivity;
 import app.soundsense.R;
 import app.soundsense.cache.MusicCache;
+import app.soundsense.cache.WaveformCache;
 import app.soundsense.debug.DebugSettings;
 import app.soundsense.debug.PlaybackDiagnostics;
 import android.app.Notification;
@@ -81,6 +82,7 @@ public class AudioPlaybackService extends Service {
     private final Slot a = new Slot("a"), b = new Slot("b");
     private Slot current = a, fadingFrom, fadingTo;
     private long envelopeStart, envelopeDuration;
+    private double envelopeOut, envelopeIn;
     private float envelopeStartGain = 1, duck = 1;
     private boolean foreground = false, resumeAfterFocus = false;
     private long lastNotification = 0;
@@ -94,7 +96,7 @@ public class AudioPlaybackService extends Service {
      * to about one wake-up per minute), so a switch driven by JavaScript could be missed.
      */
     private Slot armedFrom, armedTo; private String armedTrack = "";
-    private double armAt = -1, armUntil = Double.MAX_VALUE, armDuration = 0, armPosition = 0;
+    private double armAt = -1, armUntil = Double.MAX_VALUE, armDuration = 0, armFadeOut = 0, armFadeIn = 0, armPosition = 0;
     private class Slot {
         boolean loop;
         final String id; MediaPlayer player; ExoPlayer stream; boolean ready, playing, ended, buffering; float gain = 1, fade = 1;
@@ -363,7 +365,8 @@ public class AudioPlaybackService extends Service {
                 else if ("fadeOut".equals(command)) { disarm("fadeOut"); envelope(target, null, options.optDouble("seconds", .18)); }
                 else if ("crossfade".equals(command)) {
                     disarm("crossfade"); Slot to = slot(options.optString("to"));
-                    envelope(target, to, options.optDouble("seconds", 3));
+                    double seconds = options.optDouble("seconds", 3);
+                    envelope(target, to, seconds, options.optDouble("fadeOut", seconds), options.optDouble("fadeIn", seconds));
                     if (!start(to, options.optDouble("position", 0))) interruptEnvelope(target);
                 }
                 else if ("dispose".equals(command)) { release(a); release(b); stopForeground(true); foreground = false; stopSelf(); }
@@ -432,14 +435,15 @@ public class AudioPlaybackService extends Service {
     }
     private void pauseAll() { interruptEnvelope(null); pause(a); pause(b); updateNotification(); }
     private boolean inEnvelope(Slot target) { return target == fadingFrom || target == fadingTo; }
-    private void envelope(Slot from, Slot to, double seconds) {
+    private void envelope(Slot from, Slot to, double seconds) { envelope(from, to, seconds, seconds, seconds); }
+    private void envelope(Slot from, Slot to, double seconds, double fadeOut, double fadeIn) {
         float start = from.fade;
         interruptEnvelope(from);
         fadingFrom = from; fadingTo = to; envelopeStartGain = start;
         from.fade = start; volume(from);
         if (to != null) { to.gain = 1; to.fade = 0; volume(to); }
         envelopeStart = SystemClock.elapsedRealtime();
-        envelopeDuration = Math.max(1, (long)(seconds * 1000));
+        envelopeDuration = Math.max(1, (long)(seconds * 1000)); envelopeOut = fadeOut; envelopeIn = fadeIn;
         audio.removeCallbacks(pulse); audio.post(pulse);
     }
     private void interruptEnvelope(Slot keepPlaying) {
@@ -523,9 +527,9 @@ public class AudioPlaybackService extends Service {
             try {
                 checkHandOff();
                 if (fadingFrom != null) {
-                    double fraction = Math.max(0, Math.min(1, (SystemClock.elapsedRealtime() - envelopeStart) / (double)envelopeDuration));
-                    fadingFrom.fade = (float)(envelopeStartGain * (fadingTo == null ? 1 - fraction : Math.cos(fraction * Math.PI / 2))); volume(fadingFrom);
-                    if (fadingTo != null) { fadingTo.fade = (float)Math.sin(fraction * Math.PI / 2); volume(fadingTo); }
+                    double passed = (SystemClock.elapsedRealtime() - envelopeStart) / 1000.0, length = envelopeDuration / 1000.0, fraction = Math.max(0, Math.min(1, (SystemClock.elapsedRealtime() - envelopeStart) / (double)envelopeDuration));
+                    fadingFrom.fade = (float)(envelopeStartGain * (fadingTo == null ? 1 - fraction : Crossfade.out(passed, length, envelopeOut))); volume(fadingFrom);
+                    if (fadingTo != null) { fadingTo.fade = (float)Crossfade.in(passed, envelopeIn); volume(fadingTo); }
                     if (fraction >= 1) interruptEnvelope(null);
                 }
                 // Paused/idle slots report on their own transitions; the WebView extrapolates the clock between reports.
@@ -545,6 +549,7 @@ public class AudioPlaybackService extends Service {
         armedFrom = from; armedTo = to; armedTrack = options.optString("trackId", to.trackId);
         armAt = options.optDouble("at", -1); armUntil = options.has("until") ? options.optDouble("until") : Double.MAX_VALUE;
         armDuration = Math.max(0, options.optDouble("duration", 0)); armPosition = Math.max(0, options.optDouble("position", 0));
+        armFadeOut = options.optDouble("fadeOut", armDuration); armFadeIn = options.optDouble("fadeIn", armDuration);
         applyMetadata(options.optJSONObject("metadata"));
         PlaybackDiagnostics.record("handoff.arm", armedTrack, "at=" + Math.round(armAt * 1000) + "ms,dur=" + Math.round(armDuration * 1000) + "ms", to.ready ? "ready" : "preparing", null);
         wakePulse();
@@ -621,7 +626,9 @@ public class AudioPlaybackService extends Service {
             if (!start(to, position)) return;
             pause(from);
         } else {
-            envelope(from, manual ? null : to, seconds);
+            double rate = Math.max(.25, from.rate);
+            if (manual) envelope(from, null, seconds);
+            else envelope(from, to, seconds, Math.min(seconds, armFadeOut / rate), Math.min(seconds, armFadeIn / rate));
             if (!start(to, position)) { interruptEnvelope(from); return; }
         }
         boolean screen = ((PowerManager)getSystemService(POWER_SERVICE)).isInteractive();
@@ -743,12 +750,19 @@ public class AudioPlaybackService extends Service {
             advanced(from, target, target.trackId, 0, seconds, manual);
             return;
         }
-        // Armed like a WebView plan: crossfade over the last seconds of the playing track, or gapless at its end.
+        // Armed like a WebView plan (the waves measured on this device, if any), or gapless at the end.
         double length = duration(from) / 1000.0, fade = queueCrossfade * Math.max(.25, from.rate);
         JSObject plan = new JSObject(); plan.put("to", target.id); plan.put("trackId", target.trackId);
-        plan.put("at", fade > 0 && length > fade ? length - fade : -1); plan.put("until", length > 0 ? length : Double.MAX_VALUE); plan.put("duration", fade); plan.put("position", 0);
+        Crossfade overlap = length > fade ? Crossfade.plan(wave(queueItems.optJSONObject(queueCursor), from.trackId), length, wave(item, target.trackId), item.optDouble("duration", 0), fade) : null;
+        plan.put("at", overlap == null ? -1 : overlap.at); plan.put("until", overlap != null ? overlap.at + overlap.duration : length > 0 ? length : Double.MAX_VALUE);
+        if (overlap != null) { plan.put("duration", overlap.duration); plan.put("position", overlap.position); plan.put("fadeOut", overlap.fadeOut); plan.put("fadeIn", overlap.fadeIn); }
         plan.put("metadata", metadata);
         arm(from, plan); releaseLock();
+    }
+    private double[] wave(org.json.JSONObject item, String trackId) {
+        String key = "stream:" + trackId; org.json.JSONArray sources = item == null ? null : item.optJSONArray("sources");
+        for (int index = 0; sources != null && index < sources.length(); index++) { org.json.JSONObject source = sources.optJSONObject(index); if (source != null && "local".equals(source.optString("kind"))) { key = source.optString("id"); break; } }
+        return new WaveformCache(this).levels(key);
     }
     private void releaseLock() { if (autoLock != null && autoLock.isHeld()) autoLock.release(); }
     /** {uri, headers JSON, provider} for a queue item, or null when the service cannot play it by itself. Runs off the audio thread. */

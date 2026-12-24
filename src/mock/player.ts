@@ -1,7 +1,8 @@
 import type { LibraryApi, PlayerApi, SettingsApi } from '../core/api';
 import type { EnvironmentApi } from '../core/system/environment';
 import type { AudioEngine, AudioSlot } from '../core/audio/audio-engine';
-import { audibleRange, equalPower, planCrossfade } from '../core/audio/crossfade';
+import { audibleRange, overlapGains, planCrossfade, remainingOverlap } from '../core/audio/crossfade';
+import type { Overlap } from '../core/audio/crossfade';
 import { STORAGE_KEYS } from '../core/system/storage';
 import type { PlayerState, QueueEntry } from '../core/types';
 import { createAudioEngine } from './audio-engine';
@@ -19,7 +20,7 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
   } catch { /* Bad resume data must not prevent startup. */ }
   let originalOrder: readonly QueueEntry[] | null = null, timer: ReturnType<typeof setInterval> | undefined, lastTick = Date.now();
   let activeSlot: AudioSlot = 'a', outgoingSlot: AudioSlot = 'b', manualRemaining = 0;
-  let buffering = 0, preparedNext = '', disposed = false;
+  let overlap: Overlap = { duration: 0, fadeOut: 0, fadeIn: 0 }, buffering = 0, preparedNext = '', disposed = false;
   const waves = new Map<string, readonly number[]>();
   const listeners = new Set<(state: PlayerState) => void>();
   const other = (slot: AudioSlot): AudioSlot => slot === 'a' ? 'b' : 'a';
@@ -78,7 +79,7 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
   }
   function gains() {
     const master = state.sleepTimer?.gain ?? 1;
-    if (state.crossfade) { const gain = equalPower(state.crossfade.progress); audio.gain(outgoingSlot, gain.from * master); audio.gain(activeSlot, gain.to * master); }
+    if (state.crossfade) { const gain = overlapGains(state.crossfade.progress * overlap.duration, overlap); audio.gain(outgoingSlot, gain.from * master); audio.gain(activeSlot, gain.to * master); }
     else audio.gain(activeSlot, master);
   }
   function cancelOverlap() { if (state.crossfade) audio.stop(outgoingSlot); state = { ...state, crossfade: undefined }; }
@@ -101,8 +102,8 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
     if (index !== null) changeIndex(index, state.playing, !automatic);
     else { audio.pause(activeSlot); publish({ ...state, position: library.getTrack(state.trackId ?? '')?.duration ?? 0, playing: false, crossfade: undefined }); }
   }
-  function startOverlap(index: number, seconds: number, toStart: number) {
-    const to = state.queue[index]!.trackId, from = state.trackId!;
+  function startOverlap(index: number, next: Overlap, toStart: number) {
+    overlap = next; const seconds = next.duration, to = state.queue[index]!.trackId, from = state.trackId!;
     outgoingSlot = activeSlot; activeSlot = other(activeSlot); manualRemaining = 0;
     audio.start(activeSlot, toStart); audio.gain(activeSlot, 0);
     publish({ ...state, trackId: to, currentIndex: index, position: toStart,
@@ -136,8 +137,7 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
     const plan = from && to ? planCrossfade({ from, to, fromWave: waves.get(from.id) ?? [], toWave: waves.get(to.id) ?? [], seconds, repeat: state.repeat, sameAlbumGapless: settings?.getSnapshot().sameAlbumGapless !== false }) : null;
     const nextPosition = state.position + elapsed;
     if (plan && index !== null && preparedNext === to?.id && nextPosition >= plan.fromStart && state.position < plan.fromEnd && !(state.sleepTimer?.endOfTrack)) {
-      const overlap = Math.max(.001, plan.fromEnd - Math.max(state.position, plan.fromStart));
-      startOverlap(index, Math.min(plan.duration, overlap), plan.toStart); return;
+      startOverlap(index, remainingOverlap(plan, Math.max(state.position, plan.fromStart), 1), plan.toStart); return;
     }
     const end = seconds > 0 && state.repeat !== 'one' && from ? audibleRange(waves.get(from.id) ?? [], duration).end : duration;
     if (nextPosition >= end) advance(true); else publish({ ...state, position: nextPosition });

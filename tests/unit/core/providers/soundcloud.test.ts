@@ -48,7 +48,7 @@ describe('full SoundCloud playback', () => {
     const text = vi.fn(async (_url: string) => JSON.stringify({ samples: [1, 4, 2] })), sc = createSoundCloud({ text });
     sc.remember({ ...recording(1), waveform_url: 'https://wave.sndcdn.com/one.json' });
     const [one, two] = await Promise.all([sc.waveform('sc-1'), sc.waveform('sc-1')]);
-    expect(one).toEqual({ samples: [.25, 1, .5] }); expect(two).toBe(one); expect(await sc.waveform('sc-1')).toBe(one); expect(text).toHaveBeenCalledTimes(1);
+    expect(one).toEqual({ samples: [.25, 1, .5], compressed: true }); expect(two).toBe(one); expect(await sc.waveform('sc-1')).toBe(one); expect(text).toHaveBeenCalledTimes(1);
   });
 });
 describe('SoundCloud public client', () => {

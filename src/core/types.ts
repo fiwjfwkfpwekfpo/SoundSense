@@ -6,7 +6,8 @@ export interface Artwork { seed: number; variant: 'ribbon' | 'orbit' | 'haze' | 
 export interface Artist { id: string; name: string; artwork: Artwork }
 /** `loudness`: whole-track RMS in dBFS (computed on the device), used for volume normalization. */
 /** `rhythm`: base64 bass energy, 20 frames per second (beat visuals). */
-export interface Waveform { samples: readonly number[]; progress?: number; status?: 'ready' | 'building' | 'deferred'; cached?: boolean; loudness?: number; rhythm?: string }
+/** `compressed`: SoundCloud's own wave, see waveLevels(). */
+export interface Waveform { samples: readonly number[]; compressed?: boolean; progress?: number; status?: 'ready' | 'building' | 'deferred'; cached?: boolean; loudness?: number; rhythm?: string }
 export interface Track {
   id: string; title: string; artist: Artist; duration: number;
   sources: readonly TrackSource[]; explicit: boolean; liked: boolean; playbackHint?: 'protected' | 'preview' | 'unavailable';

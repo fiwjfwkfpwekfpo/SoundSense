@@ -5,7 +5,7 @@ import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 import { errorDetails } from '../diagnostics/diagnostics';
 import type { Operation } from '../diagnostics/operation';
 import { gaveUp, startLoad, streamFailed } from '../diagnostics/operation';
-import { planCrossfade } from '../audio/crossfade';
+import { planCrossfade, remainingOverlap, waveLevels } from '../audio/crossfade';
 import { processingPitch, processingRate } from '../audio/audio-settings';
 import type { PlayerState, QueueEntry } from '../types';
 
@@ -98,7 +98,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     // The next track waits at the bar it comes in from, so it starts without loading.
     const key = `${other(active)}|${next.id}|${mix.from}`;
     if (nextPrepared === next.id && cued !== key) { cued = key; audio.seek(other(active), mix.from); }
-    return { fromStart: mix.at, fromEnd: mix.at + mix.seconds, toStart: mix.from + Math.max(0, position - mix.at) / mix.ratio, duration: mix.seconds, mix };
+    return { fromStart: mix.at, fromEnd: mix.at + mix.seconds, toStart: mix.from + Math.max(0, position - mix.at) / mix.ratio, duration: mix.seconds, fadeOut: mix.seconds, fadeIn: mix.seconds, mix };
   }
   function crossfadePlan(track: import('../types').Track, next: import('../types').Track, rate: number) {
     return planCrossfade({ from: track, to: next, fromWave: waves.get(track.id) ?? [], toWave: waves.get(next.id) ?? [], seconds: Number(settings.getSnapshot().crossfade ?? 3) * rate, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
@@ -110,12 +110,12 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (!next || nextPrepared !== next.id) return null;
     const track = library.getTrack(state.trackId); if (!track) return null;
     const rate = audio.clock?.(active)?.rate ?? 1, plan = crossfadePlan(track, next, rate);
-    return { track: next, at: plan ? plan.fromStart : -1, until: plan ? plan.fromEnd : track.duration + 3600, duration: plan ? plan.duration : 0, position: plan ? plan.toStart : 0 };
+    return { track: next, at: plan ? plan.fromStart : -1, until: plan ? plan.fromEnd : track.duration + 3600, duration: plan ? plan.duration : 0, fadeOut: plan ? plan.fadeOut : 0, fadeIn: plan ? plan.fadeIn : 0, position: plan ? plan.toStart : 0 };
   }
   function syncArm() {
     if (!audio.arm || disposed) return;
     const plan = handOffPlan();
-    const key = plan ? [active, plan.track.id, plan.at.toFixed(2), plan.until.toFixed(2), plan.duration.toFixed(2), plan.position.toFixed(2)].join('|') : '';
+    const key = plan ? [active, plan.track.id, plan.at.toFixed(2), plan.until.toFixed(2), plan.duration.toFixed(2), plan.fadeOut.toFixed(2), plan.fadeIn.toFixed(2), plan.position.toFixed(2)].join('|') : '';
     if (key === armedKey) return;
     if (!plan && !armedKey) return;
     armedKey = key; armOverdue = 0;
@@ -181,7 +181,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     for (const id of waves.keys()) if (!targets.includes(id)) waves.delete(id);
     for (const id of targets) {
       const accept = (value: import('../types').Waveform | null) => {
-        if (!disposed && waveSubscriptions.has(id) && value?.status !== 'building' && value?.status !== 'deferred') waves.set(id, value?.samples ?? []);
+        if (!disposed && waveSubscriptions.has(id) && value?.status !== 'building' && value?.status !== 'deferred') waves.set(id, value?.compressed ? waveLevels(value.samples) : value?.samples ?? []);
         if (!disposed && Number.isFinite(value?.loudness)) learnLoudness(id, value!.loudness!);
         else if (!disposed && value?.status !== 'building' && value?.status !== 'deferred' && settings.getSnapshot().normalize !== false && !loudness.has(id)) void library.getLoudness?.(id).then(level => { if (Number.isFinite(level)) learnLoudness(id, level!); }).catch(() => {});
       };
@@ -330,11 +330,11 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (state.sleepTimer?.endOfTrack) { audio.pause(active); publish({ ...state, position: track.duration, playing: false, sleepTimer: undefined }); }
     else advance(true);
   }
-  function beginOverlap(index: number, seconds: number, position: number, mix?: import('../dj/mix').Mix) {
-    const from = state.trackId!, to = state.queue[index]!.trackId, outgoing = active; active = other(active);
+  function beginOverlap(index: number, overlap: import('../audio/crossfade').Overlap, position: number, mix?: import('../dj/mix').Mix) {
+    const seconds = overlap.duration, from = state.trackId!, to = state.queue[index]!.trackId, outgoing = active; active = other(active);
     fix(to, true); if (processing) audio.processing?.(active, processingFor(to), to);
     if (mix) { audio.mix!(outgoing, active, mix); diagnostics?.record('player', 'mix', { trackId: from, next: to, at: mix.at, start: mix.from, seconds: mix.seconds, ratio: mix.ratio, cost: mix.cost }); }
-    else if (audio.crossfade) audio.crossfade(outgoing, active, seconds, position); else { audio.gain(active, 0); audio.start(active, position); }
+    else if (audio.crossfade) audio.crossfade(outgoing, active, seconds, position, overlap); else { audio.gain(active, 0); audio.start(active, position); }
     prepared = to; nextPrepared = ''; overlapEnd = performance.now() + seconds * 1000; syncLoop(); skipped = 0;
     publish({ ...state, currentIndex: index, trackId: to, position, crossfade: { from, to, ...(mix ? { beats: mix.seconds / mix.beat } : {}), progress: 0, duration: seconds, fromPosition: state.position, toPosition: position }, transition: { id: ++transitionId, kind: 'crossfade', from, to, duration: seconds * 1000, direction: 1 } });
   }
@@ -370,7 +370,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       diagnostics?.record('player', 'handoff.fallback', { trackId: track.id, position: Math.round(position * 1000) / 1000, ended: !!clock?.ended }, 'warn');
       armedKey = ''; armOverdue = 0; audio.arm?.(active, other(active), null);
     }
-    if (plan && index !== null && nextPrepared === next?.id && position >= plan.fromStart && position < plan.fromEnd && !state.sleepTimer?.endOfTrack) { beginOverlap(index, Math.min(plan.duration, plan.fromEnd - position) / rate, plan.toStart, plan.mix); return; }
+    if (plan && index !== null && nextPrepared === next?.id && position >= plan.fromStart && position < plan.fromEnd && !state.sleepTimer?.endOfTrack) { beginOverlap(index, remainingOverlap(plan, position, rate), plan.toStart, plan.mix); return; }
     if (clock?.ended || position >= track.duration) ended(track);
     else publish({ ...state, position, ...(state.sleepTimer?.endOfTrack ? { sleepTimer: { ...state.sleepTimer, remaining: track.duration - position } } : {}) });
   }

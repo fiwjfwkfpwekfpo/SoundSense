@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { AudioEngine, AudioSlot, AudioEvent, AudioStream, EngineQueue, EngineSnapshot } from '../../core/audio/audio-engine';
 import type { Track } from '../../core/types';
-import { equalPower } from '../../core/audio/crossfade';
+import { overlapGains } from '../../core/audio/crossfade';
 import { mediaUrl } from '../storage/local-media';
 import { desktop, desktopMediaUrl } from '../system/desktop';
 import { playbackFailureReason } from '../../core/audio/audio-engine';
@@ -21,7 +21,7 @@ import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 interface AudioClock { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number }
 export interface NativeAudioPlugin {
   prepare(options: { slot: AudioSlot; uri: string; headers?: Readonly<Record<string, string>>; trackId: string; title: string; artist: string; duration: number }): Promise<void>;
-  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number; effects?: AudioEffects }; trackId?: string; at?: number; until?: number; duration?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
+  command(options: { action: string; slot?: AudioSlot; position?: number; gain?: number; seconds?: number; to?: AudioSlot; metadata?: Record<string, unknown>; reason?: string; message?: string; processing?: { rate: number; pitch: number; volume: number; effects?: AudioEffects }; trackId?: string; at?: number; until?: number; duration?: number; fadeOut?: number; fadeIn?: number; ms?: number; id?: number; items?: readonly unknown[]; crossfade?: number; auto?: boolean; client?: string }): Promise<void>;
   pendingLikes(): Promise<Record<string, string>>;
   acknowledgeLikes(values: Record<string, string>): Promise<void>;
   addListener(event: 'likesChanged', listener: () => void): Promise<{ remove(): Promise<void> }>;
@@ -91,7 +91,7 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
     void NativeAudio.command(payload).catch(() => { sentQueue = ''; });
   }
   function select(slot: AudioSlot, track: Track) { void NativeAudio.command({ action: 'select', slot, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked } }).catch(() => options.diagnostics?.record('system-player', 'select.failed', { trackId: track.id }, 'warn')); }
-  function command(action: string, slot?: AudioSlot, options: { position?: number; gain?: number; seconds?: number; to?: AudioSlot; loop?: boolean } = {}) { void NativeAudio.command({ action, slot, ...options }).catch(() => { if (!disposed) for (const listener of listeners) listener({ type: 'error', slot }); }); }
+  function command(action: string, slot?: AudioSlot, options: { position?: number; gain?: number; seconds?: number; to?: AudioSlot; loop?: boolean; fadeOut?: number; fadeIn?: number } = {}) { void NativeAudio.command({ action, slot, ...options }).catch(() => { if (!disposed) for (const listener of listeners) listener({ type: 'error', slot }); }); }
   return {
     select,
     async prepare(slot, track, intent = 'play', load) {
@@ -118,11 +118,11 @@ function nativeEngine(resolve: Resolve, options: EngineOptions): AudioEngine {
     seek(slot, position) { clock[slot] = { ...clock[slot], position, ended: false, sampledAt: performance.now() }; command('seek', slot, { position }); },
     gain(slot, gain) { command('gain', slot, { gain }); }, loop(slot, loop) { command('loop', slot, { loop }); }, fadeOut(slot, seconds) { command('fadeOut', slot, { seconds }); },
     processing(slot, values, trackId) { rates[slot] = processingRate(values); void NativeAudio.command({ action: 'processing', slot, trackId, processing: { rate: rates[slot], pitch: processingPitch(values), volume: values.volume, effects: values.effects } }).catch(() => options.diagnostics?.record('audio', 'processing.failed', { slot }, 'error')); },
-    crossfade(from, to, seconds, position) { clock[to] = { position, playing: true, ended: false, buffering: false, sampledAt: performance.now() }; command('crossfade', from, { to, seconds, position }); },
+    crossfade(from, to, seconds, position, overlap) { clock[to] = { position, playing: true, ended: false, buffering: false, sampledAt: performance.now() }; command('crossfade', from, { to, seconds, position, fadeOut: overlap?.fadeOut ?? seconds, fadeIn: overlap?.fadeIn ?? seconds }); },
     arm(from, to, plan) {
       if (!plan) { void NativeAudio.command({ action: 'disarm', slot: from }).catch(() => {}); return; }
       const { track } = plan;
-      void NativeAudio.command({ action: 'arm', slot: from, to, trackId: track.id, at: plan.at, until: plan.until, duration: plan.duration, position: plan.position, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked } })
+      void NativeAudio.command({ action: 'arm', slot: from, to, trackId: track.id, at: plan.at, until: plan.until, duration: plan.duration, fadeOut: plan.fadeOut, fadeIn: plan.fadeIn, position: plan.position, metadata: { trackId: track.id, title: track.title, artist: track.artist.name, duration: track.duration, artwork: track.artwork.url ?? '', liked: track.liked } })
         .catch(() => options.diagnostics?.record('system-player', 'arm.failed', { trackId: track.id }, 'warn'));
     },
     queue(queue) {
@@ -258,7 +258,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       endMix?.(); mixed = to;
       endMix = startMix(context, master, slots[from], slots[to], mix, position => { this.start(to, position); meter(to, from); }, (event, detail) => diagnostics?.record('audio', event, detail));
     },
-    crossfade(from, to, seconds, position) { leaveMix(from); leaveMix(to); this.start(to, position); meter(to, from); const fromCurve = new Float32Array(128), toCurve = new Float32Array(128); for (let index = 0; index < 128; index++) { const gain = equalPower(index / 127); fromCurve[index] = gain.from; toCurve[index] = gain.to; } for (const [slot, curve] of [[from, fromCurve], [to, toCurve]] as const) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueCurveAtTime(curve, context.currentTime, seconds); } },
+    crossfade(from, to, seconds, position, overlap = { duration: seconds, fadeOut: seconds, fadeIn: seconds }) { leaveMix(from); leaveMix(to); this.start(to, position); meter(to, from); const fromCurve = new Float32Array(256), toCurve = new Float32Array(256); for (let index = 0; index < 256; index++) { const gain = overlapGains(index / 255 * seconds, overlap); fromCurve[index] = gain.from; toCurve[index] = gain.to; } for (const [slot, curve] of [[from, fromCurve], [to, toCurve]] as const) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueCurveAtTime(curve, context.currentTime, seconds); } },
     clock(slot) { const target = slots[slot], media = target.media; return { position: media.currentTime, playing: !media.paused, ended: media.ended, buffering: target.waiting || media.readyState < 3, rate: media.playbackRate }; },
     processing(slot, values) {
       const target = slots[slot], plan = playbackPlan(processingRate(values), processingPitch(values));

@@ -31,7 +31,7 @@ export function soundCloudTrack(data: SoundCloudTrack): Track | null {
 }
 export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem'>, diagnostics?: DiagnosticsApi) {
   const records = new Map<string, SoundCloudTrack>();
-  const waveformCache = new Map<string, { samples: readonly number[] }>(), waveformRequests = new Map<string, Promise<{ samples: readonly number[] } | null>>();
+  const waveformCache = new Map<string, { samples: readonly number[]; compressed: boolean }>(), waveformRequests = new Map<string, Promise<{ samples: readonly number[]; compressed: boolean } | null>>();
   let client: Promise<string> | undefined;
   // SoundCloud serves a desktop page (key inside a-v2.sndcdn.com bundles) or a mobile Next.js page (key inside the page JSON, bundles on m.sndcdn.com).
   const keyPattern = /(?:client_id\s*:\s*|"clientId"\s*:\s*)"([a-zA-Z0-9]{32})"/;
@@ -158,7 +158,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
       if (!waveformRequests.has(id)) waveformRequests.set(id, (async () => {
         let data = records.get(id); if (!data) { await getTrack(id); data = records.get(id); }
         if (!data?.waveform_url || !/^https:\/\/wave\.sndcdn\.com\//.test(data.waveform_url)) return null;
-        const wave = await getJson<{ samples: number[] }>(http, data.waveform_url), max = Math.max(1, ...wave.samples), result = { samples: wave.samples.map(sample => sample / max) };
+        const wave = await getJson<{ samples: number[] }>(http, data.waveform_url), max = Math.max(1, ...wave.samples), result = { samples: wave.samples.map(sample => sample / max), compressed: true };
         waveformCache.set(id, result); if (waveformCache.size > 32) waveformCache.delete(waveformCache.keys().next().value!); return result;
       })().finally(() => waveformRequests.delete(id)));
       const result = await waveformRequests.get(id)!; signal?.throwIfAborted(); return result;

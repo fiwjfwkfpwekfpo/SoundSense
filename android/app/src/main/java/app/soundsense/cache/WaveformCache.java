@@ -40,6 +40,14 @@ public final class WaveformCache {
         }
         catch (Exception ignored) { return null; }
     }
+    /** Levels only; empty when the track has not been measured on this device. */
+    public synchronized double[] levels(String uri) {
+        try (FileInputStream stream = new FileInputStream(file(uri))) {
+            byte[] bytes = new byte[POINTS]; new java.io.DataInputStream(stream).readFully(bytes);
+            double[] values = new double[POINTS]; for (int index = 0; index < POINTS; index++) values[index] = (bytes[index] & 255) / 255.0;
+            return values;
+        } catch (Exception ignored) { return new double[0]; }
+    }
     public synchronized void write(String uri, double[] values) throws Exception { write(uri, values, Double.NaN); }
     public synchronized void write(String uri, double[] values, double loudness) throws Exception { write(uri, values, loudness, null); }
     public synchronized void write(String uri, double[] values, double loudness, byte[] rhythm) throws Exception {

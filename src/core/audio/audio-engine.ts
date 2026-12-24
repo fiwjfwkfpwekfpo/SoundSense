@@ -1,5 +1,6 @@
 import type { Operation } from '../diagnostics/operation';
 import type { Track, PlaybackFailureReason } from '../types';
+import type { Overlap } from './crossfade';
 export class PlaybackFailure extends Error {
   constructor(readonly reason: PlaybackFailureReason, message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'PlaybackFailure'; }
 }
@@ -23,7 +24,7 @@ export interface AudioEvent {
 export interface EngineQueue { cursor?: number; items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing }[]; crossfade: number; auto: boolean }
 export interface EngineSnapshot { current: AudioSlot; armed: string; slots: Record<AudioSlot, { trackId: string; ready: boolean; playing: boolean; ended: boolean; buffering: boolean; position: number; rate?: number }> }
 /** Where the engine may switch to the armed next slot by itself: crossfade window (media seconds of the current slot) or the end. */
-export interface HandOffPlan { track: Track; at: number; until: number; duration: number; position: number }
+export interface HandOffPlan extends Overlap { track: Track; at: number; until: number; position: number }
 /** Each slot maps to one source + GainNode in a future real engine. No UI dependency. */
 export interface AudioEngine {
   /** Select metadata even when a prepared slot is reused while paused. */
@@ -42,7 +43,7 @@ export interface AudioEngine {
   /** The media clock is authoritative: buffering must never advance a pretend playhead. */
   /** `stale`: the last report arrived long after it was sent (frozen WebView); do not act on it. */
   clock?(slot: AudioSlot): { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number; stale?: boolean };
-  crossfade?(from: AudioSlot, to: AudioSlot, seconds: number, position: number): void;
+  crossfade?(from: AudioSlot, to: AudioSlot, seconds: number, position: number, overlap?: Overlap): void;
   /** Beat-matched overlap: the engine keeps both tracks in step and trades their bass. */
   mix?(from: AudioSlot, to: AudioSlot, mix: import('../dj/mix').Mix): void;
   /**
