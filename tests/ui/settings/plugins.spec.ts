@@ -24,7 +24,7 @@ test('installs the example plugin, runs it in the sandbox and turns it off', asy
   const card = page.locator('[data-plugin="app.soundsense.example.play-counter"]');
   await expect(card).toContainText('выключен');
   await expect(card).toContainText('Видеть, какой трек играет');
-  await card.getByRole('switch').click();
+  await card.getByRole('switch', { name: /^Включить/ }).click();
   await expect(card).toContainText('работает', { timeout: 10_000 });
   // Its own screen, drawn by the app; a toggle on it goes back to the plugin and comes back changed.
   await card.getByRole('button', { name: 'Открыть', exact: true }).click();
@@ -36,7 +36,7 @@ test('installs the example plugin, runs it in the sandbox and turns it off', asy
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await page.getByRole('button', { name: 'Назад', exact: true }).first().click();
-  await card.getByRole('switch').click();
+  await card.getByRole('switch', { name: /^Включить/ }).click();
   await expect(card).toContainText('выключен');
   expect(errors).toEqual([]);
 });
@@ -54,6 +54,6 @@ test('the plugin worker has no direct network, storage or remote code', async ({
   }));
   await openPlugins(page);
   await page.locator('input[type=file]').setInputFiles(path);
-  await page.locator('[data-plugin="dev.test.probe"]').getByRole('switch').click();
+  await page.locator('[data-plugin="dev.test.probe"]').getByRole('switch', { name: 'Включить Probe' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Probe:' })).toHaveText('Probe: undefined undefined undefined undefined undefined blocked denied', { timeout: 10_000 });
 });

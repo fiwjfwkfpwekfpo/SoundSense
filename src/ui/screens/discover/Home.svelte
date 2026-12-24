@@ -1,7 +1,6 @@
 <script lang="ts">
   import { useModel } from '../../state/context.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
-  import Button from '../../components/common/Button.svelte';
   import Cover from '../../components/library/Cover.svelte';
   import PlaylistCard from '../../components/library/PlaylistCard.svelte';
   import Charts from './Charts.svelte';
@@ -13,7 +12,7 @@
 <section class="screen home" aria-label={ui.t('nav.home')}>
   <header class="screen-header"><div>{#if !ui.sideNav}<p class="eyebrow"><img src="/SoundSense.png" alt="" />{ui.t('app.name')}</p>{/if}<h1 class="screen-title">{ui.t('nav.home')}</h1></div>{#if !ui.sideNav}<button class="icon-button" aria-label={ui.t('nav.library')} onclick={() => ui.nav.go({ name: 'library' })}><Icon name="library" /></button>{/if}</header>
   <button class="search-field search-link" onclick={() => ui.nav.go({ name: 'search' }, true)}><Icon name="search" /><span>{ui.t('home.search')}</span></button>
-  {#if !(ui.library?.playlists.some(playlist => playlist.trackIds.length)) && !ui.library?.history.length}<EmptyState title={ui.t('home.startTitle')} description={ui.t('home.startSubtitle')} /><Button wide onclick={() => ui.nav.go({ name: 'import', source: 'local' })}>{ui.t('import.title')}</Button>{/if}
+  {#if !(ui.library?.playlists.some(playlist => playlist.trackIds.length)) && !ui.library?.history.length}<EmptyState title={ui.t('home.startTitle')} description={ui.t('home.startSubtitle')} action={ui.t('import.title')} onaction={() => ui.nav.go({ name: 'import', source: 'local' })} />{/if}
   {#if ui.settings.values.recommendations !== false && (ui.api.recommendations || ui.library?.recommendations.length)}<ForYou />{/if}
   {#if ui.api.charts && ui.settings.values.charts !== false && ['chartYa', 'chartSpotify', 'chartSc'].some(key => ui.settings.values[key] !== false)}<Charts />{/if}
   <section class="home-section">

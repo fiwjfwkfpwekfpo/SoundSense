@@ -28,7 +28,7 @@
   import { desktop } from '../platform/system/desktop';
   import { isDesktop } from '../platform/system/desktop';
   import { layout } from './state/layout.svelte';
-  import ActionSheets from './components/common/ActionSheets.svelte';
+  import ActionSheets from './components/sheets/ActionSheets.svelte';
   import { closeWindow } from './state/window-close';
   import { bindHorizontalScroll } from './components/common/hscroll';
   let { api, debug }: { api: AppApi; debug?: DebugTools } = $props();

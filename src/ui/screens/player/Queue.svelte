@@ -7,6 +7,7 @@
   import VirtualList from '../../components/library/VirtualList.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   import Icon from '../../icons/Icon.svelte';
+  import ScreenHeader from '../../components/common/ScreenHeader.svelte';
   const ui = useModel();
   let scroller = $state<HTMLDivElement>();
   let dragging = $state<string | null>(null); let swipeId = $state<string | null>(null); let swipeX = $state(0);
@@ -54,7 +55,7 @@
 <svelte:window onpointermove={dragMove} onpointerup={finish} onpointercancel={() => { dragging = null; swipeStart = null; swipeX = 0; swipeId = null; }} />
 <section class="queue overlay-screen" data-motion-group="general" transition:motionTransition|global={{ group: 'general' }} aria-label={ui.t('queue.title')}>
   <div class="queue-scroll screen" bind:this={scroller}>
-    <header class="overlay-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('queue.title')}</h1><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></header>
+    <ScreenHeader title={ui.t('queue.title')}><button class="icon-button" aria-label={ui.t('nav.close')} onclick={() => ui.nav.back()}><Icon name="close" size="s" /></button></ScreenHeader>
     <span class="eyebrow">{ui.t('queue.now')}</span>{#if ui.track}<div class="current"><TrackRow track={ui.track} active menu={false} onplay={() => ui.nav.open('player')} /></div>{/if}
     <div class="next-heading"><h2>{ui.t('queue.next')} <span>{upcoming.length}</span></h2><button disabled={!upcoming.length} onclick={() => ui.api.player.clearUpcoming()}>{ui.t('queue.clear')}</button></div><p class="hint">{ui.t('queue.hint')}</p>
     <VirtualList animateChanges items={upcoming} itemKey={entry => entry.id} {scroller}>{#snippet children(entry, index)}{@const track = ui.api.library.getTrack(entry.trackId)}{#if track}<div role="group" class="queue-row" class:dragging={dragging === entry.id} data-queue-id={entry.id} data-queue-index={(ui.player?.currentIndex ?? 0) + 1 + index} onpointerdown={event => swipeDown(event, entry.id)} onpointermove={swipeMove} style:transform={`translateX(${swipeId === entry.id ? swipeX : 0}px)`}><TrackRow {track} menu={false} onplay={() => { if (swipeX > -20) ui.api.player.skipTo(entry.id); }} /><button class="icon-button grip" aria-label={ui.t('queue.move', { title: track.title })} onpointerdown={event => { event.preventDefault(); dragging = entry.id; ui.api.haptics.pulse(); }} onkeydown={event => reorder(event, entry.id, (ui.player?.currentIndex ?? 0) + 1 + index)}><Icon name="grip" size="s" /></button></div>{/if}{/snippet}</VirtualList>{#if !upcoming.length}<EmptyState title={ui.t('queue.empty')} description={ui.t('queue.emptySub')} icon="queue" />{/if}
@@ -62,9 +63,7 @@
 <Dock nav={!ui.sideNav} bar={layout.wide} /></section>
 <style>
   .overlay-screen { position: absolute; inset: 0; z-index: var(--z-player); background: var(--color-bg); --dock-left: 0px; }
-  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--space-4); padding-inline: max(var(--space-6), calc((100% - 760px) / 2)); animation: none; scrollbar-width: none; }
-  .overlay-header { display: flex; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-3)) var(--space-7); }
-  h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); }
+  .queue-scroll { position: absolute; inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-inline: max(var(--space-6), calc((100% - 760px) / 2)); animation: none; scrollbar-width: none; }
   .current { border-bottom: var(--border-width) solid var(--color-border); padding: var(--space-3) 0 var(--space-5); }
   .next-heading { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-5); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); }

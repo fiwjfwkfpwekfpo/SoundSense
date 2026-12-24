@@ -2,12 +2,9 @@
   import { useModel } from '../../state/context.svelte';
   import { motionElement } from '../../appearance/loader';
   import Icon from '../../icons/Icon.svelte';
-  import type { IconName } from '../../icons/Icon.svelte';
+  import { bottomTabs as tabs } from './tabs';
   const ui = useModel();
   let tabEffect = $derived((ui.appearance.elements.tab ?? ui.appearance.groups.general).effect);
-  const tabs: { name: 'home' | 'library' | 'search' | 'settings'; icon: IconName }[] = [
-    { name: 'home', icon: 'home' }, { name: 'library', icon: 'library' }, { name: 'search', icon: 'search' }, { name: 'settings', icon: 'settings' },
-  ];
 </script>
 <nav use:motionElement={{id:'tab',parameters:ui.appearance.elements.tab}} class:liquid={tabEffect === 'fluid' || tabEffect === 'liquid-tabs'} style:--tab-index={tabs.findIndex(tab => tab.name === ui.nav.state.activeTab)} aria-label={ui.t('app.name')}>
   <div class="indicator-track" aria-hidden="true"><span class="liquid-head"></span><span class="liquid-tail"></span></div>

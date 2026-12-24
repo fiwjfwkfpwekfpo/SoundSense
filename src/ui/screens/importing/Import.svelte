@@ -12,6 +12,8 @@
   import Icon from '../../icons/Icon.svelte';
   import LocalImport from './LocalImport.svelte';
   import YandexAccount from '../../settings/YandexAccount.svelte';
+  import ScreenHeader from '../../components/common/ScreenHeader.svelte';
+  import SegmentedControl from '../../components/common/SegmentedControl.svelte';
   const ui = useModel();
   let { source: initialSource = 'sc', link: initialLink = '', destination: initialDestination = 'separate' }: { source?: string; link?: string; destination?: string } = $props();
   let source = $state<ImportSource>('sc'); let url = $state(''); let destination = $state('separate');
@@ -93,7 +95,7 @@
   }
 </script>
 <section class="screen import-screen" aria-label={ui.t('import.title')}>
-  <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{ui.t('import.title')}</h1><span></span></header>
+  <ScreenHeader title={ui.t('import.title')} />
   {#if !showForm && ui.importJob}
     {#if active}
       <div class="progress" role="status" data-testid="import-progress"><p class="eyebrow">{ui.t(`source.${ui.importJob.request.source}`)}</p><h2>{ui.t(`import.phase.${ui.importJob.phase}`)}</h2><p>{ui.t('import.progress', { count: ui.importJob.completed, total: ui.importJob.total })}</p><progress value={ui.importJob.completed} max={Math.max(1, ui.importJob.total)} aria-label={ui.t('import.title')}></progress><p class="muted">{ui.t('import.backgroundHint')}</p><button class="text-action" onclick={() => ui.api.imports.cancel()}>{ui.t('import.cancel')}</button></div>
@@ -104,7 +106,7 @@
     {#if source !== 'local'}<p class="intro">{ui.t('import.intro')}</p>{/if}
     <div class="chips">{#each ui.api.extensions.imports.list() as provider}{@const value = provider.id}<button class="chip" class:active={source === value} onclick={() => select(value as ImportSource)}>{ui.t(`source.${value}`)}</button>{/each}</div>
     {#if clipboard}<div class="clipboard"><p>{ui.t('import.clipboard', { service: ui.t(`source.${parseMusicLink(clipboard)?.source}`), kind: ui.t(`import.type.${parseMusicLink(clipboard)?.kind}`) })}</p><button class="text-action" onclick={() => { clearSelection(); url = clipboard; source = parseMusicLink(clipboard)!.source; clipboard = ''; }}>{ui.t('import.useClipboard')}</button></div>{/if}
-    {#if ['spotify', 'apple'].includes(source)}<div class="method" role="tablist" aria-label={ui.t('import.method')}><button role="tab" aria-selected={method === 'link'} class:active={method === 'link'} onclick={() => { clearSelection(); method = 'link'; }}>{ui.t('import.byLink')}</button><button role="tab" aria-selected={method === 'file'} class:active={method === 'file'} onclick={() => { clearSelection(); method = 'file'; }}>{ui.t('import.byExport')}</button></div>{/if}
+    {#if ['spotify', 'apple'].includes(source)}<div class="method"><SegmentedControl tabs label={ui.t('import.method')} value={method} options={[{ value: 'link', label: ui.t('import.byLink') }, { value: 'file', label: ui.t('import.byExport') }]} onchange={value => { clearSelection(); method = value as typeof method; }} /></div>{/if}
     {#if source === 'spotify' && method === 'file'}
       <h2>{ui.t('import.spotifyTitle')}</h2><ol><li>{ui.t('import.spotify1')}</li><li>{ui.t('import.spotify2')}</li><li>{ui.t('import.spotify3')}</li></ol>
       <a class="text-action external" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">{ui.t('import.spotifyPage')}</a>
@@ -119,7 +121,7 @@
     {/if}
     {#if busy && source !== 'local'}<p role="status">{ui.t('import.reading')}</p>{/if}
     {#if (collections.length || choices.length) && source !== 'local'}<div class="collections"><div class="collection-heading"><h2>{ui.t('import.chooseCollections')}</h2><button class="text-action" onclick={() => checked = checked.length ? [] : [...choices, ...collections].map(item => item.id)}>{ui.t(checked.length ? 'import.local.deselect' : 'import.local.selectAll')}</button></div><p class="muted">{ui.t('import.multiHint')}</p>{#each [...choices, ...collections] as collection}<label class:chosen={checked.includes(collection.id)}><input type="checkbox" checked={checked.includes(collection.id)} onchange={event => checked = event.currentTarget.checked ? [...checked, collection.id] : checked.filter(id => id !== collection.id)} /><span>{collection.liked ? ui.t('nav.liked') : collection.title}<small>{'tracks' in collection ? ui.count(collection.tracks.length) : collection.count === undefined ? ui.t('import.countOnImport') : ui.count(collection.count)}</small></span></label>{/each}</div>{/if}
-    <div class="destination"><Select label={ui.t('import.destination')} value={destination} options={[...(source !== 'local' && !!ui.api.imports.inspect ? [{ value: 'separate', label: ui.t('import.keepCollections') }] : []), { value: 'new', label: ui.t('import.newPlaylist') }, { value: 'liked', label: ui.t('nav.liked') }, ...(ui.library?.playlists ?? []).filter(playlist => playlist.kind !== 'liked').map(playlist => ({ value: playlist.id, label: ui.playlistTitle(playlist) }))]} onchange={value => destination = value} /></div>
+    <div class="destination"><span>{ui.t('import.destination')}</span><Select label={ui.t('import.destination')} value={destination} options={[...(source !== 'local' && !!ui.api.imports.inspect ? [{ value: 'separate', label: ui.t('import.keepCollections') }] : []), { value: 'new', label: ui.t('import.newPlaylist') }, { value: 'liked', label: ui.t('nav.liked') }, ...(ui.library?.playlists ?? []).filter(playlist => playlist.kind !== 'liked').map(playlist => ({ value: playlist.id, label: ui.playlistTitle(playlist) }))]} onchange={value => destination = value} /></div>
     {#if destination === 'new'}<label class="field">{ui.t('import.playlistName')}<input bind:value={title} placeholder={collections[0]?.title ?? ui.t('import.sourceName')} maxlength="160" /></label>{/if}
     {#if error}<ImportError {error} {source} retry={start} edit={() => { error = null; if (method === 'file') archiveInput.click(); }} login={source === 'ya' ? login : undefined} />{/if}
     <Button wide onclick={start} disabled={busy || (!!(collections.length || choices.length) && !checked.length) || (!collections.length && (source === 'local' || method === 'file'))}>{ui.t(source === 'local' ? 'import.local.start' : parsed?.kind === 'track' ? 'playlist.listen' : !collections.length && !choices.length && ui.api.imports.inspect ? 'import.inspect' : 'import.start', { count: collections.reduce((total, collection) => total + collection.tracks.length, 0) })}</Button>
@@ -128,9 +130,7 @@
 </section>
 <style>
   .screen { --content-width: var(--form-width); }
-  h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   h2 { font-size: calc(var(--font-size-l) * var(--font-scale)); margin: var(--space-5) 0 var(--space-3); }
-  .screen-header { margin-left: calc(-1 * var(--space-3)); }
   .intro, .muted, .recognized, ol, .clipboard { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }
   .intro { margin-bottom: var(--space-5); }
   .chips { margin: 0 calc(-1 * var(--space-6)) var(--space-5); padding: 0 var(--space-6); }
@@ -141,16 +141,15 @@
   .collections { margin-top: var(--space-5); }
   .collection-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .collection-heading h2 { margin: 0; }
-  .method { display: flex; gap: var(--space-3); margin-bottom: var(--space-5); }
-  .method button { min-height: var(--touch-size); padding: var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--color-surface-1); color: var(--color-text-muted); }
-  .method .active { color: var(--color-on-accent); background: var(--color-accent); }
+  .method { max-width: 420px; margin-bottom: var(--space-5); }
   .account-options { padding: var(--space-3) var(--space-4); margin: var(--space-4) 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface-1); }
   .account-options summary { min-height: var(--touch-size); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); cursor: pointer; font-size: calc(var(--font-size-sm) * var(--font-scale)); color: var(--color-text-muted); }
   .collections label { display: flex; align-items: center; min-height: var(--track-height); gap: var(--space-3); margin: var(--space-2) 0; padding: var(--space-3); background: var(--color-surface-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); cursor: pointer; }
   .collections label.chosen { border-color: var(--color-accent); }
   .collections input { flex-shrink: 0; width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent); }
   .collections small { display: block; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
-  .destination { margin: var(--space-6) 0 var(--space-4); display: flex; justify-content: space-between; align-items: center; }
+  .destination { margin: var(--space-6) 0 var(--space-4); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
+  .destination > span { flex: none; }
   progress { width: 100%; height: var(--space-2); accent-color: var(--color-accent); margin: var(--space-5) 0; }
   progress::-webkit-progress-bar { background: var(--color-surface-2); border-radius: var(--radius-full); }
   progress::-webkit-progress-value { background: var(--color-accent); border-radius: var(--radius-full); }

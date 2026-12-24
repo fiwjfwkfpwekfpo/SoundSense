@@ -1,12 +1,9 @@
 <script lang="ts">
   import { useModel } from '../../state/context.svelte';
   import Icon from '../../icons/Icon.svelte';
-  import type { IconName } from '../../icons/Icon.svelte';
+  import { sideTabs as tabs } from './tabs';
   // Desktop: the tabs as a left column, icon + label; a narrow window keeps only the icons.
   const ui = useModel();
-  const tabs: { name: 'home' | 'library' | 'search' | 'settings'; icon: IconName }[] = [
-    { name: 'home', icon: 'home' }, { name: 'search', icon: 'search' }, { name: 'library', icon: 'library' }, { name: 'settings', icon: 'settings' },
-  ];
 </script>
 <nav class="side-nav" aria-label={ui.t('app.name')} data-testid="side-nav">
   <div class="brand" aria-hidden="true"><img src="/SoundSense.png" alt="" /><span class="label">{ui.t('app.name')}</span></div>

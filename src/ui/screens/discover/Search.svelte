@@ -4,12 +4,13 @@
   import { useModel } from '../../state/context.svelte';
   import TrackRow from '../../components/library/TrackRow.svelte';
   import PlaylistCard from '../../components/library/PlaylistCard.svelte';
-  import Cover from '../../components/library/Cover.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   import Icon from '../../icons/Icon.svelte';
   import Select from '../../components/common/Select.svelte';
   import YandexAccount from '../../settings/YandexAccount.svelte';
   import { primaryArtist } from '../../../core/library/artists';
+  import SkeletonRows from '../../components/common/SkeletonRows.svelte';
+  import MediaCard from '../../components/library/MediaCard.svelte';
   const ui = useModel();
   const view = ui.nav.view;
   let input: HTMLInputElement;
@@ -47,16 +48,13 @@
   {#if ui.pendingMatch}<p class="match-hint">{ui.t('import.matchHint')}</p><button class="text-action" onclick={() => { ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.returnResult')}</button>{/if}
   {#if hasQuery}
   <div class="result-heading" aria-live="polite"><span class="eyebrow">{ui.t(loading ? 'search.loading' : 'search.results')}</span><span>{type === 'tracks' ? results.tracks.length : type === 'artists' ? artists.length : results.playlists.length}</span></div>
-  {#if delayed}<div class="loading-rows" aria-busy="true" aria-label={ui.t('state.loading')}>{#each Array(6) as _}<div><i></i><span></span></div>{/each}</div>{:else if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} />{#if source === 'ya' && ui.api.account}<YandexAccount onconnected={() => { retry++; }} />{/if}<button class="text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{:else if type === 'tracks' && results.tracks.length}{#each results.tracks as track, index}{@const current = ui.library && ui.api.library.getTrack(track.id) || track}<TrackRow track={current} active={ui.player?.trackId === track.id} onplay={() => { remember(); ui.play(results.tracks.map(t => t.id), index); }} />{#if ui.pendingMatch}<button class="text-action" onclick={() => { if (ui.pendingMatch) ui.api.imports.resolve(ui.pendingMatch.index, track.id, ui.pendingMatch.kind); ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.useMatch')}</button>{/if}{/each}
-  {:else if type === 'artists' && artists.length}<div class="card-grid">{#each artists as artist (artist.id)}<button class="artist" aria-label={ui.t('search.openArtist', { name: artist.name })} onclick={() => { remember(); ui.nav.go({ name: 'artist', id: artist.id }); }}><span><Cover artwork={artist.artwork} round /></span><strong>{artist.name}</strong><small>{ui.t('common.artist')}</small></button>{/each}</div>
+  {#if delayed}<div aria-busy="true" aria-label={ui.t('state.loading')}><SkeletonRows /></div>{:else if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} />{#if source === 'ya' && ui.api.account}<YandexAccount onconnected={() => { retry++; }} />{/if}<button class="text-action" onclick={() => retry++}>{ui.t('state.retry')}</button>{:else if type === 'tracks' && results.tracks.length}{#each results.tracks as track, index}{@const current = ui.library && ui.api.library.getTrack(track.id) || track}<TrackRow track={current} active={ui.player?.trackId === track.id} onplay={() => { remember(); ui.play(results.tracks.map(t => t.id), index); }} />{#if ui.pendingMatch}<button class="text-action" onclick={() => { if (ui.pendingMatch) ui.api.imports.resolve(ui.pendingMatch.index, track.id, ui.pendingMatch.kind); ui.pendingMatch = null; ui.nav.go({ name: 'import' }); }}>{ui.t('import.useMatch')}</button>{/if}{/each}
+  {:else if type === 'artists' && artists.length}<div class="card-grid">{#each artists as artist (artist.id)}<MediaCard round artwork={artist.artwork} title={artist.name} detail={ui.t('common.artist')} label={ui.t('search.openArtist', { name: artist.name })} onclick={() => { remember(); ui.nav.go({ name: 'artist', id: artist.id }); }} />{/each}</div>
   {:else if type === 'playlists' && results.playlists.length}<div class="card-grid">{#each results.playlists as playlist}<PlaylistCard {playlist} />{/each}</div>
   {:else if !loading}<EmptyState title={ui.t('search.empty')} description={ui.t('search.emptySub')} icon="search" />{/if}
   {/if}
 </section>
 <style>
-  .loading-rows > div { display: flex; gap: var(--space-3); align-items: center; height: var(--track-height); }
-  .loading-rows i { width: var(--cover-row); height: var(--cover-row); background: var(--color-surface-2); border-radius: var(--radius-s); }
-  .loading-rows span { height: var(--space-4); width: 65%; background: var(--color-surface-2); border-radius: var(--radius-s); }
   .match-hint { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .search-field { padding-right: var(--space-1); }
   .clear { color: var(--color-text-muted); }
@@ -76,8 +74,4 @@
   .recent-row { display: flex; align-items: center; width: 100%; gap: var(--space-3); min-height: var(--touch-size); color: var(--color-text-muted); font-size: calc(var(--font-size-m) * var(--font-scale)); }
   .recent-row span { flex: 1; text-align: start; color: var(--color-text); }
   .result-heading { display: flex; justify-content: space-between; align-items: center; margin: var(--space-4) 0 var(--space-3); color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
-  .artist { display: flex; align-items: center; flex-direction: column; gap: var(--space-2); min-width: 0; }
-  .artist > span { display: block; width: min(100%, var(--card-width)); aspect-ratio: 1; border-radius: var(--radius-full); margin-bottom: var(--space-2); }
-  .artist strong { font-size: calc(var(--font-size-m) * var(--font-scale)); font-weight: var(--font-weight-semibold); }
-  .artist small { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
 </style>

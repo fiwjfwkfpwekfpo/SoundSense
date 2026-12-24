@@ -36,7 +36,7 @@
   {#if src}<img {src} alt={ui.t('sync.qr')} width="144" height="144" />{/if}
 {:else}
   <input hidden type="file" accept="image/*" capture="environment" bind:this={input} onchange={scan} />
-  <Button variant="secondary" wide disabled={busy} onclick={() => input?.click()}>{ui.t('sync.scanQr')}</Button>
+  <Button type="button" variant="secondary" wide disabled={busy} onclick={() => input?.click()}>{ui.t('sync.scanQr')}</Button>
   {#if failed}<small role="alert">{ui.t('sync.qrError')}</small>{/if}
 {/if}
 <style>

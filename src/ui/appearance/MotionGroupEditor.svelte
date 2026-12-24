@@ -2,6 +2,7 @@
   import { useModel } from '../state/context.svelte';
   import Icon from '../icons/Icon.svelte';
   import Select from '../components/common/Select.svelte';
+  import Slider from '../components/common/Slider.svelte';
   import { motionElement } from './loader';
   import { effectiveMotion, runPreview } from './motion/runtime';
   import { springConfig } from './motion/spring';
@@ -51,14 +52,14 @@
     options={motionRegistry[group].effects.map(value => ({ value, label: ui.t(`appearance.effectName.${value}`) }))}
     onchange={value => edit('effect', value)} />
   <label for={`duration-${group}`}>{ui.t('appearance.duration')} <output>{current.duration} {ui.t('appearance.ms')}</output></label>
-  <input id={`duration-${group}`} type="range" min="0" max={motionRegistry[group].maxDuration} step="10" value={current.duration} oninput={event => edit('duration', Number(event.currentTarget.value))} />
+  <Slider id={`duration-${group}`} min={0} max={motionRegistry[group].maxDuration} step={10} value={current.duration} oninput={value => edit('duration', value)} />
   <label for={`easing-${group}`}>{ui.t('appearance.easing')}</label>
   <input id={`easing-${group}`} value={typeof current.easing === 'string' ? current.easing : JSON.stringify(current.easing)} onchange={event => setEasing(event.currentTarget.value)} />
   {#if current.easing === 'spring'}
     {#each springParameters as parameter}
       <label for={`${parameter}-${group}`}>{ui.t(parameter === 'response' ? 'appearance.springResponse' : 'appearance.springDamping')} <output>{spring[parameter].toFixed(2)}</output></label>
-      <input id={`${parameter}-${group}`} type="range" min={parameter === 'response' ? .05 : .1} max="1" step=".01" value={spring[parameter]}
-        oninput={event => edit('spring', { response: Math.max(.05, Math.min(1, spring.response)), damping: spring.damping, [parameter]: Number(event.currentTarget.value) })} />
+      <Slider id={`${parameter}-${group}`} min={parameter === 'response' ? .05 : .1} max={1} step={.01} value={spring[parameter]}
+        oninput={value => edit('spring', { response: Math.max(.05, Math.min(1, spring.response)), damping: spring.damping, [parameter]: value })} />
     {/each}
   {/if}
   {#if group === 'waveform'}
@@ -77,6 +78,5 @@
   output, .inherit { color: var(--color-text-muted); }
   .inherit { text-decoration: underline; font-size: var(--font-size-xs); }
   input { width: 100%; background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-s); padding: var(--space-2); min-height: var(--touch-size); }
-  input[type='range'] { padding: 0; margin: 0; }
   .preview { justify-content: flex-start; background: var(--color-surface-2); border-radius: var(--radius-s); margin-top: var(--space-2); padding-inline: var(--space-2); overflow: hidden; font-size: var(--font-size-sm); }
 </style>

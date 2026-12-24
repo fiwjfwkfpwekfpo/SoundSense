@@ -3,8 +3,8 @@
   import type { Track } from '../../../core/types';
   import { formatTime } from '../../../core/format';
   import { useModel } from '../../state/context.svelte';
-  import Cover from './Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
+  import MediaRow from './MediaRow.svelte';
   // Another version of the same song takes the track's place: likes, playlists, history and stats stay.
   let { track }: { track: Track } = $props();
   const ui = useModel();
@@ -36,21 +36,15 @@
 <label class="search-field"><Icon name="search" size="s" /><input bind:value={query} placeholder={ui.t('search.placeholder')} aria-label={ui.t('search.placeholder')} autocomplete="off" enterkeyhint="search" /></label>
 <div class="results" aria-busy={loading}>
   {#each options as item (item.id)}
-    <button class="result" disabled={busy} onclick={() => pick(item)}><span class="art"><Cover artwork={item.artwork} /></span><span class="text"><strong>{item.title}</strong><small>{item.artist.name}</small></span><span class="meta"><small>{sourceOf(item)}</small><small>{formatTime(item.duration)}</small></span></button>
+    {#snippet meta()}<span class="meta"><small>{sourceOf(item)}</small><small>{formatTime(item.duration)}</small></span>{/snippet}
+    <MediaRow artwork={item.artwork} title={item.title} subtitle={item.artist.name} trailing={meta} disabled={busy} onclick={() => pick(item)} />
   {/each}
   {#if !options.length}<p class="hint empty">{ui.t(loading ? 'common.loading' : failed ? 'search.failed' : 'search.empty')}</p>{/if}
 </div>
 <style>
-  .hint { font-size: calc(var(--font-size-sm) * var(--font-scale)); color: var(--color-text-muted); line-height: var(--line-height-body); margin-bottom: var(--space-3); }
-  .search-field { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-size); padding: 0 var(--space-3); margin-bottom: var(--space-3); border-radius: var(--radius-m); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); color: var(--color-text-muted); }
-  .search-field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--color-text); font-size: calc(var(--font-size-m) * var(--font-scale)); }
+  .hint { margin-bottom: var(--space-3); }
+  .search-field { margin-bottom: var(--space-3); }
   .results { display: grid; gap: var(--space-1); }
-  .result { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--track-height); padding: 0 var(--space-2); border-radius: var(--radius-s); text-align: start; }
-  .result:hover:not(:disabled) { background: var(--color-surface-2); }
-  .art { display: block; width: var(--cover-row); height: var(--cover-row); border-radius: var(--radius-s); flex-shrink: 0; overflow: hidden; }
-  .text { flex: 1; min-width: 0; display: grid; }
-  .text strong, .text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .text strong { font-size: calc(var(--font-size-m) * var(--font-scale)); }
   small { color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .meta { display: grid; justify-items: end; gap: var(--space-1); flex-shrink: 0; font-variant-numeric: tabular-nums; }
   .empty { text-align: center; padding: var(--space-4) 0; }

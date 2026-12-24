@@ -1,10 +1,7 @@
 <script lang="ts">
   import { useModel } from '../../state/context.svelte';
-  import Button from '../../components/common/Button.svelte';
   import PlaylistCard from '../../components/library/PlaylistCard.svelte';
-  import TrackRow from '../../components/library/TrackRow.svelte';
   import { layout } from '../../state/layout.svelte';
-  import VirtualList from '../../components/library/VirtualList.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   import Icon from '../../icons/Icon.svelte';
   import Cover from '../../components/library/Cover.svelte';
@@ -12,6 +9,9 @@
   import Stats from './Stats.svelte';
   import { albums, artists, isLocal } from '../../components/library/library-groups';
   import type { Track } from '../../../core/types';
+  import SegmentedControl from '../../components/common/SegmentedControl.svelte';
+  import MediaRow from '../../components/library/MediaRow.svelte';
+  import TrackList from '../../components/library/TrackList.svelte';
   const ui = useModel();
   let { tab }: { tab?: 'playlists' | 'history' | 'downloaded' | 'local' | 'stats' } = $props();
   let statsOn = $derived(!!ui.api.stats && ui.settings.values.listeningStats === true);
@@ -53,16 +53,16 @@
   {:else if selected === 'stats'}
   <Stats />
   {:else}
-  <p class="subtitle">{ui.t('library.subtitle')}</p>
+  <p class="subtitle">{selected === 'playlists' ? ui.t('library.playlistCount', { count: playlists.length }) : ui.count(tracks.length)}</p>
   {#if selected === 'downloaded' && pending}<p class="cache-hint">{ui.t('offline.pending', { count: pending })}</p>{/if}
   {#if selected === 'local' && localTracks.length}
-    <div class="segments" role="tablist">{#each ['albums', 'artists', 'tracks'] as view}<button role="tab" aria-selected={localView === view} class:active={localView === view} onclick={() => localView = view as typeof localView}>{ui.t(`library.${view}`)}</button>{/each}</div>
+    <div class="views"><SegmentedControl tabs label={ui.t('library.local')} value={localView} options={['albums', 'artists', 'tracks'].map(view => ({ value: view, label: ui.t(`library.${view}`) }))} onchange={view => localView = view as typeof localView} /></div>
     {#if localView === 'albums'}{#if localAlbums.length}<div class="card-grid">{#each localAlbums as album (album.id)}<AlbumCard {album} />{/each}</div>{:else}<p class="cache-hint">{ui.t('library.noAlbums')}</p>{/if}
-    {:else if localView === 'artists'}<div class="artist-list">{#each localArtists as item (item.artist.id)}<button class="artist-row" onclick={() => ui.nav.go({ name: 'artist', id: item.artist.id })}><span class="artist-art"><Cover artwork={item.artist.artwork} round /></span><span class="card-copy"><strong>{item.artist.name}</strong><span>{ui.count(item.tracks)}{item.albums ? ` · ${ui.t('library.albumCount', { count: item.albums })}` : ''}</span></span><Icon name="chevron-right" size="s" /></button>{/each}</div>
-    {:else}<VirtualList items={tracks} itemKey={t => t.id}>{#snippet children(track, index)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(tracks.map(t => t.id), index)} />{/snippet}</VirtualList>{/if}
+    {:else if localView === 'artists'}{#snippet chevron()}<Icon name="chevron-right" size="s" />{/snippet}{#each localArtists as item (item.artist.id)}<MediaRow round artwork={item.artist.artwork} title={item.artist.name} subtitle={`${ui.count(item.tracks)}${item.albums ? ` · ${ui.t('library.albumCount', { count: item.albums })}` : ''}`} trailing={chevron} onclick={() => ui.nav.go({ name: 'artist', id: item.artist.id })} />{/each}
+    {:else}<TrackList {tracks} />{/if}
   {:else if selected === 'playlists' && playlists.length}<div class="card-grid">{#each playlists as playlist}<PlaylistCard {playlist} />{/each}</div>
-  {:else if tracks.length}<VirtualList items={tracks} itemKey={t => t.id}>{#snippet children(track, index)}<TrackRow {track} active={ui.player?.trackId === track.id} onplay={() => ui.play(tracks.map(t => t.id), index)} />{/snippet}</VirtualList>
-  {:else}<EmptyState title={ui.t('library.empty')} description={ui.t('library.emptySub')} /><Button wide onclick={() => ui.nav.go({ name: 'import', source: selected === 'local' || selected === 'downloaded' ? 'local' : 'sc' })}>{ui.t('import.title')}</Button>{/if}
+  {:else if tracks.length}<TrackList {tracks} />
+  {:else}<EmptyState title={ui.t('library.empty')} description={ui.t('library.emptySub')} action={ui.t('import.title')} onaction={() => ui.nav.go({ name: 'import', source: selected === 'local' || selected === 'downloaded' ? 'local' : 'sc' })} />{/if}
   {/if}
 </section>
 <style>
@@ -86,11 +86,6 @@
   .section-card strong { font-size: calc(var(--font-size-m) * var(--font-scale)); overflow-wrap: anywhere; }
   @media (min-width: 1100px) { .sections { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .section-card:last-child:nth-child(odd) { grid-column: auto; display: flex; align-items: flex-start; } .section-card:last-child:nth-child(odd) .section-icon { margin: 0 0 var(--space-1) calc(-1 * var(--space-3)); } }
   .recent { margin-top: var(--space-6); }
-  .segments { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); padding: var(--space-1); border-radius: var(--radius-full); background: var(--color-surface-1); }
-  .segments button { flex: 1; min-height: calc(var(--touch-size) - var(--space-2)); border-radius: var(--radius-full); color: var(--color-text-muted); font-weight: var(--font-weight-medium); }
-  .segments button.active { background: var(--color-surface-3); color: var(--color-text); }
-  .artist-list { display: grid; gap: var(--space-1); }
-  .artist-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; text-align: start; }
-  .artist-art { width: var(--cover-row); height: var(--cover-row); flex-shrink: 0; border-radius: var(--radius-full); overflow: hidden; }
+  .views { margin-bottom: var(--space-5); }
   .subtitle { color: var(--color-text-muted); font-size: calc(var(--font-size-m) * var(--font-scale)); margin-bottom: var(--space-6); }
 </style>

@@ -6,10 +6,14 @@
   import { syncCategories } from '../../core/sync/engine';
   import { showCode } from '../../core/sync/merge';
   import Button from '../components/common/Button.svelte';
+  import CodeOutput from '../components/common/CodeOutput.svelte';
+  import SwitchRow from '../components/common/SwitchRow.svelte';
+  import JoinForm from './JoinForm.svelte';
+  import SettingsSection from './SettingsSection.svelte';
   // Settings → device sync: pairing by code, the linked devices, "continue here".
   const ui = useModel();
   let current = $state<SyncState | undefined>(ui.api.sync?.getSnapshot());
-  let entering = $state(false), code = $state(''), clock = $state(Date.now());
+  let entering = $state(false), clock = $state(Date.now());
   onMount(() => {
     const sync = ui.api.sync; if (!sync) return;
     const unsubscribe = sync.subscribe(value => { current = value; if (value.linked && !value.joining) entering = false; });
@@ -25,13 +29,11 @@
   const when = (time: number) => new Date(time).toLocaleString(String(ui.settings.values.language) === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 {#if ui.api.sync && current}{@const sync = ui.api.sync}
-<section class="settings-section" data-testid="sync">
-  <header><h2>{ui.t('sync.title')}</h2></header>
-  <p class="hint">{ui.t('sync.hint')}</p>
+<SettingsSection bare title={ui.t('sync.title')} hint={ui.t('sync.hint')} testid="sync">
   {#if current.linked}
     <h3 id="sync-categories">{ui.t('sync.categories')}</h3>
-    <div class="group categories" role="group" aria-labelledby="sync-categories">
-      {#each syncCategories as category}{@const on = current.categories[category] !== false}<button class="category" role="switch" aria-checked={on} onclick={() => sync.setCategory(category, !on)}><span>{ui.t(`sync.category.${category}`)}</span><span class="switch" class:on><i></i></span></button>{/each}
+    <div class="group" role="group" aria-labelledby="sync-categories">
+      {#each syncCategories as category (category)}<SwitchRow label={ui.t(`sync.category.${category}`)} checked={current.categories[category] !== false} onchange={on => sync.setCategory(category, on)} />{/each}
     </div>
     <div class="group">
       <div class="device"><div><strong>{current.device.name}</strong><small>{ui.t('sync.thisDevice')}</small></div></div>
@@ -53,40 +55,23 @@
     {#if current.connecting}<p class="hint">{ui.t('sync.connecting')}</p>{/if}
   {/if}
   {#if current.linking && 'code' in current.linking}
-    <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><PairingQr code={current.linking.code} /><output aria-label={ui.t('sync.showCode')}>{showCode(current.linking.code)}</output><small>{remaining(current.linking.until)}</small>
+    <div class="pairing" role="status"><p>{ui.t('sync.codeHint')}</p><PairingQr code={current.linking.code} /><CodeOutput label={ui.t('sync.showCode')} value={showCode(current.linking.code)} /><small>{remaining(current.linking.until)}</small>
       <Button variant="ghost" wide onclick={() => sync.stopCode()}>{ui.t('common.cancel')}</Button></div>
   {:else if entering}
-    <form class="pairing" onsubmit={event => { event.preventDefault(); void sync.join(code); }}>
-      <label for="sync-code">{ui.t('sync.codeInput')}</label>
-      <PairingQr oncode={value => { code = value; }} /><input id="sync-code" autocomplete="off" spellcheck="false" maxlength="9" placeholder="K7M2-9QXP" bind:value={code} />
-      {#if current.joining && 'error' in current.joining}<p role="alert">{ui.t(current.joining.error)}</p>{/if}
-      <Button wide type="submit" disabled={!!current.joining && 'busy' in current.joining}>{ui.t(current.joining && 'busy' in current.joining ? 'sync.joining' : 'sync.join')}</Button>
-      <Button variant="ghost" wide onclick={() => entering = false}>{ui.t('common.cancel')}</Button>
-    </form>
+    <JoinForm cancel={ui.t('common.cancel')} oncancel={() => entering = false} />
   {:else}
-    {#if current.linking && 'error' in current.linking}<p role="alert">{ui.t(current.linking.error)}</p>{/if}
+    {#if current.linking && 'error' in current.linking}<p class="error-text" role="alert">{ui.t(current.linking.error)}</p>{/if}
     <div class="buttons">
       <Button variant="secondary" wide onclick={() => { void sync.showCode(); }}>{ui.t(current.linked ? 'sync.addDevice' : 'sync.showCode')}</Button>
-      {#if !current.linked}<Button variant="secondary" wide onclick={() => { entering = true; code = ''; }}>{ui.t('sync.enterCode')}</Button>
+      {#if !current.linked}<Button variant="secondary" wide onclick={() => { entering = true; }}>{ui.t('sync.enterCode')}</Button>
       {:else}<Button variant="ghost" wide onclick={() => sync.leave()}>{ui.t('sync.leave')}</Button>{/if}
     </div>
   {/if}
-</section>
+</SettingsSection>
 {/if}
 <style>
   h3 { color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .06em; margin: var(--space-4) 0 var(--space-2); }
-  .category { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: calc(var(--touch-size) + var(--space-2)); text-align: start; font-size: calc(var(--font-size-sm) * var(--font-scale)); border-bottom: var(--border-width) solid var(--color-border); }
-  .category:last-child { border-bottom: 0; }
-  .category:focus:not(:focus-visible) { outline: none; }
-  .switch { position: relative; flex: none; width: var(--switch-width); height: var(--switch-height); background: var(--color-surface-3); border-radius: var(--radius-full); }
-  .switch i { position: absolute; left: var(--switch-inset); top: var(--switch-inset); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-full); background: var(--color-text-muted); transition: transform var(--motion-general-duration) var(--motion-general-easing); }
-  .switch.on { background: var(--color-accent); }
-  .switch.on i { background: var(--color-on-accent); transform: translateX(calc(var(--switch-width) - var(--switch-knob) - var(--switch-inset) * 2)); }
-
-  .settings-section { margin-bottom: var(--space-6); }
-  header { margin-bottom: var(--space-3); }
-  h2 { font-size: calc(var(--font-size-m) * var(--font-scale)); font-weight: var(--font-weight-semibold); }
-  .hint { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); margin-bottom: var(--space-3); }
+  .hint { margin-bottom: var(--space-3); }
   .group { background: var(--color-surface-1); border-radius: var(--radius-m); padding: 0 var(--space-4); margin-bottom: var(--space-3); }
   .device { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--touch-size) + var(--space-4)); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--color-border); }
   .device:last-child { border-bottom: 0; }
@@ -98,10 +83,7 @@
   .dot.online { background: var(--color-accent); }
   .empty { padding: var(--space-3) 0; margin: 0; }
   .pairing { display: grid; gap: var(--space-3); margin-bottom: var(--space-3); }
-  .pairing p, .pairing label, .pairing small { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
+  .pairing p, .pairing small { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .pairing small { text-align: center; }
-  output { display: block; padding: var(--space-4); text-align: center; font-size: calc(var(--font-size-xl) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); font-family: var(--font-family-mono, ui-monospace, monospace); background: var(--color-surface-2); border-radius: var(--radius-m); user-select: all; }
-  #sync-code { min-height: var(--touch-size); padding: 0 var(--space-3); border-radius: var(--radius-m); border: var(--border-width) solid var(--color-border); background: var(--color-surface-2); color: var(--color-text); font-size: calc(var(--font-size-l) * var(--font-scale)); letter-spacing: var(--letter-spacing-heading); text-transform: uppercase; }
-  [role='alert'] { color: var(--color-danger); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
 </style>

@@ -2,7 +2,7 @@
   import { useModel } from '../../state/context.svelte';
   import { formatTime } from '../../../core/format';
   import Button from '../../components/common/Button.svelte';
-  import Cover from '../../components/library/Cover.svelte';
+  import MediaRow from '../../components/library/MediaRow.svelte';
   const ui = useModel();
   let result = $derived(ui.importJob?.result);
   let variants = $state<number | null>(null);
@@ -24,7 +24,7 @@
     <section class="issues" data-testid="import-uncertain"><h3>{ui.t('import.uncertain', { count: result.uncertain.filter(issue => !issue.resolved).length })}</h3>
       {#if result.uncertain.some(issue => !issue.resolved)}<button class="text-action" onclick={() => result?.uncertain.forEach((issue, index) => { if (!issue.resolved) ui.api.imports.resolve(index, issue.candidateId ?? null); })}>{ui.t('import.acceptAll')}</button>{/if}
       {#each result.uncertain as issue, index}{@const candidate = ui.api.library.getTrack(issue.candidateId ?? '')}<div class="issue"><p class="eyebrow">{ui.t('import.original')}</p><strong>{issue.original.title}</strong><p>{issue.original.artist} · {issue.original.duration ? formatTime(issue.original.duration) : '—'}</p>
-        {#if candidate}<div class="candidate"><span class="art"><Cover artwork={candidate.artwork} /></span><div><small>{ui.t('import.replacement')}</small><strong>{candidate.title}</strong><p>{candidate.artist.name} · {formatTime(candidate.duration)} · {ui.t(`source.${candidate.sources[0]?.kind ?? 'sc'}`)}</p></div></div>{/if}
+        {#if candidate}<div class="candidate"><small>{ui.t('import.replacement')}</small><MediaRow artwork={candidate.artwork} title={candidate.title} subtitle={`${candidate.artist.name} · ${formatTime(candidate.duration)} · ${ui.t(`source.${candidate.sources[0]?.kind ?? 'sc'}`)}`} /></div>{/if}
         {#if !issue.resolved}<div class="decisions"><button class="text-action" onclick={() => ui.api.imports.resolve(index, issue.candidateId ?? null)}>{ui.t('import.correct')}</button><button class="text-action" onclick={() => variants = variants === index ? null : index}>{ui.t('import.other')}</button><button class="text-action" onclick={() => ui.api.imports.resolve(index, null)}>{ui.t('import.skip')}</button></div>
           {#if variants === index}<div class="variants">{#each issue.alternatives ?? [] as id}{@const alternative = ui.api.library.getTrack(id)}{#if alternative}<button class="text-action" onclick={() => { ui.api.imports.resolve(index, id); variants = null; }}>{alternative.artist.name} — {alternative.title}</button>{/if}{/each}<button class="text-action" onclick={() => manual(index, 'uncertain')}>{ui.t('import.findManually')}</button></div>{/if}
         {:else}<p>{ui.t(`import.${issue.resolved}`)}</p>{/if}
@@ -43,10 +43,8 @@
   .collections button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); text-align: start; min-height: var(--touch-size); padding: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface-1); }
   .collections span { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
   .issue { padding: var(--space-4) 0; border-bottom: var(--border-width) solid var(--color-border); overflow-wrap: anywhere; }
-  strong { display: block; font-size: calc(var(--font-size-m) * var(--font-scale)); }
-  .candidate { display: flex; gap: var(--space-3); padding: var(--space-3); background: var(--color-surface-1); border-radius: var(--radius-m); margin-top: var(--space-3); }
-  .candidate > div { min-width: 0; }
-  .art { width: var(--cover-row); height: var(--cover-row); flex-shrink: 0; }
+  .issue > strong, .collections strong { display: block; font-size: calc(var(--font-size-m) * var(--font-scale)); }
+  .candidate { padding: var(--space-3) var(--space-3) 0; background: var(--color-surface-1); border-radius: var(--radius-m); margin-top: var(--space-3); }
   small { font-size: calc(var(--font-size-xs) * var(--font-scale)); color: var(--color-text-muted); }
   .decisions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
   .variants { display: grid; }

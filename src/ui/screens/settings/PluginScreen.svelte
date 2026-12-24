@@ -5,6 +5,8 @@
   import EmptyState from '../../components/common/EmptyState.svelte';
   import Icon from '../../icons/Icon.svelte';
   import type { PluginNode, PluginScreen } from '../../../core/plugins/types';
+  import ScreenHeader from '../../components/common/ScreenHeader.svelte';
+  import SwitchRow from '../../components/common/SwitchRow.svelte';
   /** A plugin's own screen: its data drawn with the app's components, style and colours. */
   let { id }: { id: string } = $props();
   const ui = useModel();
@@ -27,21 +29,19 @@
     {:else if node.type === 'text'}<p class:muted={node.muted}>{node.text}</p>
     {:else if node.type === 'row'}{#if node.action}<button class="row" disabled={busy} onclick={() => act(node.action!)}><span><strong>{node.title}</strong>{#if node.subtitle}<small>{node.subtitle}</small>{/if}</span><Icon name="chevron-right" size="s" /></button>{:else}<div class="row"><span><strong>{node.title}</strong>{#if node.subtitle}<small>{node.subtitle}</small>{/if}</span></div>{/if}
     {:else if node.type === 'button'}<div class="button"><Button wide variant={node.variant === 'secondary' ? 'secondary' : undefined} disabled={busy} onclick={() => act(node.action)}>{node.title}</Button></div>
-    {:else if node.type === 'toggle'}<button class="row" role="switch" aria-checked={node.value} disabled={busy} onclick={() => act(node.action, !node.value)}><span><strong>{node.label}</strong></span><span class="switch" class:on={node.value}><i></i></span></button>
+    {:else if node.type === 'toggle'}<SwitchRow label={node.label} checked={node.value} disabled={busy} onchange={value => act(node.action, value)} />
     {:else if node.type === 'input'}<label class="field"><span>{node.label}</span><input value={node.value} placeholder={node.placeholder} disabled={busy} onchange={event => act(node.action, event.currentTarget.value)} /></label>
     {:else if node.type === 'empty'}<p class="muted center">{node.text}</p>{/if}
   {/each}
 {/snippet}
 <section class="screen" aria-label={screen?.title ?? plugin?.manifest.name ?? ''} data-plugin-screen={id}>
-  <header class="screen-header"><button class="icon-button" aria-label={ui.t('nav.back')} onclick={() => ui.nav.back()}><Icon name="chevron-left" /></button><h1>{screen?.title ?? plugin?.manifest.name ?? ''}</h1><span></span></header>
+  <ScreenHeader title={screen?.title ?? plugin?.manifest.name ?? ''} />
   {#if screen}{@render nodes(screen.content)}
   {:else}<EmptyState title={ui.t(plugin?.status === 'running' ? 'plugins.noScreen' : 'plugins.notRunning')} description={plugin?.manifest.name ?? id} />{/if}
 </section>
 <style>
   .screen { --content-width: var(--form-width); }
-  h1 { font-size: calc(var(--font-size-xl) * var(--font-scale)); }
   p { font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); margin: var(--space-3) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .muted { color: var(--color-text-muted); }
   .center { text-align: center; margin: var(--space-8) 0; }
   .section { margin: var(--space-5) 0; }
   h2 { font-size: calc(var(--font-size-m) * var(--font-scale)); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); }
@@ -55,8 +55,4 @@
   .button { margin: var(--space-3) 0; }
   .field { display: grid; gap: var(--space-1); margin: var(--space-3) 0; font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .field input { min-height: var(--touch-size); padding: 0 var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-s); background: var(--color-bg); color: var(--color-text); }
-  .switch { position: relative; flex-shrink: 0; width: var(--switch-width); height: var(--switch-height); background: var(--color-surface-3); border-radius: var(--radius-full); }
-  .switch i { position: absolute; left: var(--switch-inset); top: var(--switch-inset); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-full); background: var(--color-text-muted); transition: transform var(--motion-general-duration) var(--motion-general-easing); }
-  .switch.on { background: var(--color-accent); }
-  .switch.on i { background: var(--color-on-accent); transform: translateX(calc(var(--switch-width) - var(--switch-knob) - var(--switch-inset) * 2)); }
 </style>

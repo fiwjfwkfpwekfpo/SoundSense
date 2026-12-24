@@ -4,6 +4,8 @@
   import Cover from '../../components/library/Cover.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   import type { StatsRange, StatsReport } from '../../../core/library/stats';
+  import SegmentedControl from '../../components/common/SegmentedControl.svelte';
+  import MediaRow from '../../components/library/MediaRow.svelte';
   const ui = useModel();
   const ranges: StatsRange[] = ['week', 'month', 'year', 'all'];
   let range = $state<StatsRange>((ui.nav.view.statsRange as StatsRange) ?? 'year');
@@ -37,8 +39,9 @@
     return list;
   });
 </script>
+{#snippet bars(items: readonly { kind: string; seconds: number }[], total: number, name: (kind: string) => string)}<div class="bars">{#each items as item (item.kind)}<div class="bar"><span>{name(item.kind)}</span><span class="track"><span style:width={`${percent(item.seconds, total)}%`}></span></span><span class="value">{percent(item.seconds, total)}%</span></div>{/each}</div>{/snippet}
 <div class="stats" data-testid="stats">
-  <div class="segments" role="tablist">{#each ranges as value}<button role="tab" aria-selected={range === value} class:active={range === value} onclick={() => range = value}>{ui.t(`stats.range.${value}`)}</button>{/each}</div>
+  <SegmentedControl tabs label={ui.t('library.stats')} value={range} options={ranges.map(value => ({ value, label: ui.t(`stats.range.${value}`) }))} onchange={value => range = value as StatsRange} />
   {#if !report || !report.seconds}
     <EmptyState title={ui.t('stats.empty')} description={ui.t('stats.emptySub')} />
   {:else}
@@ -52,7 +55,8 @@
     {#if topIds.length}
       <h2>{ui.t('stats.topTracks')}</h2>
       <ol class="rows">{#each report.topTracks as item}{@const value = track(item.id)}{#if value}
-        <li><button class="row" class:active={ui.player?.trackId === item.id} onclick={() => ui.play(topIds, topIds.indexOf(item.id))}><span class="rank">{topIds.indexOf(item.id) + 1}</span><span class="art"><Cover artwork={value.artwork} /></span><span class="copy"><strong>{value.title}</strong><span>{value.artist.name}</span></span><span class="plays">{ui.t('stats.times', { count: item.plays })}</span></button></li>
+        {#snippet leading()}<span class="rank">{topIds.indexOf(item.id) + 1}</span>{/snippet}{#snippet trailing()}<span class="plays">{ui.t('stats.times', { count: item.plays })}</span>{/snippet}
+        <li><MediaRow artwork={value.artwork} title={value.title} subtitle={value.artist.name} active={ui.player?.trackId === item.id} {leading} {trailing} onclick={() => ui.play(topIds, topIds.indexOf(item.id))} /></li>
       {/if}{/each}</ol>
     {/if}
     {#if report.topArtists.length}
@@ -64,14 +68,15 @@
     {#if report.topAlbums.length}
       <h2>{ui.t('stats.topAlbums')}</h2>
       <ol class="rows">{#each report.topAlbums as item, index}{@const value = track(item.trackId)}
-        <li class="row static"><span class="rank">{index + 1}</span><span class="art">{#if value}<Cover artwork={value.artwork} />{/if}</span><span class="copy"><strong>{item.title}</strong><span>{item.artist}</span></span><span class="plays">{ui.t('stats.times', { count: item.plays })}</span></li>
+        {#snippet leading()}<span class="rank">{index + 1}</span>{/snippet}{#snippet trailing()}<span class="plays">{ui.t('stats.times', { count: item.plays })}</span>{/snippet}
+        <li><MediaRow artwork={value?.artwork} title={item.title} subtitle={item.artist} {leading} {trailing} /></li>
       {/each}</ol>
     {/if}
     <h2>{ui.t('stats.sources')}</h2>
-    <div class="bars">{#each report.sources as item}<div class="bar"><span>{sourceName(item.kind)}</span><span class="track"><span style:width={`${percent(item.seconds, report.seconds)}%`}></span></span><span class="value">{percent(item.seconds, report.seconds)}%</span></div>{/each}</div>
+    {@render bars(report.sources, report.seconds, sourceName)}
     {#if report.devices.length > 1}
       <h2>{ui.t('stats.devices')}</h2>
-      <div class="bars">{#each report.devices as item}<div class="bar"><span>{deviceName(item.kind)}</span><span class="track"><span style:width={`${percent(item.seconds, report.seconds)}%`}></span></span><span class="value">{percent(item.seconds, report.seconds)}%</span></div>{/each}</div>
+      {@render bars(report.devices, report.seconds, deviceName)}
     {/if}
     <h2>{ui.t('stats.hours')}</h2>
     <div class="columns hours" aria-hidden="true">{#each report.hours as value, hour}<span class="column" title={`${hour}:00 · ${duration(value)}`}><span style:height={`${Math.max(value ? 4 : 0, value / hourPeak * 100)}%`}></span></span>{/each}</div>
@@ -87,10 +92,6 @@
 <style>
   .stats { display: grid; gap: var(--space-3); padding-bottom: var(--space-6); }
   h2 { margin-top: var(--space-5); font-size: calc(var(--font-size-l) * var(--font-scale)); }
-  .hint { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
-  .segments { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); padding: var(--space-1); border-radius: var(--radius-full); background: var(--color-surface-1); }
-  .segments button { flex: 1; min-height: calc(var(--touch-size) - var(--space-2)); border-radius: var(--radius-full); color: var(--color-text-muted); font-weight: var(--font-weight-medium); }
-  .segments button.active { background: var(--color-surface-3); color: var(--color-text); }
   .totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
   .total { display: grid; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-m); background: var(--color-surface-1); min-width: 0; }
   .total.wide { grid-column: 1 / -1; background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-1)); }
@@ -99,13 +100,8 @@
   @media (min-width: 700px) { .totals { grid-template-columns: repeat(4, minmax(0, 1fr)); } .total.wide { grid-column: auto; } .total.wide strong { font-size: calc(var(--font-size-xl) * var(--font-scale)); } }
   .total span { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .rows { display: grid; gap: var(--space-1); list-style: none; padding: 0; margin: 0; }
-  .row { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2) 0; text-align: start; }
-  .row.active strong { color: var(--color-accent); }
   .rank { width: var(--space-6); flex-shrink: 0; text-align: center; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
-  .art { width: var(--cover-row); height: var(--cover-row); flex-shrink: 0; border-radius: var(--radius-s); overflow: hidden; }
-  .copy { display: grid; flex: 1; min-width: 0; }
-  .copy strong, .copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .copy span, .plays { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
+  .plays { color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .plays { flex-shrink: 0; font-variant-numeric: tabular-nums; }
   .artists { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--cover-row) * 1.6), 1fr)); gap: var(--space-4) var(--space-3); }
   .artist { display: grid; justify-items: center; gap: var(--space-1); min-width: 0; text-align: center; }

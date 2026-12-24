@@ -12,6 +12,7 @@
   import type { AppearanceAxis, MotionGroup, StyleToken } from './schema';
   import { parsePack } from './validate';
   import { runPreview } from './motion/runtime';
+  import Slider from '../components/common/Slider.svelte';
   let { axis: requestedAxis }: { axis: AppearanceAxis } = $props();
   // Select callbacks outlive this panel while its nested sheet is mounted.
   const axis = untrack(() => requestedAxis);
@@ -96,7 +97,7 @@
     </div>
     {#if axis !== 'style'}<div class="provenance"><span>{ui.t(`appearance.source.${axis === 'colors' ? ui.appearance.selection.colors.source : ui.appearance.selection.motion.common.source}`)}</span><button onclick={() => ui.settings.set(choiceKey(axis), 'auto')}>{ui.t('appearance.restore')}</button></div>{/if}
     {#if axis === 'motion'}
-      <label class="speed" for="motion-speed"><span>{ui.t('appearance.speed')}<output>{Number(ui.settings.values.motionSpeed).toFixed(1)}×</output></span><input id="motion-speed" type="range" min={appearanceSchema.speed.min} max={appearanceSchema.speed.max} step={appearanceSchema.speed.step} value={Number(ui.settings.values.motionSpeed)} oninput={event => ui.settings.set('motionSpeed', Number(event.currentTarget.value))} /></label>
+      <label class="speed" for="motion-speed"><span>{ui.t('appearance.speed')}<output>{Number(ui.settings.values.motionSpeed).toFixed(1)}×</output></span><Slider id="motion-speed" min={appearanceSchema.speed.min} max={appearanceSchema.speed.max} step={appearanceSchema.speed.step} value={Number(ui.settings.values.motionSpeed)} oninput={value => ui.settings.set('motionSpeed', value)} /></label>
       {#each motionGroups as group}<section class="motion-group"><div class="group-heading"><h3>{ui.t(`appearance.group.${group}`)}</h3><button class="play-preview icon-button" aria-label={ui.t('appearance.previewGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => { const node = previewNodes[group]; if (node) runPreview(node, group); }}><Icon name="play" size="s" /></button></div><Select label={ui.t('appearance.groupPreset', { group: ui.t(`appearance.group.${group}`) })} value={String(ui.settings.values[groupKey(group)])} options={[{ value: 'auto', label: ui.t('appearance.inherit') }, ...Object.keys(motions).map(id => ({ value: id, label: ui.t(`appearance.motion.${id}`) })), ...(ui.settings.values[customKey('motion')] ? [{ value: 'custom', label: ui.t('appearance.custom') }] : [])]} onchange={value => ui.settings.set(groupKey(group), value)} /><small>{ui.t(`appearance.source.${ui.appearance.selection.motion.groups[group].source}`)} · {ui.t(`appearance.effectName.${ui.appearance.groups[group].effect}`)}</small>{#if ui.settings.values[groupKey(group)] !== 'auto'}<button class="restore-group" aria-label={ui.t('appearance.restoreGroup', { group: ui.t(`appearance.group.${group}`) })} onclick={() => ui.settings.set(groupKey(group), 'auto')}>{ui.t('appearance.inherit')}</button>{/if}<div class="preview-stage"><div class="motion-sample" data-motion-group={group} use:preview={group}>{#if group === 'waveform'}<div class="sample-wave">{#each [12, 22, 34, 18, 42, 28, 44, 20, 30, 38, 16, 24] as size}<i style:height={`${size}px`}></i>{/each}</div>{:else if group === 'cover'}<div class="sample-cover"></div>{:else if group === 'lyrics'}<strong>{ui.t('appearance.sampleLyrics')}</strong>{:else if group === 'player'}<div class="sample-player"><i></i><span>▶</span></div>{:else}<strong>{ui.track?.title ?? ui.t('appearance.sampleTitle')}</strong>{/if}</div></div></section>{/each}
     {/if}
     <div class="tools"><Button variant="secondary" onclick={edit}>{ui.t('appearance.edit')}</Button><Button variant="secondary" onclick={exportPack}>{ui.t('appearance.export')}</Button></div>
@@ -107,7 +108,7 @@
       <div class="palette-editor">{#each paletteRoles as role}<div class="palette-role"><label for={`hex-${role}`}>{role}</label><input class="swatch" type="color" aria-label={ui.t('appearance.pickColor', { role })} value={ui.appearance.colors.palette[role].slice(0, 7)} oninput={event => change('palette', role, event.currentTarget.value)} /><input id={`hex-${role}`} class="hex" aria-label={ui.t('appearance.hex', { role })} spellcheck="false" value={ui.appearance.colors.palette[role]} onchange={event => change('palette', role, event.currentTarget.value)} /></div>{/each}</div>
       <div class="scheme"><span>{ui.t('appearance.scheme')}</span><Select label={ui.t('appearance.scheme')} value={ui.appearance.colors.scheme} options={['dark', 'light'].map(value => ({ value, label: ui.t(`appearance.scheme.${value}`) }))} onchange={value => apply({ ...pack, scheme: value })} /></div>
     {:else if axis === 'style'}
-      {#each editableStyle as key}{@const definition = styleTokens[key]}<label class="token" for={`token-${key}`}><span>{ui.t(`appearance.token.${key}`)}{#if definition.type === 'number'}<output>{ui.appearance.style.tokens[key]}</output>{/if}</span>{#if definition.type === 'font'}<input id={`token-${key}`} type="text" value={String(ui.appearance.style.tokens[key])} onchange={event => change('tokens', key, event.currentTarget.value)} />{:else}<input id={`token-${key}`} type="range" min={definition.min} max={definition.max} step={definition.step ?? (definition.max <= 2 ? .01 : 1)} value={Number(ui.appearance.style.tokens[key])} oninput={event => change('tokens', key, Number(event.currentTarget.value))} />{/if}</label>{/each}
+      {#each editableStyle as key}{@const definition = styleTokens[key]}<label class="token" for={`token-${key}`}><span>{ui.t(`appearance.token.${key}`)}{#if definition.type === 'number'}<output>{ui.appearance.style.tokens[key]}</output>{/if}</span>{#if definition.type === 'font'}<input id={`token-${key}`} type="text" value={String(ui.appearance.style.tokens[key])} onchange={event => change('tokens', key, event.currentTarget.value)} />{:else}<Slider id={`token-${key}`} min={definition.min} max={definition.max} step={definition.step ?? (definition.max <= 2 ? .01 : 1)} value={Number(ui.appearance.style.tokens[key])} oninput={value => change('tokens', key, value)} />{/if}</label>{/each}
     {:else}
       {#each motionGroups as group}
         <MotionGroupEditor {group} pack={ui.appearance.motion} onedit={apply} onerror={() => editor.error = ui.t('appearance.invalidEasing')} />
@@ -116,7 +117,7 @@
     <div class="tools"><Button variant="secondary" onclick={reset}>{ui.t('appearance.reset')}</Button><Button variant="secondary" onclick={exportPack}>{ui.t('appearance.export')}</Button></div>
     <label class="json-label" for={`json-${axis}`}>{ui.t('appearance.json')}</label><textarea id={`json-${axis}`} class="json" spellcheck="false" value={editor.draft} oninput={event => { editor.draft = event.currentTarget.value; try { apply(JSON.parse(editor.draft), true); } catch { editor.error = ui.t('appearance.invalid'); } }}></textarea>
   {/if}
-  {#if editor.error}<p class="error" role="alert">{editor.error}</p>{/if}
+  {#if editor.error}<p class="error-text error" role="alert">{editor.error}</p>{/if}
   <input class="sr-only" bind:this={fileInput} type="file" accept=".json,application/json" aria-label={ui.t('appearance.import')} onchange={importFile} /><Button variant="secondary" wide onclick={() => fileInput.click()}>{ui.t('appearance.import')}</Button>
 </div>
 <style>
@@ -145,7 +146,6 @@
   .token > span, .speed > span { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-sm); }
   .token output, .speed output { color: var(--color-text-muted); }
   .token input { width: 100%; font-size: var(--font-size-xs); }
-  input[type='range'] { width: 100%; margin: 0; padding: 0; }
   .motion-group { border-top: var(--border-width) solid var(--color-border); padding-block: var(--space-3); }
   h3 { font-size: var(--font-size-m); }
   .restore-group { display: block; color: var(--color-text-muted); text-decoration: underline; font-size: var(--font-size-xs); border-radius: var(--radius-s); }
@@ -160,5 +160,5 @@
   .sample-player span { margin-left: auto; color: var(--palette-accent); }
   .json-label { display: block; font-size: var(--font-size-sm); margin-bottom: var(--space-2); }
   .json { width: 100%; min-height: 180px; resize: vertical; font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-body); user-select: text; }
-  .error { color: var(--palette-danger); border: var(--border-width) solid var(--palette-danger); border-radius: var(--radius-s); padding: var(--space-3); margin-block: var(--space-3); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+  .error { border: var(--border-width) solid var(--color-danger); border-radius: var(--radius-s); padding: var(--space-3); margin-block: var(--space-3); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
 </style>
