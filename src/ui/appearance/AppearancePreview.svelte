@@ -21,7 +21,8 @@
   .heading > span { color: var(--palette-textMuted); font-size: 9px; }
   .featured { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 8px; background: var(--palette-cardHover); border-radius: calc(var(--radius-m) / 1.5); }
   .featured-art { width: 50px; height: 50px; border-radius: calc(var(--radius-s) / 1.5); overflow: hidden; flex-shrink: 0; }
-  .featured > div { min-width: 0; display: grid; gap: 3px; flex: 1; }
+  .featured > div { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; flex: 1; }
+  .featured small, .featured > div > span, .mini-text > span, .heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .featured strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .featured small { font-size: 8px; text-transform: uppercase; letter-spacing: .05em; color: var(--palette-textMuted); }
   .featured > div > span { font-size: 9px; color: var(--palette-textMuted); }
@@ -29,7 +30,7 @@
   .preview-bottom { margin-top: auto; }
   .mini { display: flex; align-items: center; gap: 9px; padding: 7px; background: var(--palette-cardBg); border-radius: calc(var(--radius-m) / 1.5); }
   .mini-art { width: 28px; height: 28px; border-radius: calc(var(--radius-s) / 1.5); flex-shrink: 0; overflow: hidden; }
-  .mini-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .mini-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .mini-text strong { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mini-text > span { font-size: 8px; color: var(--palette-textMuted); }
   .progress { height: 2px; margin: 0 8px 7px; background: var(--palette-border); overflow: hidden; }

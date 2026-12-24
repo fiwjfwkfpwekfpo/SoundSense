@@ -17,7 +17,7 @@
   function enqueue(next: boolean) { ui.api.player.enqueue(track.id, next); ui.notify(next ? 'track.willPlayNext' : 'track.enqueued'); }
   function download() {
     const offline = ui.api.offline, had = track.downloaded;
-    if (offline) void (had ? offline.remove(track.id) : offline.download(track)).then(() => ui.notify(had ? 'track.removeDownload' : 'offline.queued')).catch(() => ui.notify('offline.failed'));
+    if (offline) void (had ? offline.remove(track.id) : offline.download(track)).then(() => ui.notify(had ? 'offline.removed' : 'offline.queued')).catch(() => ui.notify('offline.failed'));
     else { ui.api.library.setDownloaded(track.id, !had); if (!had) ui.notify('track.downloaded'); }
   }
   function run(command: string) {

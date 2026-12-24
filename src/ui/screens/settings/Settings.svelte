@@ -33,10 +33,11 @@
   let sections = $derived(ui.contributions('settingsSections').map(item => ({ ...item, definitions: visible.filter(definition => definition.section === item.section) }))
     .filter(item => tabOf(item.section) === tab && item.definitions.some(definition => !definition.disabled)));
   let needle = $derived(query.trim().toLocaleLowerCase());
+  const available = (key: string) => ({ background: !!ui.api.playbackPower, soundPresets: ui.api.capabilities?.soundProcessing !== false, yandex: !!ui.api.account, waveCache: !!ui.api.waveCache, offlineCache: !!ui.api.offline, diagnostics: !!ui.api.diagnostics } as Record<string, boolean>)[key] ?? true;
   let foundTabs = $derived(settingsTabs.filter(id => !needle || matches(ui.t(`settings.tab.${id}`), needle) || matches(ui.t(`settings.tab.${id}.hint`), needle)));
   let foundSettings = $derived(needle ? [
     ...visible.filter(definition => matches(ui.t(definition.label), needle) || (definition.hint && matches(ui.t(definition.hint), needle))).map(definition => ({ key: definition.key, label: definition.label, tab: tabOf(definition.section) })),
-    ...searchExtras.filter(item => matches(ui.t(item.label), needle)),
+    ...searchExtras.filter(item => available(item.key) && matches(ui.t(item.label), needle)),
   ].slice(0, 30) : []);
   function openTab(id: SettingsTab, key?: string) {
     direction = 'forward'; tab = id; opened = true;

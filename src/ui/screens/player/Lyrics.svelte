@@ -213,7 +213,7 @@
   .lyrics { container-type: inline-size; }
   .paired { display: grid; gap: var(--space-2); }
   @container (min-width: 640px) { .paired { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-inline: var(--space-4); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
   .tools button { min-height: var(--touch-size); padding-inline: var(--space-2); }
   .offset { display: inline-flex; align-items: center; border-radius: var(--radius-full); background: var(--color-surface-2); touch-action: none; user-select: none; -webkit-user-select: none; }
   .tools .offset button { min-width: var(--touch-size); padding-inline: 0; }

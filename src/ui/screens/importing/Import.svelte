@@ -148,7 +148,7 @@
   .collections label.chosen { border-color: var(--color-accent); }
   .collections input { flex-shrink: 0; width: var(--space-5); height: var(--space-5); accent-color: var(--color-accent); }
   .collections small { display: block; color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); }
-  .destination { margin: var(--space-6) 0 var(--space-4); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
+  .destination { margin: var(--space-6) 0 var(--space-4); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); font-size: calc(var(--font-size-sm) * var(--font-scale)); }
   .destination > span { flex: none; }
   progress { width: 100%; height: var(--space-2); accent-color: var(--color-accent); margin: var(--space-5) 0; }
   progress::-webkit-progress-bar { background: var(--color-surface-2); border-radius: var(--radius-full); }

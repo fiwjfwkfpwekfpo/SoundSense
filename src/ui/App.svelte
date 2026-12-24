@@ -26,7 +26,6 @@
   import SideNav from './components/navigation/SideNav.svelte';
   import TitleBar from './components/navigation/TitleBar.svelte';
   import { desktop } from '../platform/system/desktop';
-  import { isDesktop } from '../platform/system/desktop';
   import { layout } from './state/layout.svelte';
   import ActionSheets from './components/sheets/ActionSheets.svelte';
   import { closeWindow } from './state/window-close';
