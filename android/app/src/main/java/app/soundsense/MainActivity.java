@@ -11,6 +11,7 @@ import app.soundsense.plugins.PlaybackPowerPlugin;
 import app.soundsense.plugins.StateStorePlugin;
 import app.soundsense.plugins.SystemUiPlugin;
 import app.soundsense.plugins.UpdateInstallerPlugin;
+import app.soundsense.window.SquareCorners;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import android.webkit.RenderProcessGoneDetail;
@@ -63,7 +64,10 @@ public class MainActivity extends BridgeActivity {
         ViewCompat.requestApplyInsets(getBridge().getWebView());
         PlaybackDiagnostics.init(this);
     }
+    private final SquareCorners corners = new SquareCorners(this);
     private boolean rendererGone = false;
-    @Override public void onResume() { super.onResume(); MainThreadWatchdog.start(); if (rendererGone) { rendererGone = false; recreate(); } }
-    @Override public void onPause() { MainThreadWatchdog.stop(); super.onPause(); }
+    @Override public void onResume() { super.onResume(); MainThreadWatchdog.start(); corners.start(); if (rendererGone) { rendererGone = false; recreate(); } }
+    @Override public void onPause() { MainThreadWatchdog.stop(); corners.stop(); super.onPause(); }
+    /** Capacitor destroys the WebView here. */
+    @Override public void onDetachedFromWindow() { if (!corners.replacing()) super.onDetachedFromWindow(); }
 }
