@@ -13,6 +13,7 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.ContentMetadata;
+import androidx.media3.datasource.cache.ContentMetadataMutations;
 import androidx.test.core.app.ApplicationProvider;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -252,6 +253,45 @@ public final class MusicCacheTest {
         assertEquals(uri, cache.offlineUri(ID));
         assertEquals(other, cache.streamUri(ID));
         assertWholeTrack(cache.source(ID, true), cache.offlineUri(ID));
+    }
+
+    private void dropLengths() { for (String key : cache.store().getKeys()) try { cache.store().applyContentMetadataMutations(key, new ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH)); } catch (Exception error) { throw new AssertionError(error); } }
+    private long unknownLengths() { return cache.store().getKeys().stream().filter(key -> ContentMetadata.getContentLength(cache.store().getContentMetadata(key)) == C.LENGTH_UNSET).count(); }
+
+    @Test public void completeCopyWithoutLengthsPlaysOffline() throws Exception {
+        String uri = playlist(1000);
+        cache.touch(ID, uri); cache.stream(ID, uri);
+        await("complete download", () -> cache.offlineUri(ID) != null, 10_000);
+        dropLengths();
+        int requests = cdn.requests.size();
+        assertWholeTrack(cache.source(ID, true), uri);
+        assertEquals(requests, cdn.requests.size());
+        assertEquals("reading restores the lengths", 0, unknownLengths());
+    }
+
+    @Test public void copyWithMissingPartIsGivenUpAndStreamedAgain() throws Exception {
+        String uri = playlist(1000);
+        cache.touch(ID, uri); cache.stream(ID, uri);
+        await("complete download", () -> cache.offlineUri(ID) != null, 10_000);
+        cache.store().removeResource(plain(FakeCdn.segment("/a/t1", 3)));
+        try { assertWholeTrack(cache.source(ID, true), uri); fail("A missing part must fail"); } catch (MusicCache.MissingBytes expected) {}
+        cache.damaged(ID);
+        assertNull(cache.offlineUri(ID));
+        String fresh = playlist(2000);
+        cache.touch(ID, fresh); cache.stream(ID, fresh);
+        await("complete download", () -> cache.offlineUri(ID) != null, 10_000);
+        assertWholeTrack(cache.source(ID, true), cache.offlineUri(ID));
+    }
+
+    @Test public void repairDuringDownloadLeavesNoUnknownLengths() throws Exception {
+        cdn.throttled.put("/a/t1", 256L * 1024);
+        String uri = playlist(1000);
+        cache.touch(ID, uri); cache.stream(ID, uri);
+        await("three segments", () -> cdn.count(FakeCdn.segment("/a/t1", 3)) > 0, 10_000);
+        cache.repairTruncated(ID);
+        await("complete download", () -> cache.offlineUri(ID) != null, 20_000);
+        assertEquals(0, unknownLengths());
+        assertWholeTrack(cache.source(ID, true), uri);
     }
 
     @Test public void progressiveFileIsDownloadedInFull() throws Exception {

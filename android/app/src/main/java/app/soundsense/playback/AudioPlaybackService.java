@@ -306,6 +306,7 @@ public class AudioPlaybackService extends Service {
                     stream.setMediaSource(new DefaultMediaSourceFactory(MusicCache.get(AudioPlaybackService.this).source(target.trackId, true)).createMediaSource(MediaItem.fromUri(complete)));
                     stream.seekTo(resumeAt); stream.prepare(); stream.setPlayWhenReady(resumePlaying); report(target); return;
                 }
+                if (target.offline && StreamRetryPolicy.missing(error)) MusicCache.get(AudioPlaybackService.this).damaged(target.trackId);
                 PlaybackDiagnostics.record("stream.failed", target.trackId, error.getErrorCodeName(), target.failureReason, status);
                 // A failed player cannot be started: a hand-off must not switch to it.
                 target.ready = false; if (inEnvelope(target)) interruptEnvelope(null); if (target == armedTo) disarm("failed");

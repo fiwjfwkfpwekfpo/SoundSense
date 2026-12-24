@@ -139,11 +139,14 @@ public final class MusicCache {
         return exact;
     }
     private static long now() { return System.nanoTime() / 1_000_000; }
-    public CacheDataSource.Factory source(String id, boolean offline) {
+    /** Offline sources read a complete copy; use {@link #verify} for one that may still have gaps. */
+    public CacheDataSource.Factory source(String id, boolean offline) { return source(id, offline, offline ? end(id) : null); }
+    private CacheDataSource.Factory verify(String id) { return source(id, true, PlaceholderDataSource.FACTORY); }
+    private CacheDataSource.Factory source(String id, boolean offline, DataSource.Factory local) {
         Map<String, String> headers = new HashMap<>();
         synchronized (this) { JSONObject record = entries.optJSONObject(id), saved = record == null ? null : record.optJSONObject("headers"); if (saved != null) for (String key : new String[] {"User-Agent", "Referer", "Origin"}) { String value = saved.optString(key, ""); if (!value.isEmpty()) headers.put(key, value); } }
         return new CacheDataSource.Factory().setCache(cache).setCacheWriteDataSinkFactory(new CacheDataSink.Factory().setCache(cache).setFragmentSize(FRAGMENT)).setCacheKeyFactory(spec -> key(id, spec.uri, offline))
-            .setUpstreamDataSourceFactory(offline ? PlaceholderDataSource.FACTORY : strict(id, new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
+            .setUpstreamDataSourceFactory(offline ? local : strict(id, new DefaultHttpDataSource.Factory().setUserAgent(headers.containsKey("User-Agent") ? headers.get("User-Agent") : "SoundSense").setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(20000)))
             // Playback must not wait for the low-priority downloader holding a
             // cache span. Downloaders use createDataSourceForDownloading(),
             // which applies blocking independently of this playback flag.
@@ -243,6 +246,34 @@ public final class MusicCache {
             @Override public void close() throws java.io.IOException { remaining = C.LENGTH_UNSET; ended = null; source.close(); }
         };
     }
+    /** A complete copy lacks bytes the player asked for: it has to be streamed again. */
+    public static final class MissingBytes extends java.io.IOException { MissingBytes() { super("Offline copy is incomplete"); } }
+    /**
+     * Stands in for the network behind a complete copy. A file stored without its length sends the reader here
+     * after its last byte: that is the end of the file, and the cache then remembers the length.
+     */
+    private DataSource.Factory end(String id) {
+        return () -> new DataSource() {
+            private Uri uri;
+            @Override public void addTransferListener(TransferListener listener) {}
+            @Override public long open(DataSpec spec) throws java.io.IOException {
+                if (spec.length != C.LENGTH_UNSET || spec.position <= 0 || cache.getCachedBytes(key(id, spec.uri, true), 0, spec.position) != spec.position) throw new MissingBytes();
+                uri = spec.uri; return 0;
+            }
+            @Override public int read(byte[] buffer, int offset, int size) { return size == 0 ? 0 : C.RESULT_END_OF_INPUT; }
+            @Override public Uri getUri() { return uri; }
+            @Override public void close() { uri = null; }
+        };
+    }
+    /** Stops offering an unreadable copy, so the next resolve streams the track. Called from the audio thread: the index is written elsewhere. */
+    public void damaged(String id) {
+        synchronized (this) {
+            JSONObject record = entries.optJSONObject(id); if (record == null || !"complete".equals(record.optString("state"))) return;
+            try { record.put("state", "partial").put("progress", 0); } catch (org.json.JSONException ignored) {}
+        }
+        PlaybackDiagnostics.record("offline.damaged", id, null, null, null);
+        try { streams.execute(() -> { save(); changed(); }); } catch (java.util.concurrent.RejectedExecutionException closed) { /* Released. */ }
+    }
     /**
      * The waveform found this track's cached copy shorter than the track (an older cut connection). Forget the
      * stored length so the missing part is fetched again, and stop treating the copy as complete.
@@ -255,6 +286,10 @@ public final class MusicCache {
             if (record != null && "complete".equals(record.optString("state"))) try { record.put("state", "partial").put("progress", 0); refetch = record.optString("uri", null); manual = record.optBoolean("manual"); } catch (Exception ignored) {}
         }
         PlaybackDiagnostics.record("offline.truncated", id, null, null, null);
+        // A download under way has already passed some of these files: it starts over to learn their lengths again.
+        String current;
+        synchronized (streamLock) { current = streaming != null && id.equals(streamId) ? streamUri : ""; if (!current.isEmpty()) streamUri = ""; }
+        if (!current.isEmpty()) stream(id, current);
         save(); changed();
         // A download that only looked complete is fetched again (the bytes already cached are kept).
         if (refetch != null && !refetch.isEmpty()) enqueue(id, refetch, manual);
@@ -358,7 +393,8 @@ public final class MusicCache {
         try {
             boolean fill; synchronized (this) { if (!current(id, token)) return; fill = !wifiOnly || unmetered(); runningId = id; }
             // A full listen may already be complete on a metered connection. Verify cached bytes without requesting more.
-            downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), source(id, !fill)) : new ProgressiveDownloader(MediaItem.fromUri(uri), source(id, !fill));
+            CacheDataSource.Factory bytes = fill ? source(id, false) : verify(id);
+            downloader = uri.contains(".m3u8") ? new HlsDownloader(MediaItem.fromUri(uri), bytes) : new ProgressiveDownloader(MediaItem.fromUri(uri), bytes);
             synchronized (this) { if (!current(id, token)) return; running = downloader; entries.getJSONObject(id).put("state", "downloading"); }
             changed(); final long[] report = { 0 };
             downloader.download((length, downloaded, percent) -> {

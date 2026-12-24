@@ -1,5 +1,6 @@
 package app.soundsense.playback;
 
+import app.soundsense.cache.MusicCache;
 import androidx.media3.common.C;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
@@ -13,9 +14,14 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 final class StreamRetryPolicy extends DefaultLoadErrorHandlingPolicy {
     StreamRetryPolicy() { super(12); }
     @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
-        if (finalStatus(info.exception)) return C.TIME_UNSET;
+        if (finalStatus(info.exception) || missing(info.exception)) return C.TIME_UNSET;
         long base = super.getRetryDelayMsFor(info);
         return base == C.TIME_UNSET ? base : Math.min(8000, 1000L * info.errorCount);
+    }
+    /** The offline copy has a gap: waiting does not fill it. */
+    static boolean missing(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) if (cause instanceof MusicCache.MissingBytes) return true;
+        return false;
     }
     /** A client error other than a timeout or rate limit: the same request will not succeed. */
     static boolean finalStatus(Throwable error) {
