@@ -1,5 +1,12 @@
 # Изменения SoundSense для ПК
 
+## 1.7.0 — 25 декабря 2026
+
+- Добавлен режим «Диджей» (бета): подходящие треки сводятся по битам. <!-- en: Added DJ mode (beta): matching tracks are mixed beat to beat. -->
+- Добавлен подбор следующего трека для перехода при перемешивании. <!-- en: Added choosing the next track for a transition on shuffle. -->
+- Добавлена перемотка к готовому переходу вместо пропуска трека. <!-- en: Added jumping to a ready transition instead of skipping the track. -->
+- Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой. <!-- en: Fixed silence in the crossfade of tracks with a nearly silent ending. -->
+
 ## 1.6.4 — 24 декабря 2026
 
 - Добавлен поиск плейлистов по музыкальным сервисам. <!-- en: Added playlist search across music services. -->

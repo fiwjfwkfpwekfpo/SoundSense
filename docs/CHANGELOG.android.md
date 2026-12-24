@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.7.0 — 25 декабря 2026
+
+- Исправлено зависание скачанных треков без интернета. <!-- en: Fixed downloaded tracks getting stuck without internet. -->
+- Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой. <!-- en: Fixed silence in the crossfade of tracks with a nearly silent ending. -->
+
 ## 1.6.5 — 24 декабря 2026
 
 - Небольшие изменения UI. <!-- en: Small UI changes. -->
