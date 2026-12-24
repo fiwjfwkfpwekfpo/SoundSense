@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createManifest } from '../../../../scripts/release/manifest.mjs';
-import { readPlatformNotes, readReleaseNotes } from '../../../../scripts/release/release-notes.mjs';
+import { readPlatformHistory, readPlatformNotes, readReleaseHistory, readReleaseNotes } from '../../../../scripts/release/release-notes.mjs';
 import { createUpdates, UPDATE_CONTEXT } from '../../../../src/core/updates/updates';
 import type { UpdateArtifact, UpdateManifest, UpdatePlatform } from '../../../../src/core/updates/updates';
 
@@ -67,5 +67,32 @@ describe('platform release manifests', () => {
     const generated = JSON.parse(readFileSync(new URL('../../../../src/core/updates/release-notes.json', import.meta.url), 'utf8'));
     expect(generated).toEqual(readReleaseNotes(generated.version));
     expect(readPlatformNotes('## 1.0.0\n- Добавлено. <!-- en: Added. -->', '2.0.0')).toEqual({ ru: [], en: [] });
+  });
+
+  it('keeps earlier versions in the history and leaves unreleased ones out', () => {
+    const changelog = [
+      '# Изменения', '## 1.10.0 — 24 декабря 2026', '- Не выпущено.',
+      '## 1.9.1 — 23 декабря 2026', '- Исправлено меню. <!-- en: Fixed the menu. -->', '- Без перевода.',
+      '## 1.9.0 — 6 ноября 2026 (бета)', '- Добавлено меню.',
+      '## 1.8.0 — 5 мая 2026 (бета и стабильный)', '- Обновлено меню.',
+      '## Ранние этапы — до 1.8.0', '- Начало.',
+    ].join('\n');
+    expect(readPlatformHistory(changelog, '1.9.1')).toEqual([
+      { version: '1.9.1', date: '2026-12-23', beta: false, ru: ['Исправлено меню.', 'Без перевода.'], en: ['Fixed the menu.', 'Без перевода.'] },
+      { version: '1.9.0', date: '2026-11-06', beta: true, ru: ['Добавлено меню.'], en: ['Добавлено меню.'] },
+      { version: '1.8.0', date: '2026-05-05', beta: false, ru: ['Обновлено меню.'], en: ['Обновлено меню.'] },
+    ]);
+    expect(() => readPlatformNotes(changelog, '1.9.1')).toThrow('add an English translation');
+  });
+
+  it('generates the history from both changelogs up to the current version', () => {
+    const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'));
+    const history = read('src/core/updates/release-history.json'), current = read('src/core/updates/release-notes.json');
+    expect(history).toEqual(readReleaseHistory(current.version));
+    for (const platform of ['android', 'desktop'] as const) {
+      const dates = history[platform].map((item: { date: string }) => item.date);
+      expect(dates).toEqual([...dates].sort().reverse());
+      if (current[platform].ru.length) expect(history[platform][0]).toMatchObject({ version: current.version, ...current[platform] });
+    }
   });
 });
