@@ -10,8 +10,11 @@
   import { useModel } from '../../state/context.svelte';
   import { motionTransition, miniDrop, rememberMiniPlayer, miniPlayerRelease } from '../../appearance/motion/runtime';
   import Cover from '../library/Cover.svelte';
+  import MixCover from '../library/MixCover.svelte';
+  import { mixStatus } from '../../state/mix';
   import { loadArtwork } from '../../../platform/storage/artwork';
   const ui = useModel();
+  let mix = $derived(mixStatus(ui));
   let resolving = $derived(!!ui.player?.resolving);
   let loading = $state(false);
   $effect(() => { if (!resolving) { loading = false; return; } const timer = setTimeout(() => loading = true, 150); return () => clearTimeout(timer); });
@@ -63,7 +66,7 @@
 {#if ui.track && ui.player}
   <div class="mini-viewport" use:miniDrop role="group" aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}><div bind:this={card} class="mini" use:rememberMiniPlayer role="group" aria-label={ui.t('player.title')} data-testid="mini-player" onclickcapture={event => { if (suppressClick && event.detail !== 0) { event.preventDefault(); event.stopPropagation(); } }}>
     <button class="info" aria-label={ui.t('player.open')} onclick={event => { if (event.detail === 0 || !suppressClick) ui.nav.open('player'); }}>
-      <span class="art"><Cover artwork={ui.track.artwork} animate={false} /></span><span class="text">{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-content" data-motion-content><strong data-title-text data-title={ui.track.title} aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}</span></span></span>{/key}</span>
+      <span class="art"><Cover artwork={ui.track.artwork} animate={false} /><MixCover /></span><span class="text">{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-content" data-motion-content><strong data-title-text data-title={ui.track.title} aria-label={ui.track.title}>{ui.track.title}</strong><span role={loading ? 'status' : undefined}>{loading ? ui.t('player.loading') : ui.track.artist.name}{#if mix}<i class="mix" class:mixing={mix.mixing}>{mix.text}</i>{/if}</span></span></span>{/key}</span>
     </button>
     <PlayerButton command="toggle" size="s" />
     <PlayerButton command="like" size="s" />
@@ -78,7 +81,9 @@
   .mini-viewport { --mini-seek-height: 24px; position: relative; height: calc(var(--mini-height) + var(--mini-seek-height) - var(--space-2)); overflow: hidden; border-radius: var(--radius-m); touch-action: none; }
   .mini { position: relative; height: 100%; display: flex; align-items: center; border-radius: var(--radius-m); padding: var(--space-2) var(--space-2) var(--mini-seek-height); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); overflow: hidden; box-shadow: var(--shadow-nav); touch-action: none; will-change: transform; }
   .info { display: flex; align-items: center; gap: var(--space-3); text-align: start; min-width: 0; flex: 1; min-height: var(--touch-size); }
-  .art { width: var(--cover-mini); height: var(--cover-mini); border-radius: var(--radius-s); flex-shrink: 0; }
+  .mix { font-style: normal; } .mix::before { content: '·'; margin: 0 var(--space-1); }
+  .mixing { color: var(--color-accent); }
+  .art { position: relative; width: var(--cover-mini); height: var(--cover-mini); border-radius: var(--radius-s); flex-shrink: 0; }
   .text { position: relative; display: block; min-width: 0; flex: 1; }
   .title-motion { display: block; width: 100%; }
   .title-content { display: flex; flex-direction: column; gap: var(--space-1); width: 100%; }

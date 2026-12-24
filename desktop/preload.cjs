@@ -34,7 +34,7 @@ contextBridge.exposeInMainWorld('soundsenseDesktop', {
     onChange(listener) { const handler = (_event, value) => listener(value); ipcRenderer.on('cache:change', handler); return () => ipcRenderer.removeListener('cache:change', handler); },
   },
   ...(ipcRenderer.sendSync('dj:supported') === true ? { dj: {
-    state: check => call('dj:state', check), download: () => call('dj:download'), cancel: () => call('dj:cancel'), remove: () => call('dj:remove'),
+    state: (light, check) => call('dj:state', light, check), download: light => call('dj:download', light), cancel: () => call('dj:cancel'), remove: () => call('dj:remove'),
     known: ids => call('dj:known', ids), profile: (id, vocals) => call('dj:profile', id, vocals),
     onChange(listener) { const handler = (_event, value) => listener(value); ipcRenderer.on('dj:change', handler); return () => ipcRenderer.removeListener('dj:change', handler); },
   } } : {}),

@@ -336,7 +336,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (mix) { audio.mix!(outgoing, active, mix); diagnostics?.record('player', 'mix', { trackId: from, next: to, at: mix.at, start: mix.from, seconds: mix.seconds, ratio: mix.ratio, cost: mix.cost }); }
     else if (audio.crossfade) audio.crossfade(outgoing, active, seconds, position); else { audio.gain(active, 0); audio.start(active, position); }
     prepared = to; nextPrepared = ''; overlapEnd = performance.now() + seconds * 1000; syncLoop(); skipped = 0;
-    publish({ ...state, currentIndex: index, trackId: to, position, crossfade: { from, to, progress: 0, duration: seconds, fromPosition: state.position, toPosition: position }, transition: { id: ++transitionId, kind: 'crossfade', from, to, duration: seconds * 1000, direction: 1 } });
+    publish({ ...state, currentIndex: index, trackId: to, position, crossfade: { from, to, ...(mix ? { beats: mix.seconds / mix.beat } : {}), progress: 0, duration: seconds, fromPosition: state.position, toPosition: position }, transition: { id: ++transitionId, kind: 'crossfade', from, to, duration: seconds * 1000, direction: 1 } });
   }
   function tick() {
     const now = performance.now(), elapsed = Math.max(0, (now - lastTick) / 1000); lastTick = now;

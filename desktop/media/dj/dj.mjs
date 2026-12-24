@@ -31,7 +31,7 @@ export function createDj({ paths, music, fetch, fork, onChange }) {
   function start() {
     clearTimeout(idle); if (worker) return worker;
     const child = worker = fork(join(here, 'dj-worker.mjs'));
-    child.on('spawn', () => { try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* Normal priority then. */ } });
+    child.on('spawn', () => { try { setPriority(child.pid, constants.priority.PRIORITY_LOW); } catch { /* Normal priority then. */ } });
     child.on('message', ({ id, value, error }) => { const job = waiting.get(id); waiting.delete(id); if (error) job?.reject(new Error(error)); else job?.resolve(value); });
     child.on('exit', () => { if (worker === child) stop(); });
     return child;
@@ -61,23 +61,25 @@ export function createDj({ paths, music, fetch, fork, onChange }) {
       await write(id, value); return value;
     });
   }
-  let works;
+  let works, lite;
+  /** The light variant uses only the beat network. */
+  async function select(light) { if (light === lite) return; lite = light; works = undefined; await models.select(light ? ['beat.onnx'] : ['beat.onnx', 'vocals.onnx']); }
   /** Whether the networks can run on this computer at all; asked once per start. */
-  const usable = () => works ??= queue(() => ask([], { task: 'check' })).then(() => true, () => false);
+  const usable = () => works ??= queue(() => ask([], { task: 'check', light: lite })).then(() => true, () => false);
   /** `check` starts the networks, so it is asked for only while the mode is on. */
-  const state = async check => { const value = await models.state(); return check && value.phase === 'ready' && !await usable() ? { ...value, phase: 'unsupported' } : value; };
+  const state = async (light, check) => { await select(light); const value = await models.state(); return check && value.phase === 'ready' && !await usable() ? { ...value, phase: 'unsupported' } : value; };
   const available = async id => !!RUNTIME && await models.ready() && await usable() && (await music.source(id)).available;
   return {
     supported: !!RUNTIME,
-    state, async download() { const done = await models.download(); works = undefined; onChange(await state(true)); return done; }, cancel: () => models.cancel(),
+    state, async download(light) { await select(light); const done = await models.download(); works = undefined; onChange(await state(light, true)); return done; }, cancel: () => models.cancel(),
     async remove() { stop(); await models.remove(); },
     /** Profiles that are ready, without starting an analysis. */
     async known(ids) { const found = {}; for (const id of ids) { const value = await read(String(id)); if (value) found[id] = value; } return found; },
     /** @param {string} id @param {'head' | 'tail'} [vocals] the end where the voice matters */
     async profile(id, vocals) {
-      id = String(id); if (!await available(id)) return null;
+      id = String(id); if (lite === undefined || !await available(id)) return null;
       try {
-        const base = await profile(id); if (!vocals || !base.beat || base[vocals].vocal) return base;
+        const base = await profile(id); if (!vocals || lite || !base.beat || base[vocals].vocal) return base;
         return await queue(async () => {
           const current = await read(id), bars = current[vocals]; if (bars.vocal) return current;
           const bar = current.beat * 4, from = vocals === 'head' ? current.start : Math.max(current.start, current.end - VOCAL_TAIL), to = vocals === 'head' ? Math.min(current.end, current.start + VOCAL_HEAD) : current.end;

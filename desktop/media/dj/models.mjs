@@ -3,7 +3,8 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 /*
- * The two neural networks of the DJ mode are downloaded when the mode is turned on. A broken
+ * The neural networks of the DJ mode are downloaded when the mode is turned on: both, or in the
+ * light variant only the one that finds beats. A broken
  * download continues where it stopped; a file is used only after its size and SHA-256 match.
  */
 const ADDRESS = 'https://github.com/fiwjfwkfpwekfpo/SoundSense/releases/download/v1.7.0/';
@@ -14,15 +15,15 @@ export const MODELS = [
 const RETRIES = 5, PROGRESS_EVERY = 250;
 
 /** @param {{ directory: string, fetch: typeof globalThis.fetch, onChange?: (state: object) => void, models?: { name: string, size: number, sha256: string }[], address?: string, pause?: number }} options */
-export function createModels({ directory, fetch, onChange = () => {}, models = MODELS, address = ADDRESS, pause = 3000 }) {
-  const total = models.reduce((sum, model) => sum + model.size, 0);
+export function createModels({ directory, fetch, onChange = () => {}, models: all = MODELS, address = ADDRESS, pause = 3000 }) {
+  let models = all, total = 0;
   let phase = 'missing', done = 0, running, controller, checked;
   const file = model => join(directory, model.name), size = path => stat(path).then(info => info.size, () => 0);
   const state = () => ({ phase, bytes: phase === 'ready' ? total : done, total });
   const change = next => { phase = next; onChange(state()); };
   /** Files keep their final name only after the hash was checked, so the size is enough at start. */
   const check = () => checked ??= (async () => {
-    let ready = true; done = 0;
+    let ready = true; done = 0; total = models.reduce((sum, model) => sum + model.size, 0);
     for (const model of models) { if (await size(file(model)) === model.size) done += model.size; else { ready = false; done += Math.min(model.size, await size(`${file(model)}.part`)); } }
     if (phase !== 'loading') phase = ready ? 'ready' : 'missing';
   })();
@@ -48,6 +49,8 @@ export function createModels({ directory, fetch, onChange = () => {}, models = M
     await rename(part, file(model));
   }
   return {
+    /** The files that are needed now; the others stay where they are. */
+    async select(names) { const next = all.filter(model => names.includes(model.name)); if (next.length === models.length) return; await this.cancel(); models = next; checked = undefined; },
     async state() { await check(); return state(); },
     async ready() { await check(); return phase === 'ready'; },
     download() {

@@ -5,10 +5,13 @@
   import PlayerButton from './PlayerButton.svelte';
   import IconButton from '../common/IconButton.svelte';
   import Cover from '../library/Cover.svelte';
+  import MixCover from '../library/MixCover.svelte';
+  import { mixStatus } from '../../state/mix';
   import VolumeControl from './VolumeControl.svelte';
   import { formatTime } from '../../../core/format';
   // Wide desktop window: the player as a bar under the content (like Yandex Music / Spotify).
   const ui = useModel();
+  let mix = $derived(mixStatus(ui));
   // Seek by press-and-drag: the line follows the pointer, the actual seek happens on release.
   let preview = $state<number | null>(null), dragging = $state(false);
   let shown = $derived(preview != null && ui.track ? preview * ui.track.duration : ui.position);
@@ -45,8 +48,8 @@
   <div class="strip">{@render timeline(ui.track)}</div>
   <div class="row">
   <div class="now">
-    <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}</button>
-    <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}</small></span></span>{/key}</button>
+    <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}<MixCover /></button>
+    <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}{#if mix}<span class="mix" class:mixing={mix.mixing}>{mix.text}</span>{/if}</small></span></span>{/key}</button>
     <PlayerButton command="like" size="s" />
   </div>
   <div class="center">
@@ -72,8 +75,10 @@
   .bar { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-4); border-radius: var(--radius-l); background: var(--color-surface-2); border: var(--border-width) solid var(--color-border); box-shadow: var(--shadow-nav); backdrop-filter: blur(var(--blur-nav)); }
   .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1.2fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); min-height: var(--mini-height); }
   .now { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-  .art { width: calc(var(--mini-height) - var(--space-2)); height: calc(var(--mini-height) - var(--space-2)); flex-shrink: 0; border-radius: var(--radius-s, var(--radius-m)); overflow: hidden; }
+  .art { position: relative; width: calc(var(--mini-height) - var(--space-2)); height: calc(var(--mini-height) - var(--space-2)); flex-shrink: 0; border-radius: var(--radius-s, var(--radius-m)); overflow: hidden; }
   .text { display: grid; min-width: 0; text-align: start; }
+  .mix::before { content: '·'; margin: 0 var(--space-1); }
+  .mixing { color: var(--color-accent); }
   .art-motion { display: block; width: 100%; height: 100%; }
   .title-motion, .title-inner { display: grid; min-width: 0; }
   .text strong, .text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

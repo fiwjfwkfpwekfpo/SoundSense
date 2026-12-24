@@ -136,8 +136,8 @@ function registerIpc() {
   handle('cache:preferred', ids => music.setPreferred(ids));
   handle('cache:source', id => music.source(id));
   if (dj.supported) {
-    handle('dj:state', check => dj.state(check === true));
-    handle('dj:download', () => dj.download());
+    handle('dj:state', (light, check) => dj.state(light === true, check === true));
+    handle('dj:download', light => dj.download(light === true));
     handle('dj:cancel', () => dj.cancel());
     handle('dj:remove', () => dj.remove());
     handle('dj:known', ids => dj.known(Array.isArray(ids) ? ids : []));

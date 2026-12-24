@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mixStatus } from '../../state/mix';
   import { onDestroy } from 'svelte';
   import { createSpring } from '../../appearance/motion/spring';
   import { gestureSpring, pointerSpeed } from '../../appearance/motion/drag';
@@ -21,6 +22,7 @@
   import VolumeControl from '../../components/player/VolumeControl.svelte';
   import { isDesktop } from '../../../platform/system/desktop';
   const ui = useModel();
+  let mix = $derived(mixStatus(ui));
   let beatEnabled = $derived(!!ui.appearance.groups.general.duration && (ui.settings.values.beatPulse || ui.settings.values.beatParticles));
   let beatVisuals = $derived(beatEnabled ? import('../../components/player/BeatVisuals.svelte') : undefined);
   let offlineEntry = $derived(ui.offlineState?.entries.find(entry => entry.id === ui.track?.id && entry.state === 'complete'));
@@ -127,6 +129,7 @@
           {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
           {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
         {/if}
+        {#if mix}<span class="dot"></span><span class:mixing={mix.mixing} data-testid="mix-status">{mix.text}</span>{/if}
       </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<PlayerButton surface command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} />{/each}</div></div>
       <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
       <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
@@ -173,6 +176,7 @@
   h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
   .artist { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
   .stream-source { display: flex; align-items: center; white-space: nowrap; overflow: hidden; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
+  .mixing { color: var(--color-accent); }
   .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
   .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }
   .side-actions :global(button) { background: var(--color-player-control-surface); border: var(--border-width) solid var(--color-player-control-border); }

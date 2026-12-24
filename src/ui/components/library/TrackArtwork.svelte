@@ -6,6 +6,7 @@
   import { createSpring } from '../../appearance/motion/spring';
   import { gestureSpring } from '../../appearance/motion/drag';
   import Cover from './Cover.svelte';
+  import MixCover from './MixCover.svelte';
   import type { Track } from '../../../core/types';
   import { loadArtwork } from '../../../platform/storage/artwork';
   let { dragX = 0, dragY = 0 }: { dragX?: number; dragY?: number } = $props();
@@ -92,7 +93,8 @@
     }
     if (untrack(() => swipe)) { horizontal.set(0); swipe = undefined; }
     const group = untrack(() => coverMotion);
-    if (!current || !group.duration || group.effect === 'none') { elapsed = 1; return; }
+    // A mix has a cover animation of its own (MixCover).
+    if (!current || !group.duration || group.effect === 'none' || untrack(() => ui.player?.crossfade?.beats)) { elapsed = 1; return; }
     const duration = group.duration;
     const easing = easingToCss(group.easing, group);
     const effect = untrack(() => coverEffect), dir = current.direction;
@@ -137,6 +139,7 @@
   {:else if old && coverEffect !== 'none'}
     <div class="outgoing" bind:this={outgoingElement} style:z-index={coverEffect === 'goo' ? 0 : 2}><Cover artwork={old.artwork} animate={false} full /></div>
   {/if}
+  <MixCover full />
   {#key burst?.id}{#if burst}
     <div class="like-burst" class:liked={burst.liked} bind:this={burstElement} data-testid="cover-like-burst" data-liked={burst.liked} aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />{#if burst.liked}<g class="rays">{#each Array(8) as _, i}<path d="M12 -1v-3" style:transform={`rotate(${i * 45 + 22.5}deg)`} />{/each}</g>{/if}</svg>

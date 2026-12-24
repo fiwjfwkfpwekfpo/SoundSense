@@ -9,7 +9,7 @@ import { audible, barLevels, findKey, fitGrid, localOffset, lowBand, peaks, rms 
  * sent before as chunks.
  */
 const RATE = 44100, BEAT_RATE = 22050, HOP = 441, WINDOW = 1500, BORDER = 6, SEGMENT = 343980;
-const TAIL = 75, HEAD = 80, THREADS = 4;
+const TAIL = 75, HEAD = 80, THREADS = 2;
 // Electron ends a process that asks for one very large block of memory, so buffers are not planned as a whole.
 const MEMORY = { enableCpuMemArena: false, enableMemPattern: false };
 let runtime; const sessions = new Map();
@@ -43,8 +43,8 @@ async function detectBeats(folder, audio) {
   }
   return peaks(beat, downbeat);
 }
-/** Both networks load here: a computer without the libraries they need says so before any track is read. */
-async function check(folder) { await session(folder, 'beat.onnx'); await session(folder, 'vocals.onnx'); return true; }
+/** The networks load here: a computer without the libraries they need says so before any track is read. */
+async function check(folder, light) { await session(folder, 'beat.onnx'); if (!light) await session(folder, 'vocals.onnx'); return true; }
 async function profile(folder, input) {
   const slow = await decode(input, ['-ac', '1', '-ar', String(BEAT_RATE)]);
   const length = slow.length / BEAT_RATE, { start, end } = audible(slow, BEAT_RATE), key = findKey(slow, BEAT_RATE);
@@ -71,6 +71,6 @@ let chunks = [];
 process.parentPort.on('message', async ({ data }) => {
   if (data.chunk) { chunks.push(data.chunk); return; }
   const input = Buffer.concat(chunks); chunks = [];
-  try { process.parentPort.postMessage({ id: data.id, value: await (data.task === 'check' ? check(data.folder) : data.task === 'vocals' ? vocals(data.folder, input, data) : profile(data.folder, input)) }); }
+  try { process.parentPort.postMessage({ id: data.id, value: await (data.task === 'check' ? check(data.folder, data.light) : data.task === 'vocals' ? vocals(data.folder, input, data) : profile(data.folder, input)) }); }
   catch (error) { process.parentPort.postMessage({ id: data.id, error: String(error?.message ?? error) }); }
 });

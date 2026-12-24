@@ -58,11 +58,13 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
   // Desktop only; the rows after the first appear when the mode is on.
   ...([['dj', false], ['djShuffle', true], ['djOrdered', true], ['djSkip', false]] as const).map(([key, value]) => ({ key, section: 'dj' as const, type: 'toggle' as const, default: value, sync: false, hidden: !desktop?.dj, beta: key === 'dj', label: `setting.${key}`, hint: `setting.${key}Hint`, since: '1.7.0' })),
+  { key: 'djMode', section: 'dj', type: 'select', default: 'full', sync: false, hidden: !desktop?.dj, label: 'setting.djMode', hint: 'setting.djModeHint', since: '1.7.1', options: [{ value: 'full', label: 'setting.djMode.full' }, { value: 'light', label: 'setting.djMode.light' }] },
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },
   { key: 'receivePrereleases', section: 'updates', type: 'toggle', default: false, sync: false, label: 'update.receivePrereleases', hint: 'update.receivePrereleasesHint' },
   { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, label: 'setting.plugins', hint: 'setting.pluginsHint' },
   { key: 'debugTools', section: 'debug', type: 'toggle', default: false, sync: false, label: 'setting.debugTools', hint: 'setting.debugToolsHint' },
   { key: 'debugWebView', section: 'debug', type: 'toggle', default: false, sync: false, hidden: isDesktop(), label: 'setting.debugWebView', hint: 'setting.debugWebViewHint' },
+  { key: 'debugDj', section: 'debug', type: 'toggle', default: false, sync: false, hidden: !desktop?.dj, label: 'setting.debugDj', hint: 'setting.debugDjHint' },
   { key: 'debugPanel', section: 'debug', type: 'toggle', default: false, sync: false, label: 'setting.debugPanel', hint: 'setting.debugPanelHint' },
   ...(['search', 'load', 'lyrics', 'net', 'player', 'cache', 'sync', 'errors', 'other'] as const).map(id => ({ key: `debugShow${id[0]!.toUpperCase()}${id.slice(1)}`, section: 'debug' as const, type: 'toggle' as const, default: ['search', 'load', 'lyrics', 'errors'].includes(id), sync: false, label: `debugShow.${id}` })),
   { key: 'debugPanelCorner', section: 'debug', type: 'text', default: 'bottom-right', sync: false, hidden: true, label: 'setting.debugPanel' },

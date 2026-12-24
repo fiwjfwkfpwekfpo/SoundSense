@@ -30,7 +30,8 @@ export interface QueueEntry { id: string; trackId: string; chosen?: boolean }
 export interface PlayerState {
   queue: readonly QueueEntry[]; currentIndex: number; trackId: string | null;
   position: number; playing: boolean; shuffle: boolean; repeat: RepeatMode;
-  crossfade?: { from: string; to: string; progress: number; duration: number; fromPosition: number; toPosition: number };
+  /** `beats`: length of a beat-matched overlap in beats; absent in an ordinary crossfade. */
+  crossfade?: { from: string; to: string; beats?: number; progress: number; duration: number; fromPosition: number; toPosition: number };
   transition?: { id: number; kind: 'manual' | 'crossfade'; from: string; to: string; duration: number; direction: 1 | -1 };
   resolving?: boolean; notice?: { id: number; key: 'player.fallback' | 'player.skipped' | 'player.alternative' | 'state.notDownloaded' | 'player.audioError' | `player.error.${PlaybackFailureReason}`; from?: SourceKind; to?: SourceKind };
   sleepTimer?: { remaining: number; endOfTrack: boolean; gain: number };

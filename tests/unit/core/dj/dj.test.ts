@@ -10,13 +10,13 @@ import type { Track } from '../../../../src/core/types';
 const LENGTH = 180, beat = .5, fill = (value: number, count: number) => Array.from({ length: count }, () => value);
 const profile = (tempo = beat): TrackProfile => ({ start: 0, end: LENGTH, beat: tempo, tonic: 0, minor: true, head: { first: 0, full: fill(1, 40), low: fill(.8, 40) }, tail: { first: LENGTH - 60, full: fill(1, Math.floor(60 / (tempo * 4))), low: fill(.8, Math.floor(60 / (tempo * 4))) } });
 /** Tracks "x…" match each other, all the others have a tempo of their own. */
-function setup(ids: string[], values: Record<string, boolean>) {
+function setup(ids: string[], values: Record<string, boolean | string>) {
   const tracks = new Map(ids.map(id => [id, { id, title: id, artist: { id, name: id }, duration: LENGTH, artwork: {}, liked: false, sources: [] } as unknown as Track]));
   const library = { getTrack: (id: string) => tracks.get(id), recordPlay() {}, getWaveform: async () => null } as unknown as LibraryApi;
   const settings = createSettings({ crossfade: 3, normalize: false, waveform: false, dj: true, djShuffle: true, djOrdered: true, djSkip: false, ...values });
-  const ready: DjModels = { phase: 'ready', bytes: 1, total: 1 }, asked: string[] = [];
+  const ready: DjModels = { phase: 'ready', bytes: 1, total: 1 }, asked: string[] = [], sides: unknown[] = [];
   const port: DjPort = { state: async () => ready, download: async () => true, cancel: async () => {}, remove: async () => {}, onChange: () => () => {}, known: async () => ({}),
-    async profile(id, side) { asked.push(id); const value = profile(id.startsWith('x') ? beat : .3 + .03 * ids.indexOf(id)); if (side) value[side] = { ...value[side], vocal: value[side].full.map(() => 0) }; return value; } };
+    async profile(id, side) { sides.push(side); asked.push(id); const value = profile(id.startsWith('x') ? beat : .3 + .03 * ids.indexOf(id)); if (side) value[side] = { ...value[side], vocal: value[side].full.map(() => 0) }; return value; } };
   const started: Partial<Record<AudioSlot, { at: number; position: number }>> = {}, mixes: number[] = [], fades: number[] = [];
   const audio: AudioEngine = {
     async prepare() {}, start(slot, position) { started[slot] = { at: performance.now(), position }; }, pause() {}, stop(slot) { delete started[slot]; }, seek(slot, position) { if (started[slot]) started[slot] = { at: performance.now(), position }; }, gain() {}, fadeOut() {}, dispose() {},
@@ -24,7 +24,7 @@ function setup(ids: string[], values: Record<string, boolean>) {
     crossfade(_from, to, seconds, position) { fades.push(seconds); this.start(to, position); }, mix(_from, to, mix) { mixes.push(mix.seconds); this.start(to, mix.from); },
   };
   const dj = createDj({ port, library, settings }), player = createPlayer(library, settings, audio, undefined, undefined, undefined, dj); dj.attach(player);
-  return { player, dj, mixes, fades, asked, current: () => player.getSnapshot().trackId, following: () => player.getSnapshot().queue[player.getSnapshot().currentIndex + 1]!.trackId };
+  return { player, dj, mixes, fades, asked, sides, current: () => player.getSnapshot().trackId, following: () => player.getSnapshot().queue[player.getSnapshot().currentIndex + 1]!.trackId };
 }
 describe('DJ mode', () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -58,5 +58,23 @@ describe('DJ mode', () => {
     player.play(['x1', 'x2', 'a']); await wait(2000); player.next();
     expect(current()).toBe('x1'); expect(player.getSnapshot().position).toBeGreaterThan(100); player.next(); await wait(500); expect(current()).toBe('x2');
     await wait(2000); player.next(); await wait(500); expect(current()).toBe('a'); player.dispose();
+  });
+  it('light: never asks for the voice network and still mixes at the edges', async () => {
+    const { player, dj, sides, mixes } = setup(['x1', 'x2'], { djMode: 'light' });
+    player.play(['x1', 'x2']); await wait(2000); expect(dj.plan('x1', 'x2')).not.toBeNull(); expect(sides.every(side => side === undefined)).toBe(true);
+    player.seek(LENGTH - 25); await wait(25_000); expect(mixes).toHaveLength(1); player.dispose();
+  });
+  it('reports a ready transition and plays a past one again', async () => {
+    const { player, dj, current } = setup(['x1', 'x2', 'a'], {});
+    player.play(['x1', 'x2', 'a']); await wait(2000); expect(dj.report()).toMatchObject({ activity: 'ready', known: 1, waiting: 2 });
+    player.seek(LENGTH - 45); await wait(45_000); expect(current()).toBe('x2'); expect(dj.report().mixes).toHaveLength(1);
+    expect(dj.replay('x1', 'x2')).toBe(true); expect(current()).toBe('x1'); expect(player.getSnapshot().position).toBeGreaterThan(100);
+    expect(dj.replay('x2', 'x1')).toBe(false); player.dispose();
+  });
+  it('starts mixing from a track that others fit when the playing one has no pair', async () => {
+    const { player, mixes, current, following } = setup(['a', 'b', 'c', 'x1', 'x2'], {});
+    player.play(['a', 'b', 'c', 'x1', 'x2']); player.setShuffle(true); await wait(3000);
+    expect(following()).toMatch(/^x/); player.next(); await wait(3000); expect(current()).toMatch(/^x/); expect(following()).toMatch(/^x/);
+    player.seek(LENGTH - 45); await wait(45_000); expect(mixes).toHaveLength(1); player.dispose();
   });
 });

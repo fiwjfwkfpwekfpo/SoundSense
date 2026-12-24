@@ -147,7 +147,7 @@ async function start() {
       disposePlatform = () => { previousDispose(); document.removeEventListener('visibilitychange', drain); void handle.then(subscription => subscription.remove()); };
     }
     const audioSettings = createAudioSettings(storage);
-    const dj = desktop?.dj && createDj({ port: desktop.dj, library, settings, diagnostics });
+    const dj = desktop?.dj && createDj({ port: desktop.dj, library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
     const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj);
     dj?.attach(player);
     const resolvedSource = new Map<string, string>();
