@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.6.5 — 24 декабря 2026
+
+- Небольшие изменения UI. <!-- en: Small UI changes. -->
+
 ## 1.6.4 — 24 декабря 2026
 
 - Добавлен поиск плейлистов по музыкальным сервисам. <!-- en: Added playlist search across music services. -->

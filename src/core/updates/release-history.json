@@ -1,6 +1,17 @@
 {
   "android": [
     {
+      "version": "1.6.5",
+      "date": "2026-12-24",
+      "beta": false,
+      "ru": [
+        "Небольшие изменения UI."
+      ],
+      "en": [
+        "Small UI changes."
+      ]
+    },
+    {
       "version": "1.6.4",
       "date": "2026-12-24",
       "beta": false,
