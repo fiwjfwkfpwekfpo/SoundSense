@@ -1,19 +1,33 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "android": {
     "ru": [
-      "Небольшие изменения интерфейса."
+      "Добавлен поиск плейлистов по музыкальным сервисам.",
+      "Добавлена история версий на экране обновлений.",
+      "Добавлена панель с журналом на вкладке «Дебаг».",
+      "Обновлены переключатели, ползунки и меню."
     ],
     "en": [
-      "Small interface changes."
+      "Added playlist search across music services.",
+      "Added version history on the updates screen.",
+      "Added a log panel on the Debug tab.",
+      "Updated switches, sliders and menus."
     ]
   },
   "desktop": {
     "ru": [
-      "Небольшие изменения интерфейса."
+      "Добавлен поиск плейлистов по музыкальным сервисам.",
+      "Добавлена история версий на экране обновлений.",
+      "Добавлена панель с журналом на вкладке «Дебаг».",
+      "Обновлены переключатели, ползунки и меню.",
+      "Исправлены эмодзи в названиях треков."
     ],
     "en": [
-      "Small interface changes."
+      "Added playlist search across music services.",
+      "Added version history on the updates screen.",
+      "Added a log panel on the Debug tab.",
+      "Updated switches, sliders and menus.",
+      "Fixed emoji in track titles."
     ]
   }
 }

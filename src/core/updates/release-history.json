@@ -1,6 +1,23 @@
 {
   "android": [
     {
+      "version": "1.6.4",
+      "date": "2026-12-24",
+      "beta": false,
+      "ru": [
+        "Добавлен поиск плейлистов по музыкальным сервисам.",
+        "Добавлена история версий на экране обновлений.",
+        "Добавлена панель с журналом на вкладке «Дебаг».",
+        "Обновлены переключатели, ползунки и меню."
+      ],
+      "en": [
+        "Added playlist search across music services.",
+        "Added version history on the updates screen.",
+        "Added a log panel on the Debug tab.",
+        "Updated switches, sliders and menus."
+      ]
+    },
+    {
       "version": "1.6.3",
       "date": "2026-12-23",
       "beta": false,
@@ -803,6 +820,25 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.6.4",
+      "date": "2026-12-24",
+      "beta": false,
+      "ru": [
+        "Добавлен поиск плейлистов по музыкальным сервисам.",
+        "Добавлена история версий на экране обновлений.",
+        "Добавлена панель с журналом на вкладке «Дебаг».",
+        "Обновлены переключатели, ползунки и меню.",
+        "Исправлены эмодзи в названиях треков."
+      ],
+      "en": [
+        "Added playlist search across music services.",
+        "Added version history on the updates screen.",
+        "Added a log panel on the Debug tab.",
+        "Updated switches, sliders and menus.",
+        "Fixed emoji in track titles."
+      ]
+    },
     {
       "version": "1.6.3",
       "date": "2026-12-23",

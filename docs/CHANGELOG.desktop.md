@@ -1,7 +1,11 @@
 # Изменения SoundSense для ПК
 
-## 1.6.4 — 23 декабря 2026
+## 1.6.4 — 24 декабря 2026
 
+- Добавлен поиск плейлистов по музыкальным сервисам. <!-- en: Added playlist search across music services. -->
+- Добавлена история версий на экране обновлений. <!-- en: Added version history on the updates screen. -->
+- Добавлена панель с журналом на вкладке «Дебаг». <!-- en: Added a log panel on the Debug tab. -->
+- Обновлены переключатели, ползунки и меню. <!-- en: Updated switches, sliders and menus. -->
 - Исправлены эмодзи в названиях треков. <!-- en: Fixed emoji in track titles. -->
 
 ## 1.6.3 — 23 декабря 2026
