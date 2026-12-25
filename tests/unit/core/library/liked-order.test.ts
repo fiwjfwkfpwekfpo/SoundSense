@@ -54,4 +54,15 @@ describe('Liked order', () => {
     library.flush();
     expect(JSON.parse(storage.getItem(LIBRARY_META_KEY)!).unliked).toEqual({});
   });
+
+  it('puts a like back in its place when it is given back within a day, also after a restart or a removal on another device', () => {
+    vi.useFakeTimers(); vi.setSystemTime(1_000_000);
+    const storage = memory(), library = createLibrary(storage); library.addTracks(['a', 'b', 'c', 'd'].map(id => track(id, 1)));
+    for (const id of ['a', 'b', 'c', 'd']) { library.setLiked(id, true); vi.advanceTimersByTime(1000); }
+    library.setLiked('b', false); vi.advanceTimersByTime(5000); library.setLiked('b', true); expect(liked(library)).toEqual(['d', 'c', 'b', 'a']);
+    library.applyRemote?.({ liked: { add: [], remove: ['a'] } }); library.setLiked('c', false); library.flush();
+    const restored = createLibrary(storage); restored.setLiked('c', true); restored.setLiked('a', true); expect(liked(restored)).toEqual(['d', 'c', 'b', 'a']);
+    restored.setLiked('a', false); vi.advanceTimersByTime(2 * 86_400_000); restored.setLiked('a', true); expect(liked(restored)).toEqual(['a', 'd', 'c', 'b']);
+    vi.useRealTimers();
+  });
 });

@@ -6,6 +6,7 @@ const idle = (callback: () => void): void => { const request = (globalThis as { 
 /** "Liked" newest first by like time. Likes from versions without a like time count from when the track was added. */
 const likedTime = (track: Track) => track.likedAt ?? track.addedAt ?? 0;
 const likedOrder = (tracks: readonly Track[]) => tracks.filter(track => track.liked).sort((a, b) => likedTime(b) - likedTime(a)).map(track => track.id);
+const GIVE_BACK = 86_400_000;
 /** Sync stamps (see core/sync) hold the real like time of likes made since devices were linked. */
 function syncedLikeTimes(storage?: Pick<Storage, 'getItem'>): Record<string, number> {
   try { const likes = JSON.parse(storage?.getItem('ss_sync_v1') ?? 'null')?.meta?.likes ?? {}; return Object.fromEntries(Object.entries(likes).flatMap(([id, stamp]) => Array.isArray(stamp) && typeof stamp[0] === 'number' && stamp[0] > 1 && stamp[2] !== 1 ? [[id, stamp[0]]] : [])); }
@@ -24,6 +25,8 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
   let recent: string[] = [], plays: Record<string, number> = {};
   /** Likes the user removed by hand (track id → time). Sync spreads only these removals. */
   let unliked: Record<string, number> = {};
+  /** Where a removed like stood (track id → like time, removal time): given back within a day, it returns to its place. */
+  let former: Record<string, readonly [likedAt: number, removedAt: number]> = {};
   try {
     const saved = JSON.parse(storage?.getItem(LIBRARY_STORAGE_KEY) ?? 'null');
     if (saved && Array.isArray(saved.tracks) && Array.isArray(saved.playlists)) {
@@ -41,6 +44,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       if (meta && Array.isArray(meta.recent)) recent = meta.recent.filter((q: unknown) => typeof q === 'string').slice(0, 6);
       if (meta && meta.plays && typeof meta.plays === 'object') for (const [id, count] of Object.entries(meta.plays)) if (ids.has(id) && Number.isInteger(count) && (count as number) > 0) plays[id] = count as number;
       if (meta && meta.unliked && typeof meta.unliked === 'object') for (const [id, at] of Object.entries(meta.unliked)) if (typeof at === 'number' && Number.isFinite(at)) unliked[id] = at;
+      if (meta && meta.former && typeof meta.former === 'object') for (const [id, value] of Object.entries(meta.former)) if (Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)) former[id] = value as unknown as readonly [number, number];
       if (meta && Array.isArray(meta.recommendations)) snapshot = { ...snapshot, recommendations: meta.recommendations.filter((id: unknown) => typeof id === 'string' && ids.has(id)).slice(0, 100) };
     }
   } catch { /* A damaged snapshot must not inject demo data or prevent startup. */ }
@@ -48,6 +52,11 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
   // Like times never repeat, so two likes in the same millisecond keep their order.
   let lastLike = Math.max(0, ...snapshot.tracks.map(track => track.likedAt ?? 0));
   const likeTime = () => (lastLike = Math.max(Date.now(), lastLike + 1));
+  function dropLike(track: Track): Track { former[track.id] = [likedTime(track), Date.now()]; return { ...track, liked: false, likedAt: undefined }; }
+  function formerTime(id: string): number | undefined {
+    for (const [key, [, removedAt]] of Object.entries(former)) if (Date.now() - removedAt > GIVE_BACK) delete former[key];
+    const time = former[id]?.[0]; delete former[id]; return time;
+  }
   let sequence = Date.now(), saveTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(value: LibrarySnapshot) => void>();
   const waves = new Map<string, Waveform>();
@@ -56,7 +65,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
     clearTimeout(saveTimer); saveTimer = undefined;
     const main = dirtyMain;
     if (dirtyMain) { storage?.setItem(LIBRARY_STORAGE_KEY, JSON.stringify({ ...snapshot, history: [], recent: [], recommendations: [] })); dirtyMain = false; }
-    if (dirtyMeta || main) { storage?.setItem(LIBRARY_META_KEY, JSON.stringify({ history: snapshot.history, recent, plays, recommendations: snapshot.recommendations, unliked })); dirtyMeta = false; }
+    if (dirtyMeta || main) { storage?.setItem(LIBRARY_META_KEY, JSON.stringify({ history: snapshot.history, recent, plays, recommendations: snapshot.recommendations, unliked, former })); dirtyMeta = false; }
   }
   function save(main = true) {
     if (main) dirtyMain = true; else dirtyMeta = true;
@@ -94,7 +103,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       const existing = byId.get(id);
       if (!existing || existing.liked === liked) return;
       markUnliked([id], liked);
-      const tracks = snapshot.tracks.map(track => track.id === id ? { ...track, liked, likedAt: liked ? likeTime() : undefined } : track);
+      const tracks = snapshot.tracks.map(track => track.id !== id ? track : liked ? { ...track, liked, likedAt: formerTime(id) ?? likeTime() } : dropLike(track));
       snapshot = { ...snapshot, tracks, playlists: snapshot.playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: likedOrder(tracks) } : playlist) }; emit();
       commitLikes();
     },
@@ -108,7 +117,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       const previousLikes = new Set(playlistId === 'liked' ? snapshot.playlists.find(playlist => playlist.id === playlistId)?.trackIds : []);
       if (playlistId === 'liked') {
         // The first of the batch ends up on top, as if liked last.
-        markUnliked(ids, true); const fresh = ids.filter(id => !previousLikes.has(id)), times = fresh.map(() => likeTime()).reverse(), at = new Map(fresh.map((id, index) => [id, times[index]!]));
+        markUnliked(ids, true); const fresh = ids.filter(id => !previousLikes.has(id)), times = fresh.map(() => likeTime()).reverse(), at = new Map(fresh.map((id, index) => [id, formerTime(id) ?? times[index]!]));
         const tracks = snapshot.tracks.map(track => at.has(track.id) ? { ...track, liked: true, likedAt: at.get(track.id) } : track);
         snapshot = { ...snapshot, tracks, playlists: snapshot.playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: likedOrder(tracks) } : playlist) };
       } else snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: [...new Set([...playlist.trackIds, ...ids])] } : playlist) };
@@ -167,7 +176,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
         // A like both devices hold keeps its earliest time: a like is as old as when it was first made.
         tracks = tracks.map(track => adding.has(track.id) && !track.liked ? { ...track, liked: true, likedAt: at[track.id] ?? time }
           : adding.has(track.id) && at[track.id] !== undefined && at[track.id]! < (track.likedAt ?? Infinity) ? { ...track, likedAt: at[track.id] }
-          : remove.has(track.id) && track.liked ? { ...track, liked: false, likedAt: undefined } : track);
+          : remove.has(track.id) && track.liked ? dropLike(track) : track);
         playlists = playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: likedOrder(tracks) } : playlist);
       }
       if (changes.playlists) {
