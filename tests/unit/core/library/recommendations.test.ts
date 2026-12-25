@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProfile, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../../../src/core/library/recommendations';
+import { buildProfile, creditTracks, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../../../src/core/library/recommendations';
 import { createLibrary } from '../../../../src/core/library/library';
 import type { Track } from '../../../../src/core/types';
 
@@ -19,12 +19,38 @@ describe('recommendations', () => {
     expect(weight('2')).toBeGreaterThan(weight('3'));
     expect(profile.heard.has(trackKey('A', 'One'))).toBe(true);
   });
+  it('learns from finished and skipped listens', () => {
+    const library = createLibrary();
+    library.addTracks([track('1', 'Good', 'One', { liked: true }), track('2', 'Bad', 'Two', { liked: true }), track('3', 'Plain', 'Three', { liked: true }), track('4', 'New', 'Four')]);
+    const profile = buildProfile(library, new Map([['1', { finished: 5, skipped: 0 }], ['2', { finished: 0, skipped: 6 }], ['4', { finished: 2, skipped: 0 }]]));
+    expect(profile.seeds.map(seed => seed.trackId)).toEqual(['1', '4', '3']);
+    expect(profile.artists.get('good')!).toBeGreaterThan(profile.artists.get('plain')!);
+    expect(profile.artists.get('bad')!).toBeLessThan(0);
+  });
+  it('credits uploads to the artist from the title', () => {
+    const upload = (id: string, artist: string, title: string) => track(id, artist, title, { sources: [{ kind: 'sc', externalId: id }] });
+    const credits = creditTracks([upload('1', 'Rap Factory', 'MORGENSHTERN - Танцуй'), upload('2', 'Uploader', 'Song - Known (cover)'), upload('3', 'Known', 'Other'), upload('4', 'Known', 'Name - Known'), track('5', 'Band', 'Part One - Part Two', { sources: [{ kind: 'ya', externalId: '5' }] })]);
+    expect(credits.get('1')).toEqual({ artists: ['MORGENSHTERN'], title: 'Танцуй' });
+    expect(credits.get('2')).toEqual({ artists: ['Known'], title: 'Song' });
+    expect(credits.get('4')).toEqual({ artists: ['Known'], title: 'Name' });
+    expect(credits.get('5')).toEqual({ artists: ['Band'], title: 'Part One - Part Two' });
+  });
+  it('does not offer a liked song again under its real artist or as a slowed upload', () => {
+    const library = createLibrary(); library.addTracks([track('1', 'Rap Factory', 'MORGENSHTERN - Танцуй', { liked: true, sources: [{ kind: 'sc', externalId: '1' }] })]);
+    const offer = (title: string) => ({ artist: 'MORGENSHTERN', title, match: 1, source: 'deezer' as const, seedWeight: 1 });
+    expect(rankCandidates([offer('Танцуй'), offer('Танцуй (slowed)'), offer('Cadillac')], buildProfile(library), new Set(), 10, () => 0).map(item => item.title)).toEqual(['Cadillac']);
+  });
+  it('ranks artists that get skipped below the ones that get finished', () => {
+    const offer = (artist: string) => ({ artist, title: 'x', match: 1, source: 'deezer' as const, seedWeight: 1 });
+    const profile = { artists: new Map([['bad', -.5], ['good', .5]]), topArtists: new Set<string>(), cyrillic: false, heard: new Set<string>() };
+    expect(rankCandidates([offer('Bad'), offer('Unknown'), offer('Good')], profile, new Set(), 10, () => 0).map(item => item.artist)).toEqual(['Good', 'Unknown', 'Bad']);
+  });
   it('picks distinct weighted seeds', () => {
     const seeds = pickSeeds([{ trackId: 'a', artist: 'A', title: 'x', weight: 10 }, { trackId: 'b', artist: 'B', title: 'y', weight: 1 }], 2, () => .5);
     expect(new Set(seeds.map(seed => seed.trackId)).size).toBe(2);
   });
   it('ranks: skips heard, caps two per artist and favours new artists', () => {
-    const profile = { topArtists: new Set(['top']), cyrillic: false, heard: new Set([trackKey('new', 'heard')]) };
+    const profile = { artists: new Map<string, number>(), topArtists: new Set(['top']), cyrillic: false, heard: new Set([trackKey('new', 'heard')]) };
     const candidates = [
       ...['a', 'b', 'c'].map(title => ({ artist: 'New', title, match: 1, source: 'deezer' as const, seedWeight: 1 })),
       { artist: 'New', title: 'heard', match: 1, source: 'deezer' as const, seedWeight: 1 },
@@ -36,17 +62,19 @@ describe('recommendations', () => {
     expect(ranked.some(item => item.title === 'heard')).toBe(false);
     expect(ranked.at(-1)!.artist).toBe('Top');
   });
-  it('builds a playable list on the device from Deezer and YouTube Music', async () => {
-    const library = createLibrary(); library.addTracks([track('seed', 'Seed', 'Song', { liked: true })]);
+  it('builds a playable list on the device from SoundCloud, YouTube Music and Deezer', async () => {
+    const library = createLibrary(); library.addTracks([track('sc-7', 'Uploader', 'Seed - Song', { liked: true, sources: [{ kind: 'sc', externalId: '7' }] })]);
     const responses: Record<string, unknown> = {
       'search/artist': { data: [{ id: 1 }] }, 'artist/1/related': { data: [{ id: 2, name: 'Rel' }] },
       'artist/2/top': { data: [{ title: 'Deep', duration: 200, artist: { name: 'Rel' } }] }, 'artist/1/radio': { data: [] },
     };
     const http = { text: async (url: string) => { const path = new URL(url).pathname.slice(1); const key = Object.keys(responses).find(prefix => path.startsWith(prefix)); expect(new URL(url).hostname).toBe('api.deezer.com'); return JSON.stringify(key ? responses[key] : {}); } };
-    const searchMusic = async (query: string) => query.endsWith(' mix') ? [track('mix-1', 'Mixer', 'Wave')] : query.includes('Deep') ? [track('yt-deep', 'Rel', 'Deep')] : [];
-    const api = createRecommendations({ http, library, searchMusic });
+    const searchMusic = async (query: string) => query === 'Seed Song' ? [track('ytm-seed', 'Seed', 'Song')] : query.includes('Deep') ? [track('yt-deep', 'Rel', 'Deep')] : [];
+    const related = async (id: string) => id === '7' ? [track('sc-8', 'Poster', 'Fresh - Tune'), track('sc-9', 'Poster', 'Seed - Song'), track('sc-10', 'Shop', 'Cut', { playbackHint: 'preview' })] : [];
+    const radio = async (id: string) => id === 'ytm-seed' ? [track('ytm-next', 'Mixer', 'Wave')] : [];
+    const api = createRecommendations({ http, library, searchMusic, related, radio });
     await api.refresh({ force: true });
     expect(api.getSnapshot().phase).toBe('ready');
-    expect([...library.getSnapshot().recommendations].sort()).toEqual(['mix-1', 'yt-deep']);
+    expect([...library.getSnapshot().recommendations].sort()).toEqual(['sc-8', 'yt-deep', 'ytm-next']);
   });
 });

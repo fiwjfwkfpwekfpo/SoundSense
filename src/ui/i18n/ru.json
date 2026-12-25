@@ -733,7 +733,7 @@
   "setting.chartSc": "Чарт SoundCloud",
   "setting.chartDefault": "Чарт по умолчанию",
   "home.forYou": "Для вас",
-  "home.forYouSub": "Подборка по твоим лайкам и истории",
+  "home.forYouSub": "Подборка по лайкам и по тому, что ты дослушиваешь",
   "home.forYouEmpty": "Лайкни или послушай пару треков — и здесь появится подборка.",
   "home.forYouLoading": "Подбираю треки…",
   "home.forYouError": "Не получилось собрать подборку. Проверь интернет или VPN.",

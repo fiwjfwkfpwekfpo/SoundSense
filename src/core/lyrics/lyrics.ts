@@ -206,6 +206,15 @@ export function extractGenius(html: string): string {
     .filter(line => !/^\d*\s*Contributors/i.test(line) && !(/Lyrics$/i.test(line) && line.length < 60 && !/\s{1}\S+\s{1}\S+\s/.test(line))).join('\n').trim();
 }
 
+/** The two parts of an upload titled "Artist - Title". */
+export function uploadTitle(track: Pick<Track, 'title'> & { sources?: Track['sources'] }): { title: string; left?: string; right?: string } {
+  // Only uploads (SoundCloud, YouTube) put the artist into the title; tagged files and catalogues do not.
+  const uploaded = !track.sources || track.sources.some(source => ['sc', 'yt', 'ytm'].includes(source.kind));
+  const title = track.title.replace(EMOJI, ' ').replace(/\s+/g, ' ').trim();
+  const split = uploaded ? /^\s*(.+?)(?:\s+[-–—]{1,2}\s+|\s+[-–—]{1,2}(?=\S)|(?<=\S)[-–—]{1,2}\s+|\s*\/\/\s*)(.+)$/.exec(title) : null;
+  return { title, left: split?.[1]!.trim(), right: split?.[2]!.trim() };
+}
+
 /**
  * Searches to try for a track, best first. SoundCloud uploads are often titled "Artist - Title"
  * (sometimes "Title - Artist") with the uploader as the artist. The last ones search by the title
@@ -217,11 +226,7 @@ type Query = { title: string; artist: string; byTitle?: boolean; loose?: boolean
 type Lookup = Track & { byTitle?: boolean; loose?: boolean; whole?: boolean; first?: boolean; version?: boolean; deep?: boolean };
 export function queries(track: Pick<Track, 'title' | 'artist'> & { sources?: Track['sources']; duration?: number }): Query[] {
   const result: Query[] = [];
-  // Only uploads (SoundCloud, YouTube) put the artist into the title; tagged files and catalogues do not.
-  const uploaded = !track.sources || track.sources.some(source => ['sc', 'yt', 'ytm'].includes(source.kind));
-  const title = track.title.replace(EMOJI, ' ').replace(/\s+/g, ' ').trim();
-  const split = uploaded ? /^\s*(.+?)(?:\s+[-–—]{1,2}\s+|\s+[-–—]{1,2}(?=\S)|(?<=\S)[-–—]{1,2}\s+|\s*\/\/\s*)(.+)$/.exec(title) : null;
-  const left = split?.[1]!.trim(), right = split?.[2]!.trim();
+  const { title, left, right } = uploadTitle(track);
   if (left && right && left.length < 80) result.push({ artist: left, title: right });
   result.push({ artist: track.artist.name, title });
   if (left && right && right.length < 80) result.push({ artist: right, title: left });

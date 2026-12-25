@@ -733,7 +733,7 @@
   "setting.chartSc": "SoundCloud chart",
   "setting.chartDefault": "Default chart",
   "home.forYou": "For you",
-  "home.forYouSub": "Picked from your likes and history",
+  "home.forYouSub": "Picked from your likes and the tracks you play to the end",
   "home.forYouEmpty": "Like or play a few tracks and a selection will appear here.",
   "home.forYouLoading": "Picking tracks…",
   "home.forYouError": "Couldn't build a selection. Check the connection or VPN.",

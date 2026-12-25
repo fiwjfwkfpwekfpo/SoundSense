@@ -92,6 +92,11 @@ export function createYouTube(http: HttpClient) {
     const tracks = values.slice(0, 50).flatMap(value => youtubeTrack(value, music) ?? []);
     return { tracks, artists: [...new Map(tracks.map(track => [track.artist.id, track.artist])).values()], playlists: [] };
   }
+  /** The radio that YouTube Music starts from a song. */
+  async function radio(id: string, signal?: AbortSignal): Promise<readonly Track[]> {
+    const tube = await ready(); signal?.throwIfAborted(); const panel = await tube.music.getUpNext(id.replace(/^ytm-/, ''), true); signal?.throwIfAborted();
+    return arr(obj(panel).contents).map(obj).flatMap(value => youtubeTrack({ id: value.video_id, title: value.title, artists: value.artists, author: value.author, duration: value.duration, thumbnails: value.thumbnail }, true) ?? []);
+  }
   async function searchPlaylists(query: string, signal?: AbortSignal, music = false): Promise<readonly Playlist[]> {
     const tube = await ready(); signal?.throwIfAborted();
     const page = music ? await tube.music.search(query, { type: 'playlist' }) : await tube.search(query, { type: 'playlist' }); signal?.throwIfAborted();
@@ -141,5 +146,5 @@ export function createYouTube(http: HttpClient) {
   const service = (music = false): MusicService => ({ id: music ? 'ytm' : 'yt', getTrack: (id, signal) => getTrack(id, signal, music), search: (query, signal) => search(query, signal, music), searchPlaylists: (query, signal) => searchPlaylists(query, signal, music), collection: (link, signal) => collection(link, signal, music), stream,
     async inspect(link, signal) { if (!link) throw new ImportFailure('invalid_link'); const data = await collection(link, signal, music); return [{ id: data.id, title: data.title, count: data.tracks.length, link }]; },
   });
-  return { youtube: service(), music: service(true) };
+  return { youtube: service(), music: service(true), radio };
 }

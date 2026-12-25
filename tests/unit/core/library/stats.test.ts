@@ -53,6 +53,17 @@ describe('listening stats', () => {
     expect(second.storage.get(STATS_OPEN_KEY)).toBe('null');
   });
 
+  it('tells finished tracks from skipped ones and forgets slowly', () => {
+    const { stats, set, play } = setup();
+    set({ trackId: 'a', playing: true, position: 0 }); play(190);
+    set({ trackId: 'b', position: 0 }); play(20);
+    set({ trackId: 'c', position: 0 }); play(1);
+    set({ trackId: null, playing: false });
+    const taste = stats.taste();
+    expect(taste.get('a')!.finished).toBeCloseTo(1, 2); expect(taste.get('b')!.skipped).toBeCloseTo(1, 2); expect(taste.get('c')!.skipped).toBeCloseTo(.1, 2);
+    expect(stats.taste(Date.now() + 30 * 86_400_000).get('a')!.finished).toBeCloseTo(.5, 2);
+  });
+
   it('finds streaks and the busiest day', () => {
     const { stats, set, play } = setup();
     for (const day of [8, 9, 10, 12]) { vi.setSystemTime(new Date(2026, 11, day, 20, 0)); set({ trackId: day % 2 ? 'a' : 'b', playing: true, position: 0 }); play(day === 9 ? 90 : 40); set({ trackId: null }); }

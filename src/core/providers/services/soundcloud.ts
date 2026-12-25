@@ -76,6 +76,8 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
   async function getTrack(id: string, signal?: AbortSignal): Promise<Track> { const data = await api<SoundCloudTrack>(`tracks/${encodeURIComponent(id.replace(/^sc-/, ''))}`, {}, signal); const track = remember(data); if (!track) throw new ImportFailure('not_found'); return track; }
   async function resolve(url: string, signal?: AbortSignal): Promise<SoundCloudTrack & SoundCloudSet> { return api('resolve', { url }, signal); }
   async function search(query: string, signal?: AbortSignal): Promise<readonly Track[]> { const data = await api<{ collection: readonly SoundCloudTrack[] }>('search/tracks', { q: query, limit: '30', linked_partitioning: '1' }, signal); return data.collection.flatMap(data => { const track = remember(data); return track ? [track] : []; }); }
+  /** What SoundCloud itself plays after a track. */
+  async function related(id: string, signal?: AbortSignal): Promise<readonly Track[]> { const data = await api<{ collection: readonly SoundCloudTrack[] }>(`tracks/${encodeURIComponent(id.replace(/^sc-/, ''))}/related`, { limit: '30' }, signal); return data.collection.flatMap(item => remember(item) ?? []); }
   async function searchPlaylists(query: string, signal?: AbortSignal): Promise<readonly Playlist[]> {
     const data = await api<{ collection: readonly SoundCloudSet[] }>('search/playlists_without_albums', { q: query, limit: '30', linked_partitioning: '1' }, signal);
     return data.collection.flatMap(set => cataloguePlaylist({ url: set.permalink_url, title: set.title, author: set.user?.username, count: set.track_count, artwork: (set.artwork_url || set.tracks?.find(track => track.artwork_url)?.artwork_url)?.replace(/-large\./, '-t500x500.') }) ?? []);
@@ -150,7 +152,7 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     while (page) { signal?.throwIfAborted(); const data: { collection: readonly SoundCloudSet[]; next_href?: string } = await api(page, {}, signal); for (const set of data.collection) { if (!set.permalink_url) continue; const parsed = parseMusicLink(set.permalink_url); if (parsed) result.push({ id: `sc-set-${set.id}`, title: set.title || 'SoundCloud', count: set.track_count ?? set.tracks?.length, link: parsed }); } page = data.next_href; }
     return result;
   }
-  return { search, searchPlaylists, getTrack, stream, resolve, collection, inspect, remember, clientId,
+  return { search, related, searchPlaylists, getTrack, stream, resolve, collection, inspect, remember, clientId,
     async fromLink(link: MusicLink, signal?: AbortSignal) { const track = remember(await resolve(link.url, signal)); if (!track) throw new ImportFailure('not_found'); return track; },
     async waveform(id: string, signal?: AbortSignal) {
       signal?.throwIfAborted();

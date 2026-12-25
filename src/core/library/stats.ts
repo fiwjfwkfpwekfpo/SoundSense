@@ -23,8 +23,12 @@ export interface StatsReport {
   repeatDay: { id: string; day: string; plays: number } | null;
   mostSkipped: { id: string; count: number } | null;
 }
+/** How a track is received: listens finished and given up, older ones count less. */
+export interface Taste { finished: number; skipped: number }
 export interface StatsApi {
   report(range: StatsRange, now?: number): StatsReport;
+  /** Every track heard on any device. */
+  taste(now?: number): ReadonlyMap<string, Taste>;
   subscribe(listener: () => void): Unsubscribe;
   /** For the debug screen: every stored month and the listen being counted now. */
   inspect(): { rows: number; months: string[]; remoteRows: number; remoteDays: number; open: { trackId: string; heard: number } | null };
@@ -42,6 +46,7 @@ interface Session { id: string; start: number; heard: number; pos: number; at: n
 
 /** A listen counts as a play after 30 s or half the track, whichever comes first. */
 export const counts = (row: Pick<ListenRow, 2 | 3> | ListenRow) => row[2] >= 30 || (row[3] > 0 && row[2] >= row[3] / 2);
+const HALF_LIFE = 30 * 86_400_000;
 const pad = (value: number) => String(value).padStart(2, '0');
 const monthOf = (ms: number) => { const date = new Date(ms); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`; };
 const dayOf = (ms: number) => { const date = new Date(ms); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; };
@@ -222,8 +227,19 @@ export function createStats({ library, player, storage, diagnostics, device, sou
     diagnostics?.record('stats', 'report', { range, rows: rows.length, plays, seconds: result.seconds, ms: Math.round(performance.now() - started) });
     return result;
   }
+  function taste(now = Date.now()): ReadonlyMap<string, Taste> {
+    const result = new Map<string, Taste>();
+    for (const [at, id, heard, duration] of index.length || remoteIndex.length ? rowsBetween(0, now + 1) : []) {
+      const weight = .5 ** ((now - at) / HALF_LIFE), share = duration ? heard / duration : counts([at, id, heard, duration, '', '', 0]) ? 1 : 0;
+      const entry = result.get(id) ?? { finished: 0, skipped: 0 }; result.set(id, entry);
+      if (share >= .85) entry.finished += weight; else if (share >= .5) entry.finished += weight / 2;
+      // Under three seconds is leafing through the queue: it says little about the track.
+      else entry.skipped += heard < 3 ? weight * .1 : weight;
+    }
+    return result;
+  }
   return {
-    report,
+    report, taste,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     inspect: () => {
       const chunks = remoteIndex.flatMap(month => Object.values(loadRemote(month)));
