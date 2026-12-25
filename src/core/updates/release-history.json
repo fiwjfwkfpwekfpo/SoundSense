@@ -1,6 +1,17 @@
 {
   "android": [
     {
+      "version": "1.8.1",
+      "date": "2026-12-25",
+      "beta": false,
+      "ru": [
+        "Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк."
+      ],
+      "en": [
+        "Fixed a track losing its place in Liked when an accidentally removed like is given back."
+      ]
+    },
+    {
       "version": "1.8.0",
       "date": "2026-12-25",
       "beta": false,
@@ -861,6 +872,17 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.8.1",
+      "date": "2026-12-25",
+      "beta": false,
+      "ru": [
+        "Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк."
+      ],
+      "en": [
+        "Fixed a track losing its place in Liked when an accidentally removed like is given back."
+      ]
+    },
     {
       "version": "1.8.0",
       "date": "2026-12-25",

@@ -1,39 +1,19 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "android": {
     "ru": [
-      "Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках.",
-      "Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь.",
-      "Обновлён плавный переход между треками.",
-      "Исправлено перемешивание, которое выключалось после перезапуска."
+      "Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк."
     ],
     "en": [
-      "Added new tracks among likes on shuffle (beta), with the frequency in settings.",
-      "Updated recommendations: they consider what you finish and what you skip.",
-      "Updated the crossfade between tracks.",
-      "Fixed shuffle turning off after a restart."
+      "Fixed a track losing its place in Liked when an accidentally removed like is given back."
     ]
   },
   "desktop": {
     "ru": [
-      "Обновлён подбор пар в режиме «Диджей».",
-      "Добавлены анимация сведения и облегчённый режим «Диджея».",
-      "Добавлена панель работы диджея на вкладке «Дебаг».",
-      "Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках.",
-      "Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь.",
-      "Обновлён плавный переход между треками.",
-      "Исправлено перемешивание, которое выключалось после перезапуска.",
-      "Оптимизирована нагрузка на процессор в режиме «Диджей»."
+      "Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк."
     ],
     "en": [
-      "Updated how DJ mode chooses matching tracks.",
-      "Added a mixing animation and a light DJ mode.",
-      "Added a DJ activity panel on the Debug tab.",
-      "Added new tracks among likes on shuffle (beta), with the frequency in settings.",
-      "Updated recommendations: they consider what you finish and what you skip.",
-      "Updated the crossfade between tracks.",
-      "Fixed shuffle turning off after a restart.",
-      "Optimized CPU load in DJ mode."
+      "Fixed a track losing its place in Liked when an accidentally removed like is given back."
     ]
   }
 }

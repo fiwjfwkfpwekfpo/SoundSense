@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## 1.8.1 — 25 декабря 2026
+
+- Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк. <!-- en: Fixed a track losing its place in Liked when an accidentally removed like is given back. -->
+
 ## 1.8.0 — 25 декабря 2026
 
 - Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках. <!-- en: Added new tracks among likes on shuffle (beta), with the frequency in settings. -->

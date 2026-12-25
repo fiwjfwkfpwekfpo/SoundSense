@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.8.1 — 25 декабря 2026
+
+- Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк. <!-- en: Fixed a track losing its place in Liked when an accidentally removed like is given back. -->
+
 ## 1.8.0 — 25 декабря 2026
 
 - Обновлён подбор пар в режиме «Диджей». <!-- en: Updated how DJ mode chooses matching tracks. -->
