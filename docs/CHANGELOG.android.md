@@ -1,5 +1,12 @@
 # Изменения SoundSense для Android
 
+## 1.8.0 — 25 декабря 2026
+
+- Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках. <!-- en: Added new tracks among likes on shuffle (beta), with the frequency in settings. -->
+- Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь. <!-- en: Updated recommendations: they consider what you finish and what you skip. -->
+- Обновлён плавный переход между треками. <!-- en: Updated the crossfade between tracks. -->
+- Исправлено перемешивание, которое выключалось после перезапуска. <!-- en: Fixed shuffle turning off after a restart. -->
+
 ## 1.7.0 — 25 декабря 2026
 
 - Исправлено зависание скачанных треков без интернета. <!-- en: Fixed downloaded tracks getting stuck without internet. -->

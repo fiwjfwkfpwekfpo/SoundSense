@@ -1,27 +1,39 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "android": {
     "ru": [
-      "Исправлено зависание скачанных треков без интернета.",
-      "Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой."
+      "Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках.",
+      "Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь.",
+      "Обновлён плавный переход между треками.",
+      "Исправлено перемешивание, которое выключалось после перезапуска."
     ],
     "en": [
-      "Fixed downloaded tracks getting stuck without internet.",
-      "Fixed silence in the crossfade of tracks with a nearly silent ending."
+      "Added new tracks among likes on shuffle (beta), with the frequency in settings.",
+      "Updated recommendations: they consider what you finish and what you skip.",
+      "Updated the crossfade between tracks.",
+      "Fixed shuffle turning off after a restart."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлен режим «Диджей» (бета): подходящие треки сводятся по битам.",
-      "Добавлен подбор следующего трека для перехода при перемешивании.",
-      "Добавлена перемотка к готовому переходу вместо пропуска трека.",
-      "Исправлена тишина в плавном переходе у треков с почти беззвучной концовкой."
+      "Обновлён подбор пар в режиме «Диджей».",
+      "Добавлены анимация сведения и облегчённый режим «Диджея».",
+      "Добавлена панель работы диджея на вкладке «Дебаг».",
+      "Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках.",
+      "Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь.",
+      "Обновлён плавный переход между треками.",
+      "Исправлено перемешивание, которое выключалось после перезапуска.",
+      "Оптимизирована нагрузка на процессор в режиме «Диджей»."
     ],
     "en": [
-      "Added DJ mode (beta): matching tracks are mixed beat to beat.",
-      "Added choosing the next track for a transition on shuffle.",
-      "Added jumping to a ready transition instead of skipping the track.",
-      "Fixed silence in the crossfade of tracks with a nearly silent ending."
+      "Updated how DJ mode chooses matching tracks.",
+      "Added a mixing animation and a light DJ mode.",
+      "Added a DJ activity panel on the Debug tab.",
+      "Added new tracks among likes on shuffle (beta), with the frequency in settings.",
+      "Updated recommendations: they consider what you finish and what you skip.",
+      "Updated the crossfade between tracks.",
+      "Fixed shuffle turning off after a restart.",
+      "Optimized CPU load in DJ mode."
     ]
   }
 }

@@ -1,5 +1,16 @@
 # Изменения SoundSense для ПК
 
+## 1.8.0 — 25 декабря 2026
+
+- Обновлён подбор пар в режиме «Диджей». <!-- en: Updated how DJ mode chooses matching tracks. -->
+- Добавлены анимация сведения и облегчённый режим «Диджея». <!-- en: Added a mixing animation and a light DJ mode. -->
+- Добавлена панель работы диджея на вкладке «Дебаг». <!-- en: Added a DJ activity panel on the Debug tab. -->
+- Добавлены новые треки среди лайков при перемешивании (бета), частота в настройках. <!-- en: Added new tracks among likes on shuffle (beta), with the frequency in settings. -->
+- Обновлены рекомендации: учитывают, что ты дослушиваешь, а что пропускаешь. <!-- en: Updated recommendations: they consider what you finish and what you skip. -->
+- Обновлён плавный переход между треками. <!-- en: Updated the crossfade between tracks. -->
+- Исправлено перемешивание, которое выключалось после перезапуска. <!-- en: Fixed shuffle turning off after a restart. -->
+- Оптимизирована нагрузка на процессор в режиме «Диджей». <!-- en: Optimized CPU load in DJ mode. -->
+
 ## 1.7.0 — 25 декабря 2026
 
 - Добавлен режим «Диджей» (бета): подходящие треки сводятся по битам. <!-- en: Added DJ mode (beta): matching tracks are mixed beat to beat. -->

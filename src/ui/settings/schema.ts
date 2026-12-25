@@ -30,7 +30,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'liveCovers', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
   { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
   { key: 'recommendations', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.recommendations', since: '0.6.0' },
-  { key: 'discover', section: 'playback', type: 'slider', default: 0, min: 0, max: 50, step: 5, sync: true, beta: true, label: 'setting.discover', hint: 'setting.discoverHint', unit: 'common.percent', since: '1.7.1' },
+  { key: 'discover', section: 'playback', type: 'slider', default: 0, min: 0, max: 50, step: 5, sync: true, beta: true, label: 'setting.discover', hint: 'setting.discoverHint', unit: 'common.percent', since: '1.8.0' },
   { key: 'charts', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.charts', since: '0.6.0' },
   { key: 'chartYa', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartYa' },
   { key: 'chartSpotify', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartSpotify' },
@@ -59,7 +59,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },
   // Desktop only; the rows after the first appear when the mode is on.
   ...([['dj', false], ['djShuffle', true], ['djOrdered', true], ['djSkip', false]] as const).map(([key, value]) => ({ key, section: 'dj' as const, type: 'toggle' as const, default: value, sync: false, hidden: !desktop?.dj, beta: key === 'dj', label: `setting.${key}`, hint: `setting.${key}Hint`, since: '1.7.0' })),
-  { key: 'djMode', section: 'dj', type: 'select', default: 'full', sync: false, hidden: !desktop?.dj, label: 'setting.djMode', hint: 'setting.djModeHint', since: '1.7.1', options: [{ value: 'full', label: 'setting.djMode.full' }, { value: 'light', label: 'setting.djMode.light' }] },
+  { key: 'djMode', section: 'dj', type: 'select', default: 'full', sync: false, hidden: !desktop?.dj, label: 'setting.djMode', hint: 'setting.djModeHint', since: '1.8.0', options: [{ value: 'full', label: 'setting.djMode.full' }, { value: 'light', label: 'setting.djMode.light' }] },
   { key: 'autoUpdateCheck', section: 'updates', type: 'toggle', default: true, sync: false, label: 'update.autoCheck' },
   { key: 'receivePrereleases', section: 'updates', type: 'toggle', default: false, sync: false, label: 'update.receivePrereleases', hint: 'update.receivePrereleasesHint' },
   { key: 'plugins', section: 'plugins', type: 'toggle', default: false, sync: false, label: 'setting.plugins', hint: 'setting.pluginsHint' },
