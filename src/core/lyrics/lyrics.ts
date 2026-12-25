@@ -247,7 +247,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   lyrics(id: string, signal?: AbortSignal): Promise<RawLyrics | null>;
   search(query: string, signal?: AbortSignal): Promise<{ tracks: readonly Track[] }>;
   signedIn(): Promise<boolean>;
-}, storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+}, storage?: Pick<Storage, 'getItem' | 'setItem'>, learn?: (track: Track, source: string, match: LyricsMatch | undefined) => void) {
   extensions.lyrics.titleOf = id => library.getTrack(id)?.title;
   const json = async <T,>(url: string, signal?: AbortSignal, headers?: Record<string, string>) => JSON.parse(await http.text(url, signal, headers ? { headers } : undefined)) as T;
   const cache = new Map<string, Lyrics | null>();
@@ -259,6 +259,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   let stored: Record<string, { v: Lyrics | null; at: number }> = {};
   try { for (const old of ['ss_lyrics_cache_v1', 'ss_lyrics_cache_v2', 'ss_lyrics_cache_v3']) if (storage?.getItem(old)) storage.setItem(old, ''); } catch { /* Left as is. */ }
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
+  for (const [key, { v }] of Object.entries(stored)) { const track = v?.match && library.getTrack(v.trackId); if (track) learn?.(track, key.slice(0, key.indexOf(':')), v.match); }
   const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
   const toStore = (key: string, value: Lyrics | null) => {
     if (!storage) return;
@@ -296,6 +297,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     try {
       const attempt = async () => { for (const [index, query] of queries(track).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw); } return null; };
       const value = toLyrics(trackId, await Promise.race([attempt(), new Promise<never>((_, reject) => combined.addEventListener('abort', () => reject(new DOMException('Timed out', 'TimeoutError')), { once: true }))]), titleKey, track.duration);
+      if (value) learn?.(track, id, value.match);
       cache.set(key, value); if (cache.size > 200) cache.delete(cache.keys().next().value!);
       // "Nothing" from Yandex (signed out) or Musixmatch (temporarily blocked) may change soon: only keep real answers there.
       if (value || (!deep && (id === 'lrclib' || id === 'genius' || id === 'deezer' || id === 'ytmusic'))) toStore(key, value);

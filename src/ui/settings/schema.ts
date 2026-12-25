@@ -30,6 +30,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'liveCovers', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCovers', hint: 'setting.liveCoversHint', since: '1.1.0' },
   { key: 'liveCoversYandex', section: 'appearance', type: 'toggle', default: false, sync: true, label: 'setting.liveCoversYandex', hint: 'setting.liveCoversYandexHint', since: '1.4.14' },
   { key: 'recommendations', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.recommendations', since: '0.6.0' },
+  { key: 'discover', section: 'playback', type: 'slider', default: 0, min: 0, max: 50, step: 5, sync: true, beta: true, label: 'setting.discover', hint: 'setting.discoverHint', unit: 'common.percent', since: '1.7.1' },
   { key: 'charts', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.charts', since: '0.6.0' },
   { key: 'chartYa', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartYa' },
   { key: 'chartSpotify', section: 'home', type: 'toggle', default: true, sync: true, label: 'setting.chartSpotify' },

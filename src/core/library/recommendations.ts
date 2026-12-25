@@ -2,7 +2,8 @@ import type { HttpClient } from '../system/http';
 import { getJson } from '../system/http';
 import type { LibraryApi } from '../api';
 import type { Track, Unsubscribe } from '../types';
-import { artistNames, cleanTitle, stripVersion, uploadTitle } from '../lyrics/lyrics';
+import { artistNames, cleanTitle, stripVersion } from '../lyrics/lyrics';
+import { creditTracks, normalizeArtist, type Credit } from './credits';
 import type { Taste } from './stats';
 
 /**
@@ -22,9 +23,6 @@ export interface RecommendationsApi {
   refresh(options?: { force?: boolean; maxAge?: number }): Promise<void>;
 }
 
-export function normalizeArtist(name: string): string {
-  return String(name || '').replace(/\b(official|vevo|records|topic)\b/gi, '').replace(/\s*-\s*topic$/i, '').replace(/[^\p{L}\p{N}\s&-]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
-}
 export function trackKey(artist: string, title: string): string {
   let a = String(artist || '').toLowerCase(), t = String(title || '').toLowerCase();
   t = t.replace(/\s*\([^)]*official[^)]*\)/gi, '').replace(/\s*\[[^\]]*\]/gi, '').replace(/\s*\([^)]*(video|audio|remaster(ed)?|lyrics?|visualizer)[^)]*\)/gi, '');
@@ -37,32 +35,16 @@ const firstArtist = (name: string) => name.split(/,|&| feat\.? | ft\.? | x /i)[0
 /** One key for a song and its slowed, sped up or remixed uploads. */
 const songKey = (artist: string, title: string) => trackKey(normalizeArtist(firstArtist(artist)), stripVersion(cleanTitle(title)) || title);
 
-/** Who performs each track. Uploads are often titled "Artist - Title" and credited to the account that posted them. */
-export function creditTracks(tracks: readonly Track[]): Map<string, { artists: string[]; title: string }> {
-  const parts = tracks.map(track => ({ track, ...uploadTitle(track) })), known = new Map<string, number>();
-  const names = (value: string) => artistNames(value).map(name => ({ name, key: normalizeArtist(name) })).filter(item => item.key);
-  for (const { track, left } of parts) for (const { key } of [...names(track.artist.name), ...(left ? names(left) : [])]) known.set(key, (known.get(key) ?? 0) + 1);
-  return new Map(parts.map(({ track, title, left, right }) => {
-    const own = names(track.artist.name), first = left ? names(left) : [], last = right ? names(right.replace(/\(.*$/, '')) : [];
-    const mine = (list: typeof own) => list.some(item => own.some(other => other.key === item.key)), weight = (list: typeof own) => Math.max(0, ...list.map(item => known.get(item.key) ?? 0));
-    let artists = own, name = title;
-    // "Title - Artist" when the account or a name known from other tracks stands on the right.
-    if (left && right && last.length && !mine(first) && (mine(last) || weight(last) > weight(first))) { artists = last; name = left; }
-    else if (left && right && first.length && left.length < 80) { artists = first; name = right; }
-    return [track.id, { artists: artists.map(item => item.name), title: name }];
-  }));
-}
-
 /**
  * Finished listens count for a track and its artists, skipped ones against them; likes add a little.
  * Without listening stats the play history stands in for finished listens.
  */
-export function buildProfile(library: Pick<LibraryApi, 'getSnapshot' | 'getTrack' | 'getPlayCounts'>, taste: ReadonlyMap<string, Taste> = new Map()): Profile {
+export function buildProfile(library: Pick<LibraryApi, 'getSnapshot' | 'getTrack' | 'getPlayCounts'>, taste: ReadonlyMap<string, Taste> = new Map(), named?: (trackId: string) => Credit | undefined): Profile {
   const snapshot = library.getSnapshot(), plays = library.getPlayCounts?.() ?? {};
   const listens = taste.size ? taste : new Map(snapshot.history.map((id, index) => [id, { finished: .97 ** index + Math.min(2, Math.max(0, (plays[id] ?? 1) - 1) * .5), skipped: 0 }]));
   const heardIds = new Set([...listens.keys(), ...snapshot.history]);
   const tracks = [...new Map([...snapshot.tracks.filter(track => track.liked), ...[...heardIds].flatMap(id => library.getTrack(id) ?? [])].map(track => [track.id, track])).values()].filter(track => track.artist.name && track.title);
-  const credits = creditTracks(tracks), heard = new Set<string>(), totals = new Map<string, Taste & { likes: number }>();
+  const credits = creditTracks(tracks, named), heard = new Set<string>(), totals = new Map<string, Taste & { likes: number }>();
   const rate = ({ finished, skipped }: Taste) => (finished - skipped) / (finished + skipped + 3);
   let cyrillic = 0;
   for (const track of tracks) {
@@ -134,6 +116,8 @@ export function createRecommendations(options: {
   /** The radio YouTube Music starts from one of its songs. */
   radio?(trackId: string, signal?: AbortSignal): Promise<readonly Track[]>;
   storage?: Pick<Storage, 'getItem' | 'setItem'>; limit?: number; taste?(): ReadonlyMap<string, Taste>;
+  /** Names from lyrics services. */
+  named?(trackId: string): Credit | undefined;
 }): RecommendationsApi {
   const KEY = 'ss_recommendations_v1', listeners = new Set<(state: RecommendationState) => void>();
   let state: RecommendationState = { phase: 'idle', updatedAt: 0 }, running: Promise<void> | undefined, recent: string[] = [];
@@ -192,7 +176,7 @@ export function createRecommendations(options: {
     const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 60_000), signal = controller.signal;
     refusals = 0; publish({ ...state, phase: 'loading' });
     try {
-      const profile = buildProfile(options.library, options.taste?.());
+      const profile = buildProfile(options.library, options.taste?.(), options.named);
       if (!profile.seeds.length) { options.library.setRecommendations?.([]); publish({ phase: 'empty', updatedAt: Date.now() }); return; }
       const limit = options.limit ?? 25, seeds = pickSeeds(profile.seeds, SEEDS);
       const candidates = (await pool(seeds, 2, async seed => (await Promise.all([soundCloudCandidates(seed, signal), radioCandidates(seed, signal), deezerCandidates(seed, signal).catch(() => [])])).flat())).flat();

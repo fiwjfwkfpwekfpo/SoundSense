@@ -12,7 +12,7 @@
   let { definition, flash = false }: { definition: SettingDescriptor; flash?: boolean } = $props();
   const ui = useModel();
   let id = $derived(`setting-${definition.key}`), label = $derived(ui.t(definition.label)), value = $derived(ui.settings.values[definition.key]);
-  let shown = $derived(definition.type !== 'slider' ? undefined : definition.key === 'crossfade' && value === 0 ? ui.t('appearance.motion.off') : `${value}${definition.unit ? ` ${ui.t(definition.unit)}` : ''}`);
+  let shown = $derived(definition.type !== 'slider' ? undefined : ['crossfade', 'discover'].includes(definition.key) && value === 0 ? ui.t('appearance.motion.off') : `${value}${definition.unit ? ` ${ui.t(definition.unit)}` : ''}`);
 </script>
 {#snippet badge()}{#if definition.beta}<Badge>{ui.t('settings.beta')}</Badge>{/if}{#if isNew(definition.key)}<Badge accent>{ui.t('settings.new')}</Badge>{/if}{/snippet}
 <SettingRow {label} hint={definition.hint && ui.t(definition.hint)} value={shown} for={id} {badge} stacked={definition.type === 'slider'} disabled={definition.disabled} search={definition.key} {flash}>

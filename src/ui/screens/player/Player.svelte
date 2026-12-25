@@ -129,6 +129,7 @@
           {#if offlineEntry || ui.track.downloaded}<Icon name="download" size="s" /><span>{ui.t('player.playingOffline')}</span>{/if}
           {#if activeProvider}<span class="dot"></span><span>{ui.t('player.playingFrom', { source: ui.t(ui.api.extensions.sources.get(activeProvider)?.titleKey ?? `source.${activeProvider}`) })}</span>{/if}
         {/if}
+        {#if ui.player?.queue[ui.player.currentIndex]?.fresh}<span class="dot"></span><span data-testid="fresh">{ui.t('queue.fresh')}</span>{/if}
         {#if mix}<span class="dot"></span><span class:mixing={mix.mixing} data-testid="mix-status">{mix.text}</span>{/if}
       </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<PlayerButton surface command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} />{/each}</div></div>
       <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>

@@ -11,6 +11,8 @@ import { createCharts } from './core/library/charts';
 import { createArtistProfiles } from './core/library/artists';
 import { createRecommendations } from './core/library/recommendations';
 import { createStats } from './core/library/stats';
+import { createCredits } from './core/library/credits';
+import { createDiscover } from './core/library/discover';
 import { createShareLinks, exportTags } from './core/importing/share';
 import { createLyricsTools } from './core/lyrics/lyrics-tools';
 import { registerLyrics } from './core/lyrics/lyrics';
@@ -103,7 +105,8 @@ async function start() {
     }, storage);
     const unregisterCoreProviders = registerProviders(extensions, library, imports, services, http);
     if (storage) extensions.sources.remember(storage);
-    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, storage);
+    const credits = createCredits(storage);
+    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, storage, credits.learn);
     unregisterProviders = () => { unregisterLyrics(); unregisterCoreProviders(); };
     const localWaves = createWaveforms(library, diagnostics);
     let cacheLimit = 0;
@@ -153,6 +156,8 @@ async function start() {
     const resolvedSource = new Map<string, string>();
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
     const stats = createStats({ library, player, storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
+    const recommendations = createRecommendations({ http, library, storage, taste: stats.taste, named: credits.get, related: sc.related, radio: youtube.radio, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) });
+    createDiscover({ player, library, settings, recommendations, heard: stats.taste, diagnostics });
     // Look ahead: once the current track is playing, resolve links for the track after next and the previous one.
     let lookahead: ReturnType<typeof setTimeout> | undefined, lookaheadTrack: string | null = null;
     player.subscribe(state => {
@@ -168,7 +173,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations: createRecommendations({ http, library, storage, taste: stats.taste, related: sc.related, radio: youtube.radio, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {

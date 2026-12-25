@@ -68,6 +68,8 @@ export interface PlayerApi {
   move(entryId: string, toIndex: number): void;
   /** The DJ mode's own choice of the next entry; a listener's choice is made with move() or enqueue(). */
   placeNext?(entryId: string): void;
+  /** Replaces everything after the current track; entries without an id are new. */
+  setUpcoming?(entries: readonly (import('./types').QueueEntry | Omit<import('./types').QueueEntry, 'id'>)[]): void;
   remove(entryId: string): void;
   clearUpcoming(): void;
   resume(): void;

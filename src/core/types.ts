@@ -27,7 +27,8 @@ export interface Playlist {
 }
 export type RepeatMode = 'off' | 'all' | 'one';
 /** `chosen`: put in its place by the listener; the DJ mode leaves it there. */
-export interface QueueEntry { id: string; trackId: string; chosen?: boolean }
+/** `fresh`: a recommendation put among the likes. */
+export interface QueueEntry { id: string; trackId: string; chosen?: boolean; fresh?: boolean }
 export interface PlayerState {
   queue: readonly QueueEntry[]; currentIndex: number; trackId: string | null;
   position: number; playing: boolean; shuffle: boolean; repeat: RepeatMode;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildProfile, creditTracks, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../../../src/core/library/recommendations';
+import { creditTracks } from '../../../../src/core/library/credits';
+import { buildProfile, createRecommendations, pickSeeds, rankCandidates, trackKey } from '../../../../src/core/library/recommendations';
 import { createLibrary } from '../../../../src/core/library/library';
 import type { Track } from '../../../../src/core/types';
 

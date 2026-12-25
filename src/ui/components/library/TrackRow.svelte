@@ -6,7 +6,7 @@
   import IconButton from '../common/IconButton.svelte';
   import Cover from './Cover.svelte';
   import Icon from '../../icons/Icon.svelte';
-  let { track, onplay, menu = true, active = false }: { track: Track; onplay?: () => void; menu?: boolean; active?: boolean } = $props();
+  let { track, onplay, menu = true, active = false, note }: { track: Track; onplay?: () => void; menu?: boolean; active?: boolean; /** Shown before the artist. */ note?: string } = $props();
   const ui = useModel();
   let offset = $state(0); let armed = $state(false);
   let gesture: { x: number; y: number; axis: 'pending' | 'x' | 'y'; long: boolean } | null = null;
@@ -43,7 +43,7 @@
 <div class="track-row" class:active data-track-id={track.id} style:transform={`translateX(${offset}px)`}>
   <button class="track-main" aria-label={`${ui.t('player.play')}: ${track.title}, ${track.artist.name}`} onclick={play}>
     <span class="art"><Cover artwork={track.artwork} /></span>
-    <span class="info"><span class="title"><span>{track.title}</span>{#if track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</span><span class="artist">{#if track.downloaded}<span class="offline" title={ui.t('track.offlineReady')} aria-label={ui.t('track.offlineReady')}><Icon name="download" size="s" /></span>{:else if ui.cachedTracks.has(track.id)}<span class="offline cached" title={ui.t('track.cachedReady')} aria-label={ui.t('track.cachedReady')}><Icon name="check" size="s" /></span>{/if}<span class="artist-name">{track.artist.name}</span></span></span>
+    <span class="info"><span class="title"><span>{track.title}</span>{#if track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</span><span class="artist">{#if note}<span class="note">{note}</span>{/if}{#if track.downloaded}<span class="offline" title={ui.t('track.offlineReady')} aria-label={ui.t('track.offlineReady')}><Icon name="download" size="s" /></span>{:else if ui.cachedTracks.has(track.id)}<span class="offline cached" title={ui.t('track.cachedReady')} aria-label={ui.t('track.cachedReady')}><Icon name="check" size="s" /></span>{/if}<span class="artist-name">{track.artist.name}</span></span></span>
     {#if active && ui.player?.playing}<span class="playing" aria-hidden="true"><i></i><i></i><i></i></span>{:else}<span class="duration">{formatTime(track.duration)}</span>{/if}
   </button>
   {#if menu}<IconButton icon="more-vertical" size="s" class="menu" label={ui.t('track.menu', { title: track.title })} onclick={() => ui.nav.sheet({ kind: 'track', trackId: track.id })} />{/if}
@@ -51,6 +51,7 @@
 <style>
   .artist { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
   .artist-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { color: var(--color-accent); margin-right: var(--space-2); }
   .offline { display: inline-flex; flex-shrink: 0; color: var(--color-accent); }
   .offline.cached { color: var(--color-text-muted); }
   .offline :global(svg) { width: calc(var(--font-size-sm) * var(--font-scale)); height: calc(var(--font-size-sm) * var(--font-scale)); }
