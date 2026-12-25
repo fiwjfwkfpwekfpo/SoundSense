@@ -186,11 +186,11 @@ function github(method, url, { json, file } = {}) {
   let body = null; try { body = JSON.parse(out.slice(0, cut)); } catch { /* No JSON body. */ }
   return { status: Number(out.slice(cut + 1)), body };
 }
-/** Uploads one release asset; several run at the same time. */
+/** Uploads one release asset. */
 async function upload(url, file) {
   const token = readFileSync(TOKEN_FILE, 'utf8').trim();
   const list = ['-sS', '--connect-timeout', '20', '-m', '3000', ...via, '-X', 'POST', '-H', `Authorization: Bearer ${token}`, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28', '-w', '\n%{http_code}',
-    '--limit-rate', '5M', '-H', 'Content-Type: application/octet-stream', '--data-binary', `@${file}`, url];
+    '--http1.1', '--limit-rate', '2500K', '-H', 'Content-Type: application/octet-stream', '--data-binary', `@${file}`, url];
   let out;
   try { ({ stdout: out } = await promisify(execFile)('curl', list, { maxBuffer: 16 * 1024 * 1024 })); }
   catch (error) { return { status: 0, body: { message: `curl: ${String(error.stderr || error.message).trim().split('\n').pop()}` } }; }
@@ -217,7 +217,8 @@ async function uploadAssets(files) {
     release = github('POST', `${base}/releases`, { json: { tag_name: tag, target_commitish: run('git', ['rev-parse', 'HEAD'], { capture: true }).trim(), name: releaseName, body, draft: false, prerelease } });
   }
   if (![200, 201].includes(release.status) || !release.body?.id) fail(`GitHub release ${tag}: HTTP ${release.status} ${release.body?.message ?? ''} (is the commit pushed?)`);
-  await Promise.all(files.map(file => uploadAsset(release.body, file, tag)));
+  // One at a time: parallel uploads get cut off on a slow line.
+  for (const file of files) await uploadAsset(release.body, file, tag);
   if (release.body.prerelease !== prerelease) {
     const promoted = github('PATCH', `${base}/releases/${release.body.id}`, { json: { prerelease, name: releaseName } });
     if (promoted.status !== 200) fail(`GitHub release ${tag}: HTTP ${promoted.status} ${promoted.body?.message ?? ''}`);
