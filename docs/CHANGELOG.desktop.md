@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## 1.8.2 — 27 декабря 2026
+
+- Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках. <!-- en: Added an alternative waveform with the same length for every track, can be turned off in settings. -->
+
 ## 1.8.1 — 25 декабря 2026
 
 - Исправлено место трека в «Мне нравится», если вернуть случайно снятый лайк. <!-- en: Fixed a track losing its place in Liked when an accidentally removed like is given back. -->

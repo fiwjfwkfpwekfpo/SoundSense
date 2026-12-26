@@ -1,6 +1,17 @@
 {
   "android": [
     {
+      "version": "1.8.2",
+      "date": "2026-12-27",
+      "beta": false,
+      "ru": [
+        "Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках."
+      ],
+      "en": [
+        "Added an alternative waveform with the same length for every track, can be turned off in settings."
+      ]
+    },
+    {
       "version": "1.8.1",
       "date": "2026-12-25",
       "beta": false,
@@ -872,6 +883,17 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.8.2",
+      "date": "2026-12-27",
+      "beta": false,
+      "ru": [
+        "Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках."
+      ],
+      "en": [
+        "Added an alternative waveform with the same length for every track, can be turned off in settings."
+      ]
+    },
     {
       "version": "1.8.1",
       "date": "2026-12-25",
