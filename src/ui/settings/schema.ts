@@ -54,6 +54,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'lyricsOrder', section: 'lyrics', type: 'text', default: DEFAULT_LYRICS_ORDER, sync: true, label: 'lyricsSources.title', hidden: true },
   { key: 'lyricsSmooth', section: 'lyrics', type: 'toggle', default: true, sync: true, label: 'setting.lyricsSmooth', since: '1.0.2' },
   { key: 'waveformZoom', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveformZoom', since: '0.6.0' },
+  { key: 'waveformFixed', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveformFixed', hint: 'setting.waveformFixedHint', since: '1.8.2' },
   { key: 'waveCacheLimit', section: 'files', type: 'slider', default: 32, min: 8, max: 128, step: 8, sync: false, label: 'setting.waveCacheLimit', unit: 'common.mb' },
   { key: 'crossfade', section: 'sound', type: 'slider', default: 3, min: 0, max: 12, step: 1, sync: true, label: 'setting.crossfade', unit: 'common.seconds' },
   { key: 'sameAlbumGapless', section: 'sound', type: 'toggle', default: true, sync: true, label: 'setting.sameAlbumGapless', hidden: true },

@@ -726,6 +726,8 @@
   "update.later": "Позже",
   "update.open": "Подробнее",
   "setting.waveformZoom": "Приближенная волна (как в SoundCloud)",
+  "setting.waveformFixed": "Альтернативная волна",
+  "setting.waveformFixedHint": "Одна длина для всех треков и чуть больше высота",
   "setting.discover": "Новое среди лайков",
   "setting.discoverHint": "Шанс, что в перемешанных лайках следующим будет трек из рекомендаций",
   "queue.fresh": "Новое",

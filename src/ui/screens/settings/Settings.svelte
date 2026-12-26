@@ -29,7 +29,7 @@
   let query = $state(''), flash = $state('');
   const matches = (text: string, value: string) => text.toLocaleLowerCase().includes(value);
   const isDebugRow = (key: string) => key === 'debugPanel' || key.startsWith('debugShow');
-  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop()) && (definition.section !== 'dj' || definition.key === 'dj' || ui.settings.values.dj === true) && (!isDebugRow(definition.key) || !!ui.debug && (definition.key === 'debugPanel' || ui.settings.values.debugPanel === true))));
+  let definitions = $derived(ui.settingDefinitions.filter(definition => (definition.key !== 'waveCacheLimit' || !!ui.api.waveCache) && (definition.key !== 'waveformFixed' || ui.settings.values.waveform !== false && ui.settings.values.waveformZoom !== false) && (definition.section !== 'offline' || !!ui.api.offline) && (definition.key !== 'wifiOnly' || !isDesktop()) && (definition.section !== 'dj' || definition.key === 'dj' || ui.settings.values.dj === true) && (!isDebugRow(definition.key) || !!ui.debug && (definition.key === 'debugPanel' || ui.settings.values.debugPanel === true))));
   let visible = $derived(definitions.filter(definition => !definition.hidden));
   let sections = $derived(ui.contributions('settingsSections').map(item => ({ ...item, definitions: visible.filter(definition => definition.section === item.section) }))
     .filter(item => tabOf(item.section) === tab && item.definitions.some(definition => !definition.disabled)));

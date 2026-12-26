@@ -10,15 +10,16 @@
    * SoundCloud-style waveform: the playhead stays in the centre and a zoomed
    * view of the whole track scrolls under it.
    */
-  let { samples = [], position = 0, duration = 0, building = false, waveKey = '', onseek }: {
-    samples?: readonly number[]; position: number; duration?: number; building?: boolean; waveKey?: string; onseek: (fraction: number) => void;
+  let { samples = [], position = 0, duration = 0, building = false, fixed = false, waveKey = '', onseek }: {
+    samples?: readonly number[]; position: number; duration?: number; building?: boolean; fixed?: boolean; waveKey?: string; onseek: (fraction: number) => void;
   } = $props();
   const ui = useModel();
-  const BARS_PER_SECOND = 1, MAX_BARS = 1600, MAX_CANVAS = 16000, BASELINE = .64;
+  const BARS_PER_SECOND = 1, MAX_BARS = 1600, FIXED_WIDTHS = 2, MAX_CANVAS = 16000, BASELINE = .64;
   let root: HTMLDivElement;
   let width = $state(0), height = $state(0), pitch = $state(4), barSize = $state(2), revision = $state(0);
   let dragging = $state(false), preview: number | null = null, timeText = $state('0:00');
-  let count = $derived(Math.max(1, Math.min(MAX_BARS, Math.max(Math.round(duration * BARS_PER_SECOND), Math.ceil(width / pitch * 1.5)))));
+  // The fixed wave has the same length for every track, so a long one scrolls slower.
+  let count = $derived(fixed ? Math.max(1, Math.ceil(width / pitch * FIXED_WIDTHS)) : Math.max(1, Math.min(MAX_BARS, Math.max(Math.round(duration * BARS_PER_SECOND), Math.ceil(width / pitch * 1.5)))));
   let total = $derived(count * pitch);
   let values = $derived(resampleSamples(samples, count));
   let paint: { played: string; rest: string; minimum: number; mirror: number; ghost: number } | undefined;
@@ -172,13 +173,14 @@
     onseek(Math.max(0, Math.min(1, seconds / duration)));
   }
 </script>
-<div bind:this={root} class="wave-zoom" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
+<div bind:this={root} class="wave-zoom" class:fixed use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(position)} aria-valuetext={`${formatTime(position)} / ${formatTime(duration)}`}
   data-testid="waveform" data-morph-progress="1.000" data-wave-samples={samples.length} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}>
   <div class="bars" use:waveformChange={{ key: waveKey, motion: ui.appearance.elements.waveform ?? ui.appearance.groups.waveform }} aria-hidden="true"><canvas bind:this={restCanvas}></canvas><div class="clip" bind:this={playedClip}><canvas bind:this={playedCanvas}></canvas></div><div class="clip ghost" style="display:none" bind:this={ghostClip}><canvas bind:this={ghostCanvas}></canvas></div></div>
   <div class="time" aria-hidden="true"><span>{timeText}</span><i></i><span>{formatTime(duration)}</span></div>
 </div>
 <style>
   .wave-zoom { position: relative; width: 100%; height: var(--wave-height); overflow: hidden; touch-action: none; cursor: grab; outline-offset: var(--space-1); }
+  @media (min-height: 651px) { .fixed { height: var(--wave-height-tall); } }
   .dragging { cursor: grabbing; }
   .bars { position: absolute; inset: 0; transform-origin: 50% 64%; pointer-events: none; }
   canvas { position: absolute; left: 0; top: 0; height: 100%; will-change: transform; }

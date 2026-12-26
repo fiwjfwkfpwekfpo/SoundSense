@@ -726,6 +726,8 @@
   "update.later": "Later",
   "update.open": "Details",
   "setting.waveformZoom": "Zoomed waveform (SoundCloud style)",
+  "setting.waveformFixed": "Alternative waveform",
+  "setting.waveformFixedHint": "Same length for every track and slightly taller",
   "setting.discover": "New music among likes",
   "setting.discoverHint": "Chance that a recommended track comes next in shuffled likes",
   "queue.fresh": "New",
