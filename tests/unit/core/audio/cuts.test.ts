@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { engineCuts, firstSecond, FOREVER, landing, lastSecond, normalizeCuts, originalTime, playedLength, playedSamples, shownTime, touchesCut } from '../../../../src/core/audio/cuts';
+import { engineCuts, firstSecond, FOREVER, joints, landing, lastSecond, normalizeCuts, originalTime, playedLength, playedSamples, shownTime, touchesCut } from '../../../../src/core/audio/cuts';
 
 describe('cuts', () => {
   const cuts = normalizeCuts([[40, 60], [0, 10], [55, 65], [90, 120]], 100);
@@ -16,6 +16,7 @@ describe('cuts', () => {
   });
   it('translates the clock both ways', () => {
     for (const [original, shown] of [[10, 0], [39, 29], [65, 30], [89, 54]] as const) { expect(shownTime(cuts, original)).toBe(shown); expect(originalTime(cuts, shown)).toBe(original); }
+    expect(joints(cuts, 100)).toEqual([0, 30 / 55, 1]); expect(joints([], 100)).toEqual([]);
     expect(shownTime(cuts, 50)).toBe(30); expect(shownTime(cuts, 100)).toBe(55);
   });
   it('drops the cut part of the waveform and marks the end for engines', () => {

@@ -5,6 +5,7 @@
   import PlayerButton from './PlayerButton.svelte';
   import IconButton from '../common/IconButton.svelte';
   import Cover from '../library/Cover.svelte';
+  import CutMarks from './CutMarks.svelte';
   import MixCover from '../library/MixCover.svelte';
   import { mixStatus } from '../../state/mix';
   import VolumeControl from './VolumeControl.svelte';
@@ -12,6 +13,7 @@
   // Wide desktop window: the player as a bar under the content (like Yandex Music / Spotify).
   const ui = useModel();
   let mix = $derived(mixStatus(ui));
+  let trimmed = $derived(ui.track ? ui.trimmed(ui.track) : '');
   // Seek by press-and-drag: the line follows the pointer, the actual seek happens on release.
   let preview = $state<number | null>(null), dragging = $state(false);
   let length = $derived(ui.track ? ui.length(ui.track) : 0);
@@ -40,7 +42,7 @@
     <div class="track" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(shown)}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel}
       onkeydown={event => { if (event.key === 'ArrowRight') ui.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.seek(Math.max(0, ui.position - 5)); }}>
-      <span class="played" use:waveformProgress={{ position: shown / (length || 1), instant: dragging, steps: 400 }}><i></i></span>
+      <span class="played" use:waveformProgress={{ position: shown / (length || 1), instant: dragging, steps: 400 }}><i></i></span><CutMarks />
       <span class="marker" style:transform={`translateX(${(shown / (length || 1)) * 100}%)`}><i class="knob"></i></span></div>
     <span>{formatTime(length)}</span></div>
 {/snippet}
@@ -50,7 +52,7 @@
   <div class="row">
   <div class="now">
     <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}<MixCover /></button>
-    <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}{#if mix}<span class="mix" class:mixing={mix.mixing}>{mix.text}</span>{/if}</small></span></span>{/key}</button>
+    <button class="text" onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} in:motionTransition={{ group: 'title' }}><span class="title-inner" data-motion-content><strong data-title-text data-title={ui.track.title}>{ui.track.title}</strong><small>{ui.player.resolving ? ui.t('player.loading') : ui.track.artist.name}{#if trimmed}<span class="mix">{trimmed}</span>{/if}{#if mix}<span class="mix" class:mixing={mix.mixing}>{mix.text}</span>{/if}</small></span></span>{/key}</button>
     <PlayerButton command="like" size="s" />
   </div>
   <div class="center">

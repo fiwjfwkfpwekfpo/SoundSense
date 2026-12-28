@@ -991,6 +991,7 @@
   "trim.undo": "Undo",
   "trim.reset": "Restore all",
   "trim.save": "Save",
+  "trim.removed": "{time} cut out",
   "trim.saved": "Saved: the track is {time} shorter",
   "trim.restored": "The track is whole again",
   "trim.nothingLeft": "Nothing would be left of the track",

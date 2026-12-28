@@ -46,6 +46,7 @@
   });
   // Speed, pitch, effects: highlight the button when the current track sounds different from normal.
   let soundChanged = $derived.by(() => { const state = ui.audioState, id = ui.track?.id; if (!state) return false; const values = (id && state.tracks[id]) || state.global; return Math.abs(values.speed - 1) > .001 || Math.abs(values.pitch) > .001; });
+  let trimmed = $derived(ui.track ? ui.trimmed(ui.track) : '');
   let length = $derived(ui.track ? ui.length(ui.track) : 0);
   let samples = $derived(playedSamples(waveform?.samples ?? [], ui.cuts(waveformId), ui.api.library.getTrack(waveformId)?.duration ?? 0));
   const seek = (fraction: number) => ui.seek(fraction * length);
@@ -126,6 +127,7 @@
     <div class="player-content">
       <header class="toolbar"><IconButton icon="chevron-down" size="l" label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()} /><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<IconButton icon="sliders" class={['sound-button', { active: soundChanged }]} label={ui.t('player.sound')} hint onclick={() => ui.nav.sheet({ kind: 'sound' })} />{/if}<IconButton icon="more" label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })} /></div></header>
       <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
+        {#if trimmed}<Icon name="scissors" size="s" /><span class="trimmed" data-testid="trimmed">{trimmed}</span><span class="dot"></span>{/if}
         {#if ui.track.sources.some(source => source.kind === 'local') && (!activeProvider || activeProvider === 'local')}
           <Icon name="download" size="s" /><span>{ui.t('player.playingLocal')}</span>
         {:else}
@@ -180,6 +182,7 @@
   h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
   .artist { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: var(--space-2); min-height: var(--touch-size); font-size: calc(var(--font-size-l) * var(--font-scale)); color: var(--color-text-muted); text-align: start; }
   .stream-source { display: flex; align-items: center; white-space: nowrap; overflow: hidden; min-height: calc(var(--font-size-xs) * var(--font-scale) * var(--line-height-body)); gap: var(--space-2); margin-top: var(--space-1); color: var(--color-text-muted); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
+  .trimmed { color: var(--color-text); }
   .mixing { color: var(--color-accent); }
   .stream-source .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-accent); }
   .side-actions { display: flex; flex-direction: column; gap: var(--space-3); }

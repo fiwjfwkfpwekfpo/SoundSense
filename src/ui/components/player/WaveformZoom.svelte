@@ -22,7 +22,7 @@
   let count = $derived(fixed ? Math.max(1, Math.ceil(width / pitch * FIXED_WIDTHS)) : Math.max(1, Math.min(MAX_BARS, Math.max(Math.round(duration * BARS_PER_SECOND), Math.ceil(width / pitch * 1.5)))));
   let total = $derived(count * pitch);
   let values = $derived(resampleSamples(samples, count));
-  let paint: { played: string; rest: string; minimum: number; mirror: number; ghost: number } | undefined;
+  let paint: { played: string; rest: string; cut: string; minimum: number; mirror: number; ghost: number } | undefined;
 
   /**
    * Motion runs on the compositor, like the Quickshell progress bar: a strip of bars a
@@ -36,7 +36,7 @@
   let restCanvas: HTMLCanvasElement, playedCanvas: HTMLCanvasElement, ghostCanvas: HTMLCanvasElement, playedClip: HTMLDivElement, ghostClip: HTMLDivElement;
   let strip: { from: number; seconds: number; left: number } | null = null, motions: Animation[] = [];
   const speed = () => duration ? total / duration : 0;
-  function tokensOnce() { if (!paint) { const tokens = getComputedStyle(document.documentElement); paint = { played: tokens.getPropertyValue('--color-wave-played').trim(), rest: tokens.getPropertyValue('--color-wave-rest').trim(), minimum: parseFloat(tokens.getPropertyValue('--wave-min')) || 2, mirror: parseFloat(tokens.getPropertyValue('--opacity-wave-mirror')) || .35, ghost: parseFloat(tokens.getPropertyValue('--opacity-wave-ghost')) || .45 }; } return paint; }
+  function tokensOnce() { if (!paint) { const tokens = getComputedStyle(document.documentElement); paint = { cut: tokens.getPropertyValue('--color-danger').trim(), played: tokens.getPropertyValue('--color-wave-played').trim(), rest: tokens.getPropertyValue('--color-wave-rest').trim(), minimum: parseFloat(tokens.getPropertyValue('--wave-min')) || 2, mirror: parseFloat(tokens.getPropertyValue('--opacity-wave-mirror')) || .35, ghost: parseFloat(tokens.getPropertyValue('--opacity-wave-ghost')) || .45 }; } return paint; }
   /** Draws bars [from, from + n) of the track into a canvas, bar `from` at x = 0. */
   function paintStrip(target: HTMLCanvasElement, color: string, from: number, stripWidth: number) {
     const look = tokensOnce(), ratio = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(stripWidth * ratio), h = Math.round(height * ratio);
@@ -51,6 +51,9 @@
       up.rect(x, base - top, barSize, top); down.rect(x, base + 1, barSize, bottom);
     }
     context.fillStyle = color; context.fill(up); context.globalAlpha = look.mirror; context.fill(down); context.globalAlpha = 1;
+    // A flagged line where a part is cut out.
+    context.fillStyle = look.cut;
+    for (const at of ui.joints) { const x = at * total - from * pitch; if (x < -6 || x > stripWidth + 6) continue; context.fillRect(x - 1, 0, 2, height); context.beginPath(); context.moveTo(x - 5, 0); context.lineTo(x + 5, 0); context.lineTo(x, 7); context.fill(); }
   }
   /** Screen x of the strip's left edge when the playhead is at `seconds`. */
   const stripX = (seconds: number) => width / 2 - seconds * speed() + (strip?.left ?? 0);
@@ -119,7 +122,7 @@
   let frame = 0;
   let progressMode = $derived((ui.appearance.elements.waveform ?? ui.appearance.groups.waveform).progress);
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; strip = null; build(preview ?? current()); if (preview !== null) place(); }); };
-  $effect(() => { void values; void revision; void total; void duration; void height; void progressMode; schedule(); });
+  $effect(() => { void values; void ui.joints; void revision; void total; void duration; void height; void progressMode; schedule(); });
   // A new track never inherits a scrub preview or its shadow.
   $effect(() => { void waveKey; untrack(() => { if (!gesture) { preview = null; ghostClip?.style.setProperty('display', 'none'); } }); });
   $effect(() => { if (playedClip) playedClip.style.width = `${width / 2}px`; });

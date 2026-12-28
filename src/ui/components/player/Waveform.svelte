@@ -1,6 +1,7 @@
 <script lang="ts">
   import { motionElement } from '../../appearance/loader';
   import { onMount, untrack } from 'svelte';
+  import CutMarks from './CutMarks.svelte';
   import { resampleSamples } from '../../../core/audio/waveform';
   import { formatTime } from '../../../core/format';
   import { useModel } from '../../state/context.svelte';
@@ -82,7 +83,7 @@
 <div bind:this={element} class="waveform" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} data-motion-group="waveform" data-morph-progress="1.000" data-wave-samples={samples.length} class:dragging data-testid="waveform">
   <div class="bars" use:waveformChange={{ key: waveKey, motion: ui.appearance.elements.waveform ?? ui.appearance.groups.waveform }}>
   <canvas bind:this={canvas} role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={duration || 100} aria-valuenow={Math.round(value * (duration || 100))} aria-valuetext={`${formatTime(value * duration)} / ${formatTime(duration)}`} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { dragging = false; preview = null; ui.api.haptics.end(); }} onkeydown={key}></canvas>
-  <div class="wave-progress" aria-hidden="true" use:waveformProgress={{ position: value, instant: dragging, steps: samples.length ? targets.length : 64 }}><canvas bind:this={playedCanvas}></canvas></div>
+  <div class="wave-progress" aria-hidden="true" use:waveformProgress={{ position: value, instant: dragging, steps: samples.length ? targets.length : 64 }}><canvas bind:this={playedCanvas}></canvas></div><CutMarks />
   </div>
   <div class="time" style:--time-offset={`${dragging && width ? Math.max(78, Math.min(width - 78, value * width)) - width / 2 : 0}px`} aria-hidden="true"><span>{formatTime(value * duration)}</span><i></i><span>{formatTime(duration)}</span></div>
 </div>

@@ -36,6 +36,11 @@ export function originalTime(cuts: Cuts, shown: number): number {
   for (const [from, to] of cuts) if (from <= position) position += to - from;
   return position;
 }
+/** Where something is missing, as shares of the shown length. */
+export function joints(cuts: Cuts, duration: number): readonly number[] {
+  const length = playedLength(cuts, duration);
+  return length > 0 ? cuts.map(([from]) => Math.min(1, shownTime(cuts, from) / length)) : [];
+}
 export const touchesCut = (cuts: Cuts, from: number, to: number): boolean => cuts.some(cut => cut[0] < to && cut[1] > from);
 /** The waveform without the cut parts. */
 export function playedSamples(samples: readonly number[], cuts: Cuts, duration: number): readonly number[] {

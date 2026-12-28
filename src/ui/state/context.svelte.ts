@@ -7,9 +7,9 @@ import type { DebugTools } from '../../debug/runtime';
 import type { Profiler } from '../../debug/profiler.svelte';
 import type { Trace } from '../../debug/trace.svelte';
 import { translate } from '../i18n';
-import { originalTime, playedLength, shownTime } from '../../core/audio/cuts';
+import { joints, originalTime, playedLength, shownTime } from '../../core/audio/cuts';
 import type { Cuts } from '../../core/audio/cuts';
-import { trackCount } from '../../core/format';
+import { formatTime, trackCount } from '../../core/format';
 import { createAppearanceLoader } from '../appearance/loader';
 import type { ColorPack, MotionGroup, MotionElement } from '../appearance/schema';
 import { extractMusicLink } from '../../core/providers/links';
@@ -43,6 +43,10 @@ export class UiModel {
   shown(position: number): number { return shownTime(this.cuts(), position); }
   get position(): number { return this.shown(this.clock.position); }
   length(track: Track): number { return playedLength(this.cuts(track.id), track.duration); }
+  /** Places of the playing track where a part is cut out, as shares of its length. */
+  joints = $derived.by((): readonly number[] => this.track ? joints(this.cuts(this.track.id), this.track.duration) : []);
+  /** How much is cut out of a track, as text; empty for a whole track. */
+  trimmed(track: Track): string { return this.cuts(track.id).length ? this.t('trim.removed', { time: formatTime(Math.max(1, Math.round(track.duration - this.length(track)))) }) : ''; }
   seek(seconds: number) { this.api.player.seek(originalTime(this.cuts(), seconds)); }
   settings: SettingsStore;
   readonly appearanceLoader = createAppearanceLoader();

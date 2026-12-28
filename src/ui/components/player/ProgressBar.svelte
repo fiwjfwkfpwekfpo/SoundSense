@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CutMarks from './CutMarks.svelte';
   import { formatTime } from '../../../core/format';
   import { useModel } from '../../state/context.svelte';
   /** Plain progress line used when the waveform is turned off: elapsed on the left, length on the right. */
@@ -31,7 +32,7 @@
 <div class="progress-bar" class:compact class:dragging={pointer !== null} data-testid={compact ? 'mini-progress' : 'waveform'} data-wave-samples="0">
   <div class="hit" role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin="0" aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(fraction * duration)} aria-valuetext={`${formatTime(fraction * duration)} / ${formatTime(duration)}`}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={reset} onlostpointercapture={reset} onkeydown={key}>
-    <div bind:this={track} class="line"><div class="fill" style:transform={`scaleX(${fraction})`}></div><div class="marker" style:transform={`translateX(${fraction * 100}%)`}><div class="knob"></div></div></div>
+    <div bind:this={track} class="line"><div class="fill" style:transform={`scaleX(${fraction})`}></div><CutMarks /><div class="marker" style:transform={`translateX(${fraction * 100}%)`}><div class="knob"></div></div></div>
   </div>
   {#if !compact}<div class="times" aria-hidden="true"><span>{formatTime(fraction * duration)}</span><span>{formatTime(duration)}</span></div>{/if}
 </div>
