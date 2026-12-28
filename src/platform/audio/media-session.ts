@@ -50,7 +50,7 @@ function bindBrowserMediaSession(api: MediaSessionPorts): () => void {
     ['seekbackward', details => player.seek?.(Math.max(0, player.getSnapshot().position - (details.seekOffset ?? 10)))],
   ];
   for (const [action, handler] of actions) try { session.setActionHandler(action, handler); } catch { /* Not supported here. */ }
-  let metadataKey = '', playing: boolean | undefined, expected = { at: 0, position: 0, rate: 1 };
+  let metadataKey = '', length = 0, playing: boolean | undefined, expected = { at: 0, position: 0, rate: 1 };
   const update = () => {
     const state = player.getSnapshot(), track = state.trackId ? api.library.getTrack(state.trackId) : undefined;
     const key = track ? `${track.id}|${track.title}|${track.artist.name}|${track.artwork.url ?? ''}` : '';
@@ -62,7 +62,8 @@ function bindBrowserMediaSession(api: MediaSessionPorts): () => void {
     // The snapshot is published many times a second; the system only needs to hear about jumps.
     const live = player.livePosition?.() ?? { position: state.position, rate: 1, playing: state.playing };
     const predicted = expected.position + (playing ? (performance.now() - expected.at) / 1000 * expected.rate : 0);
-    if (track?.duration && (Math.abs(predicted - live.position) > 1.5 || key !== '' && expected.at === 0)) {
+    if (track?.duration && (Math.abs(predicted - live.position) > 1.5 || track.duration !== length || key !== '' && expected.at === 0)) {
+      length = track.duration;
       expected = { at: performance.now(), position: live.position, rate: live.rate || 1 };
       try { session.setPositionState({ duration: track.duration, position: Math.max(0, Math.min(track.duration, live.position)), playbackRate: live.rate || 1 }); } catch { /* Invalid while loading. */ }
     }

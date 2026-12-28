@@ -26,7 +26,7 @@ for (const { language, width, mobile } of [
 
       const group = page.getByRole('group', { name: strings.group, exact: true });
       const switches = group.getByRole('switch');
-      await expect(switches).toHaveCount(7);
+      await expect(switches).toHaveCount(8);
       const boxes = await switches.evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return { width: Math.round(r.width), overflow: node.scrollWidth > node.clientWidth }; }));
       expect(new Set(boxes.map(box => box.width)).size).toBe(1);
       expect(boxes.every(box => !box.overflow)).toBe(true);

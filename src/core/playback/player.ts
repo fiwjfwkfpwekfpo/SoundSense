@@ -6,12 +6,15 @@ import { errorDetails } from '../diagnostics/diagnostics';
 import type { Operation } from '../diagnostics/operation';
 import { gaveUp, startLoad, streamFailed } from '../diagnostics/operation';
 import { planCrossfade, remainingOverlap, waveLevels } from '../audio/crossfade';
+import { engineCuts, firstSecond, landing, lastSecond, playedLength, shownTime } from '../audio/cuts';
+import type { Cuts } from '../audio/cuts';
+import type { TrimsApi } from '../library/trims';
 import { processingPitch, processingRate } from '../audio/audio-settings';
 import type { PlayerState, QueueEntry } from '../types';
 
 const PLAYER_STORAGE_KEY = 'ss_player_v2', POSITION_STORAGE_KEY = 'ss_player_position_v1';
 /** A real transport. Media clocks, not UI timers, determine playback position. */
-export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: AudioEngine, storage?: Pick<Storage, 'getItem' | 'setItem'>, diagnostics?: DiagnosticsApi, processing?: import('../audio/audio-settings').AudioSettingsApi, mixer?: import('../dj/dj').Mixer): PlayerApi {
+export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: AudioEngine, storage?: Pick<Storage, 'getItem' | 'setItem'>, diagnostics?: DiagnosticsApi, processing?: import('../audio/audio-settings').AudioSettingsApi, mixer?: import('../dj/dj').Mixer, trims?: TrimsApi): PlayerApi {
   let sequence = 0, generation = 0, transitionId = 0, noticeId = 0, buffering = 0, disposed = false;
   const entry = (trackId: string): QueueEntry => ({ id: `queue-${++sequence}`, trackId });
   let state: PlayerState = { queue: [], currentIndex: -1, trackId: null, position: 0, playing: false, shuffle: false, repeat: 'off' };
@@ -27,6 +30,13 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   let active: AudioSlot = 'a', prepared = '', nextPrepared = '', originalOrder: readonly QueueEntry[] | null = null;
   let nextLoad: { id: string; log: Operation } | undefined;
   let nextPreparing: { id: string; slot: AudioSlot; promise: Promise<void> } | undefined;
+  /** Cuts being edited; the track repeats until the editor is closed. */
+  let draft: { trackId: string; cuts: Cuts } | undefined;
+  const cutsOf = (id: string): Cuts => draft?.trackId === id ? draft.cuts : trims?.get(id) ?? [];
+  const land = (id: string, position: number) => { const cuts = cutsOf(id); return cuts.length ? Math.min(landing(cuts, position), library.getTrack(id)?.duration ?? Infinity) : position; };
+  const endOf = (track: import('../types').Track) => lastSecond(cutsOf(track.id), track.duration);
+  const sendCuts = (id: string) => audio.cuts?.(id, engineCuts(cutsOf(id), library.getTrack(id)?.duration ?? Infinity));
+  const repeating = () => state.repeat === 'one' || !!draft;
   const other = (slot: AudioSlot): AudioSlot => slot === 'a' ? 'b' : 'a';
   const waves = new Map<string, readonly number[]>(), listeners = new Set<(state: PlayerState) => void>();
   const waveSubscriptions = new Map<string, () => void>();
@@ -68,26 +78,26 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   function syncQueue() {
     if (!audio.queue || disposed) return;
     // Called on every tick: build the plan only when something it is made of has changed.
-    const inputs = [state.queue, state.currentIndex, state.trackId, state.repeat, !!state.sleepTimer, settings.getSnapshot(), processing?.getSnapshot(), fixed, queueRevision];
+    const inputs = [state.queue, state.currentIndex, state.trackId, state.repeat, !!state.sleepTimer, settings.getSnapshot(), processing?.getSnapshot(), fixed, queueRevision, trims?.getSnapshot(), draft];
     if (Date.now() - queueSentAt < 15_000 && inputs.every((value, index) => value === queueInputs[index])) return;
     queueInputs = inputs;
     // Also while paused: playback can be resumed from the lock screen with this WebView still frozen.
-    const auto = !!state.trackId && state.repeat !== 'one' && !state.sleepTimer;
+    const auto = !!state.trackId && !repeating() && !state.sleepTimer;
     const ids: string[] = [];
     if (state.trackId) { ids.push(state.trackId); for (let index = nextFrom(state.currentIndex); index !== null && ids.length < 25; index = nextFrom(index)) { ids.push(state.queue[index]!.trackId); if (index === state.currentIndex) break; } }
     const previous = state.currentIndex > 0 ? state.queue[state.currentIndex - 1]?.trackId : undefined;
     if (previous) ids.unshift(previous);
     const cursor = previous ? 1 : 0;
     const crossfade = Number(settings.getSnapshot().crossfade ?? 3);
-    const items = ids.flatMap(id => { const track = library.getTrack(id); return track ? [{ track, processing: processing ? processingFor(id) : { speed: 1, speedPitch: 1, pitch: 0, volume: normalizationGain(id) } }] : []; });
-    const key = JSON.stringify([auto, cursor, crossfade, items.map(item => [item.track.id, item.processing])]), now = Date.now();
+    const items = ids.flatMap(id => { const track = library.getTrack(id); return track ? [{ track, processing: processing ? processingFor(id) : { speed: 1, speedPitch: 1, pitch: 0, volume: normalizationGain(id) }, cuts: engineCuts(cutsOf(id), track.duration) }] : []; });
+    const key = JSON.stringify([auto, cursor, crossfade, items.map(item => [item.track.id, item.processing, item.cuts])]), now = Date.now();
     if (key === queueKey && now - queueSentAt < 15_000) return;
     queueKey = key; queueSentAt = now;
     audio.queue({ items, cursor, crossfade: Number.isFinite(crossfade) ? crossfade : 0, auto });
   }
   /** A beat-matched overlap that is still ahead (or has only just been reached). */
   function mixAhead(track: import('../types').Track, next: import('../types').Track, position: number) {
-    if (!mixer || !audio.mix || state.repeat === 'one') return null;
+    if (!mixer || !audio.mix || repeating()) return null;
     const mix = mixer.plan(track.id, next.id); if (!mix || position > mix.at + .75) return null;
     if (processing) { const a = processing.get(track.id), b = processing.get(next.id); if (processingRate(a) !== processingRate(b) || processingPitch(a) !== processingPitch(b)) return null; }
     return mix;
@@ -101,11 +111,15 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     return { fromStart: mix.at, fromEnd: mix.at + mix.seconds, toStart: mix.from + Math.max(0, position - mix.at) / mix.ratio, duration: mix.seconds, fadeOut: mix.seconds, fadeIn: mix.seconds, mix };
   }
   function crossfadePlan(track: import('../types').Track, next: import('../types').Track, rate: number) {
-    return planCrossfade({ from: track, to: next, fromWave: waves.get(track.id) ?? [], toWave: waves.get(next.id) ?? [], seconds: Number(settings.getSnapshot().crossfade ?? 3) * rate, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
+    if (repeating()) return null;
+    // A trimmed ending or beginning is planned as if the file really ended or began there.
+    const end = endOf(track), start = firstSecond(cutsOf(next.id)), part = (id: string, from: number, to: number, duration: number) => { const wave = waves.get(id) ?? []; return from > 0 || to < duration ? wave.slice(Math.round(from / duration * wave.length), Math.round(to / duration * wave.length)) : wave; };
+    const plan = planCrossfade({ from: end < track.duration ? { ...track, duration: end } : track, to: start ? { ...next, duration: Math.max(0, next.duration - start) } : next, fromWave: part(track.id, 0, end, track.duration), toWave: part(next.id, start, next.duration, next.duration), seconds: Number(settings.getSnapshot().crossfade ?? 3) * rate, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
+    return plan && start ? { ...plan, toStart: plan.toStart + start } : plan;
   }
   /** What the engine should do by itself at the end of this track; null when JavaScript decides. */
   function handOffPlan() {
-    if (!audio.arm || !state.playing || state.resolving || state.crossfade || !state.trackId || prepared !== state.trackId || state.repeat === 'one' || state.sleepTimer) return null;
+    if (!audio.arm || !state.playing || state.resolving || state.crossfade || !state.trackId || prepared !== state.trackId || repeating() || state.sleepTimer) return null;
     const index = nextIndex(), next = index === null ? undefined : library.getTrack(state.queue[index]!.trackId);
     if (!next || nextPrepared !== next.id) return null;
     const track = library.getTrack(state.trackId); if (!track) return null;
@@ -133,7 +147,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       if (found < 0) { requestResync(); return; } index = found;
     }
     if (event.slot !== active) { diagnostics?.record('player', 'handoff.slot', { slot: event.slot, active }, 'warn'); requestResync(); return; }
-    const from = state.trackId!, to = state.queue[index]!.trackId, seconds = event.seconds ?? 0, position = event.position ?? 0;
+    const from = state.trackId!, to = state.queue[index]!.trackId, seconds = event.seconds ?? 0, position = land(to, event.position ?? 0);
     diagnostics?.record('player', 'handoff.received', { trackId: to, kind: event.manual ? 'manual' : seconds > 0 ? 'crossfade' : 'end', latencyMs: latency, hidden });
     active = other(active); prepared = to; nextPrepared = ''; nextPreparing = undefined; buffering++; syncLoop();
     const track = library.getTrack(to); if (track) audio.select?.(active, track);
@@ -201,6 +215,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (!nextId || state.crossfade || nextPrepared === nextId || nextPreparing?.id === nextId && nextPreparing.slot === other(active)) return;
     const token = ++buffering;
     const track = library.getTrack(nextId); if (!track) return;
+    sendCuts(nextId);
     if (processing) audio.processing?.(other(active), processingFor(track.id), track.id);
     const load = diagnostics && startLoad(diagnostics, track, 'preload'); nextLoad = load && { id: nextId, log: load };
     const pending = nextPreparing = { id: nextId, slot: other(active), promise: audio.prepare(other(active), track, 'preload', load) };
@@ -249,7 +264,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     }
     else if (nextPrepared === id || nextPreparing?.id === id) audio.processing?.(other(active), processingFor(id), id);
   }
-  function syncLoop() { audio.loop?.(active, state.repeat === 'one'); audio.loop?.(other(active), false); }
+  function syncLoop() { audio.loop?.(active, repeating()); audio.loop?.(other(active), false); }
   // Up to three silent retries per track in five minutes; returns the pause before the retry (0 = give up).
   const retries = new Map<string, { since: number; count: number }>();
   // A dropped connection gets more patience (about two minutes) than a broken link.
@@ -272,6 +287,8 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
   async function change(index: number, playing = state.playing, manual = true, direction: 1 | -1 = 1, position = 0, automatic = false, cause = 'play', earlier?: Operation) {
     const token = ++generation, item = state.queue[index], from = state.trackId;
+    if (draft && item?.trackId !== draft.trackId) { const { trackId } = draft; draft = undefined; sendCuts(trackId); }
+    if (item) { position = land(item.trackId, position); sendCuts(item.trackId); }
     const reuseNext = !!item && nextPrepared === item.trackId && !state.crossfade;
     const pendingNext = item && nextPreparing?.id === item.trackId && nextPreparing.slot === other(active) && !state.crossfade ? nextPreparing.promise : undefined;
     buffering++; nextPrepared = ''; nextPreparing = undefined; cancelOverlap();
@@ -321,7 +338,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   }
   function advance(automatic = false) {
     if (!state.queue.length) return;
-    if (automatic && state.repeat === 'one') { cancelOverlap(); audio.seek(active, 0); audio.start(active, 0); publish({ ...state, position: 0 }); return; }
+    if (automatic && repeating()) { cancelOverlap(); const position = land(state.trackId!, 0); audio.seek(active, position); audio.start(active, position); publish({ ...state, position }); return; }
     const index = nextIndex();
     if (index === null) { audio.pause(active); publish({ ...state, playing: false, position: library.getTrack(state.trackId ?? '')?.duration ?? 0, crossfade: undefined }); }
     else void change(index, state.playing, !automatic, 1, 0, automatic);
@@ -359,20 +376,22 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       return;
     }
     const index = nextIndex(), next = index === null ? undefined : library.getTrack(state.queue[index]!.trackId);
+    // The engine stops at a trimmed end by itself; the clock may run a little past it before that is reported.
+    const end = endOf(track), finished = !!clock?.ended || position >= Math.min(track.duration, end < track.duration ? end + .3 : end);
     const rate = clock?.rate ?? 1;
     const plan = next ? transitionPlan(track, next, rate, position) : null;
     if (preloadFailed && now >= preloadFailed) { preloadFailed = 0; void prepareNext(); }
     if (armedKey) {
       // The engine switches by itself. JavaScript steps in only if it clearly did not.
-      const late = clock?.ended || position >= track.duration || (plan ? position >= plan.fromEnd + .5 : false);
+      const late = finished || (plan ? position >= plan.fromEnd + .5 : false);
       if (!late) armOverdue = 0; else if (!armOverdue) armOverdue = now;
       if (!late || now - armOverdue < 2000) { publish({ ...state, position }); return; }
       diagnostics?.record('player', 'handoff.fallback', { trackId: track.id, position: Math.round(position * 1000) / 1000, ended: !!clock?.ended }, 'warn');
       armedKey = ''; armOverdue = 0; audio.arm?.(active, other(active), null);
     }
     if (plan && index !== null && nextPrepared === next?.id && position >= plan.fromStart && position < plan.fromEnd && !state.sleepTimer?.endOfTrack) { beginOverlap(index, remainingOverlap(plan, position, rate), plan.toStart, plan.mix); return; }
-    if (clock?.ended || position >= track.duration) ended(track);
-    else publish({ ...state, position, ...(state.sleepTimer?.endOfTrack ? { sleepTimer: { ...state.sleepTimer, remaining: track.duration - position } } : {}) });
+    if (finished) ended(track);
+    else publish({ ...state, position, ...(state.sleepTimer?.endOfTrack ? { sleepTimer: { ...state.sleepTimer, remaining: Math.max(0, playedLength(cutsOf(track.id), track.duration) - shownTime(cutsOf(track.id), position)) } } : {}) });
   }
   /*
    * After a freeze: the engine went on by itself while this WebView slept, and the events it
@@ -425,7 +444,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     }
     // The engine reached the end and had nothing armed: move on now, without waiting for a (throttled) timer.
     else if (event.type === 'ended') {
-      if (event.slot !== active || !state.playing || state.resolving || state.crossfade || !state.trackId || prepared !== state.trackId || state.repeat === 'one') return;
+      if (event.slot !== active || !state.playing || state.resolving || state.crossfade || !state.trackId || prepared !== state.trackId || repeating()) return;
       if (armedKey) { armedKey = ''; armOverdue = 0; audio.arm?.(active, other(active), null); }
       const track = library.getTrack(state.trackId); if (track) ended(track);
     }
@@ -463,7 +482,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       if (!state.trackId) return;
       if (state.playing) { audio.pause(active); audio.pause(other(active)); publish({ ...state, playing: false }); }
       else if (prepared !== state.trackId) void change(state.currentIndex, true, false, 1, state.position, false, 'resume');
-      else { const position = state.position >= library.getTrack(state.trackId)!.duration ? 0 : state.position; cancelOverlap(); if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, position); publish({ ...state, playing: true, position }); }
+      else { const position = land(state.trackId, state.position >= endOf(library.getTrack(state.trackId)!) ? 0 : state.position); cancelOverlap(); if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, position); publish({ ...state, playing: true, position }); }
     },
     resume() { if (!state.playing) this.toggle(); },
     next() {
@@ -476,9 +495,9 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       advance();
     },
     // Within the first 5 s: previous track; later: back to the start (also for the Android notification and headset).
-    previous(restart = true) { if (!state.trackId) return; if (restart && state.position > 5) this.seek(0); else void change(Math.max(0, state.currentIndex - 1), state.playing, true, -1); },
+    previous(restart = true) { if (!state.trackId) return; if (restart && shownTime(cutsOf(state.trackId), state.position) > 5) this.seek(0); else void change(Math.max(0, state.currentIndex - 1), state.playing, true, -1); },
     skipTo(id) { const index = state.queue.findIndex(item => item.id === id); if (index >= 0) void change(index, true); },
-    seek(seconds) { if (!state.trackId || !Number.isFinite(seconds)) return; cancelOverlap(); const position = Math.max(0, Math.min(library.getTrack(state.trackId)!.duration, seconds)); if (prepared === state.trackId) audio.seek(active, position); publish({ ...state, position, transition: undefined }); void prepareNext(); },
+    seek(seconds) { if (!state.trackId || !Number.isFinite(seconds)) return; cancelOverlap(); const position = land(state.trackId, Math.max(0, Math.min(library.getTrack(state.trackId)!.duration, seconds))); if (prepared === state.trackId) audio.seek(active, position); publish({ ...state, position, transition: undefined }); void prepareNext(); },
     setShuffle(shuffle) {
       if (shuffle === state.shuffle) return;
       let queue = [...state.queue];
@@ -493,8 +512,12 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     setUpcoming(entries) { publish({ ...state, queue: [...state.queue.slice(0, state.currentIndex + 1), ...entries.map(item => 'id' in item ? item : { ...item, ...entry(item.trackId) })] }); void prepareNext(); },
     remove(id) { const activeId = state.queue[state.currentIndex]?.id, queue = state.queue.filter(item => item.id !== id); if (activeId === id) { state = { ...state, queue }; void change(Math.min(state.currentIndex, queue.length - 1), state.playing, false); } else { publish({ ...state, queue, currentIndex: queue.findIndex(item => item.id === activeId) }); void prepareNext(); } },
     clearUpcoming() { publish({ ...state, queue: state.queue.slice(0, state.currentIndex + 1) }); void prepareNext(); },
-    setSleepTimer(minutes) { if (minutes === null) { sleepEnd = 0; publish({ ...state, sleepTimer: undefined }); audio.gain(active, 1); } else { const remaining = minutes === 'track' ? (library.getTrack(state.trackId ?? '')?.duration ?? 0) - state.position : minutes * 60; sleepEnd = performance.now() + remaining * 1000; publish({ ...state, sleepTimer: { remaining, endOfTrack: minutes === 'track', gain: 1 } }); } },
-    dispose() { disposed = true; generation++; buffering++; clearInterval(timer); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility); clearTimeout(saveTimer); persist(); unsubscribe?.(); unsubscribeSettings(); unsubscribeProcessing?.(); for (const unsubscribeWave of waveSubscriptions.values()) unsubscribeWave(); waveSubscriptions.clear(); library.setWaveformTargets?.([]); audio.dispose(); listeners.clear(); },
+    setSleepTimer(minutes) { if (minutes === null) { sleepEnd = 0; publish({ ...state, sleepTimer: undefined }); audio.gain(active, 1); } else { const track = library.getTrack(state.trackId ?? ''), cuts = cutsOf(state.trackId ?? ''), remaining = minutes === 'track' ? playedLength(cuts, track?.duration ?? 0) - shownTime(cuts, state.position) : minutes * 60; sleepEnd = performance.now() + remaining * 1000; publish({ ...state, sleepTimer: { remaining, endOfTrack: minutes === 'track', gain: 1 } }); } },
+    previewCuts(cuts) {
+      const id = state.trackId; if (!id || !cuts && !draft) return;
+      draft = cuts ? { trackId: id, cuts } : undefined; cancelOverlap(); applyCuts(id); void prepareNext();
+    },
+    dispose() { disposed = true; generation++; buffering++; clearInterval(timer); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility); clearTimeout(saveTimer); persist(); unsubscribe?.(); unsubscribeSettings(); unsubscribeProcessing?.(); unsubscribeTrims?.(); for (const unsubscribeWave of waveSubscriptions.values()) unsubscribeWave(); waveSubscriptions.clear(); library.setWaveformTargets?.([]); audio.dispose(); listeners.clear(); },
   };
   let normalizeSetting = settings.getSnapshot().normalize !== false;
   const unsubscribeSettings = settings.subscribe(() => {
@@ -502,6 +525,14 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     const next = settings.getSnapshot().normalize !== false;
     if (next !== normalizeSetting) { normalizeSetting = next; if (fixed) fixed = { ...fixed, gain: normalizationGain(fixed.id) }; if (processing && state.trackId) audio.processing?.(active, processingFor(state.trackId), state.trackId); }
   });
+  /** The cuts of a loaded track have changed: the engine is told, and a position inside a cut moves on. */
+  function applyCuts(id: string) {
+    sendCuts(id); syncLoop();
+    if (id !== state.trackId) return;
+    const position = land(id, state.position);
+    if (position !== state.position && position < endOf(library.getTrack(id)!)) api.seek(position); else publish({ ...state });
+  }
+  const unsubscribeTrims = trims?.subscribe(() => { for (const id of new Set([state.trackId, nextPrepared || nextPreparing?.id])) if (id) applyCuts(id); });
   const unsubscribeProcessing = processing?.subscribe(() => {
     if (state.trackId) audio.processing?.(active, processingFor(state.trackId), state.trackId);
     const id = state.crossfade?.from ?? (nextPrepared || nextPreparing?.id);

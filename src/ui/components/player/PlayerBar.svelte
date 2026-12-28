@@ -14,7 +14,8 @@
   let mix = $derived(mixStatus(ui));
   // Seek by press-and-drag: the line follows the pointer, the actual seek happens on release.
   let preview = $state<number | null>(null), dragging = $state(false);
-  let shown = $derived(preview != null && ui.track ? preview * ui.track.duration : ui.position);
+  let length = $derived(ui.track ? ui.length(ui.track) : 0);
+  let shown = $derived(preview != null ? preview * length : ui.position);
   function point(event: PointerEvent) {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     return Math.max(0, Math.min(1, (event.clientX - box.left) / Math.max(1, box.width)));
@@ -28,24 +29,24 @@
   function up(event: PointerEvent) {
     if (!dragging) return;
     dragging = false; const value = point(event);
-    if (ui.track?.duration) ui.api.player.seek(value * ui.track.duration);
+    if (length) ui.seek(value * length);
     requestAnimationFrame(() => { preview = null; });
   }
   function cancel() { dragging = false; preview = null; }
 </script>
 {#if ui.track && ui.player}
-{#snippet timeline(track: NonNullable<typeof ui.track>)}
+{#snippet timeline()}
   <div class="time"><span>{formatTime(shown)}</span>
-    <div class="track" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(track.duration)} aria-valuenow={Math.round(shown)}
+    <div class="track" use:motionElement={{ id: 'waveform', parameters: ui.appearance.elements.waveform }} class:dragging role="slider" tabindex="0" aria-label={ui.t('player.seek')} aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(shown)}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel}
-      onkeydown={event => { if (event.key === 'ArrowRight') ui.api.player.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.api.player.seek(Math.max(0, ui.position - 5)); }}>
-      <span class="played" use:waveformProgress={{ position: shown / (track.duration || 1), instant: dragging, steps: 400 }}><i></i></span>
-      <span class="marker" style:transform={`translateX(${(shown / (track.duration || 1)) * 100}%)`}><i class="knob"></i></span></div>
-    <span>{formatTime(track.duration)}</span></div>
+      onkeydown={event => { if (event.key === 'ArrowRight') ui.seek(ui.position + 5); else if (event.key === 'ArrowLeft') ui.seek(Math.max(0, ui.position - 5)); }}>
+      <span class="played" use:waveformProgress={{ position: shown / (length || 1), instant: dragging, steps: 400 }}><i></i></span>
+      <span class="marker" style:transform={`translateX(${(shown / (length || 1)) * 100}%)`}><i class="knob"></i></span></div>
+    <span>{formatTime(length)}</span></div>
 {/snippet}
 <div class="bar" role="group" aria-label={ui.t('player.title')} data-testid="player-bar">
   <!-- Narrow window: no room for the timeline in the middle, so it becomes the top row of the same card. -->
-  <div class="strip">{@render timeline(ui.track)}</div>
+  <div class="strip">{@render timeline()}</div>
   <div class="row">
   <div class="now">
     <button class="art" aria-label={ui.t('player.open')} onclick={() => ui.nav.open('player')}>{#key ui.track.id}<span class="art-motion" use:motionElement={{ id: 'cover', parameters: ui.appearance.elements.cover }} in:motionTransition={{ group: 'cover' }}><Cover artwork={ui.track.artwork} animate={false} /></span>{/key}<MixCover /></button>
@@ -60,7 +61,7 @@
       <PlayerButton command="next" />
       <PlayerButton command="repeat" size="s" />
     </div>
-    {@render timeline(ui.track)}
+    {@render timeline()}
   </div>
   <div class="side">
     <IconButton icon="lyrics" size="s" label={ui.t('lyrics.title')} hint onclick={() => ui.nav.open('lyrics')} />

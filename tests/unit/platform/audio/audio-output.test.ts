@@ -28,6 +28,16 @@ const track = { id: 'a', title: 'a', duration: 10 } as unknown as Track;
 describe('desktop audio output', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('AudioContext', FakeContext); vi.stubGlobal('Audio', FakeAudio); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  it('jumps over a cut and stops at a trimmed end', async () => {
+    const media: FakeAudio[] = []; vi.stubGlobal('Audio', class extends FakeAudio { playbackRate = 1; duration = 10; loop = false; constructor() { super(); media.push(this); } });
+    const engine = createAudioEngine(async () => 'https://audio.test/a.mp3'), run = async (from: number, to: number) => { for (let at = from; at < to && !media[0]!.paused; at += .01) { media[0]!.currentTime += .01; await vi.advanceTimersByTimeAsync(10); } };
+    engine.cuts!('a', [[0, 1], [2, 5], [8, 1e6]]);
+    await engine.prepare('a', track); engine.start('a', 0); expect(media[0]!.currentTime).toBe(1);
+    await run(1, 2.1); expect(media[0]!.currentTime).toBeGreaterThanOrEqual(5); expect(media[0]!.currentTime).toBeLessThan(5.2); media[0]!.dispatchEvent(new Event('seeked'));
+    engine.seek('a', 3); expect(media[0]!.currentTime).toBe(5);
+    await run(5, 9); expect(engine.clock!('a')).toMatchObject({ ended: true, playing: false }); expect(media[0]!.currentTime).toBeLessThan(8.1);
+    engine.dispose();
+  });
   it('sleeps after a pause and wakes before the next sound', async () => {
     const engine = createAudioEngine(async () => 'https://audio.test/a.mp3'), context = FakeContext.last;
     await engine.prepare('a', track); engine.start('a', 0); await engine.prepare('b', track, 'preload'); engine.stop('b');

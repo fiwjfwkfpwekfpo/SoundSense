@@ -11,6 +11,8 @@ import { createCharts } from './core/library/charts';
 import { createArtistProfiles } from './core/library/artists';
 import { createRecommendations } from './core/library/recommendations';
 import { createStats } from './core/library/stats';
+import { createTrims, playedView } from './core/library/trims';
+import { touchesCut } from './core/audio/cuts';
 import { createCredits } from './core/library/credits';
 import { createDiscover } from './core/library/discover';
 import { createShareLinks, exportTags } from './core/importing/share';
@@ -84,7 +86,7 @@ async function start() {
     const environment = environmentModule.createEnvironment(new URLSearchParams(location.search).get('scenario') ?? 'normal', navigator.onLine);
     const library = libraryModule.createLibrary(storage, environment), player = playerModule.createPlayer(library, storage, environment, settings), imports = importsModule.createImports(library, environment, storage);
     unregisterProviders = providersModule.registerBuiltInProviders(extensions, library, lyricsModule.mockLyrics, imports, environment);
-    api = { audioSettings: createAudioSettings(storage), library, player, imports, environment, settings, files, haptics, extensions, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    api = { audioSettings: createAudioSettings(storage), trims: createTrims(library, storage), library, player, imports, environment, settings, files, haptics, extensions, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
   } else {
     const environment = createEnvironment(navigator.onLine), library = createLibrary(storage), http = network, sc = createSoundCloud(http, storage, diagnostics);
     const ports = accountPorts(), account = createYandexAccount(http, ports.secrets, ports.open), ya = createYandex(http, account.getToken), youtube = createYouTube(http);
@@ -150,12 +152,13 @@ async function start() {
       disposePlatform = () => { previousDispose(); document.removeEventListener('visibilitychange', drain); void handle.then(subscription => subscription.remove()); };
     }
     const audioSettings = createAudioSettings(storage);
-    const dj = desktop?.dj && createDj({ port: desktop.dj, library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
-    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj);
+    const trims = createTrims(library, storage);
+    const dj = desktop?.dj && createDj({ port: desktop.dj, trimmed: (id, from, to) => touchesCut(trims.get(id), from, to), library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
+    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj, trims);
     dj?.attach(player);
     const resolvedSource = new Map<string, string>();
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
-    const stats = createStats({ library, player, storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
+    const stats = createStats({ ...playedView(library, player, trims), storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
     const recommendations = createRecommendations({ http, library, storage, taste: stats.taste, named: credits.get, related: sc.related, radio: youtube.radio, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) });
     createDiscover({ player, library, settings, recommendations, heard: stats.taste, diagnostics });
     // Look ahead: once the current track is playing, resolve links for the track after next and the previous one.
@@ -173,7 +176,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, trims, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {
@@ -198,6 +201,8 @@ async function start() {
       if (!library.getTrack(id)) throw Error('Unknown track');
       await api.offline?.remove(id).catch(() => {});
       links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
+      // Another version has its own timing.
+      trims.set(id, []);
       library.replaceTrack!(id, replacement);
     };
     if (desktop) { const bridge = desktop; api.waveCache = { getStats: () => bridge.waves.stats(), clear: () => bridge.waves.clear() }; }
@@ -213,7 +218,7 @@ async function start() {
     // Device sync: on when this device has joined a group (Settings → Sync).
     if (typeof RTCPeerConnection !== 'undefined' && typeof crypto?.subtle !== 'undefined') {
       const syncedSettings = settingsSchema.filter(definition => definition.sync).map(definition => definition.key);
-      api.sync = createSync({ library, settings, storage, stats, open: combinedTransport(relayTransport(), peerTransport()), diagnostics, syncedSettings: () => syncedSettings,
+      api.sync = createSync({ library, settings, storage, stats, trims, open: combinedTransport(relayTransport(), peerTransport()), diagnostics, syncedSettings: () => syncedSettings,
         device: { name: desktop?.hostname ? `${translate(String(settings.getSnapshot().language), 'sync.name.desktop')} ${desktop.hostname}` : translate(String(settings.getSnapshot().language), desktop ? 'sync.name.desktop' : PLATFORM === 'android' ? 'sync.name.phone' : 'sync.name.web'), kind: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web' },
         nowPlaying: () => { const state = player.getSnapshot(), track = state.trackId ? library.getTrack(state.trackId) : undefined; return track ? { track, position: player.livePosition?.().position ?? state.position, playing: state.playing } : null; },
         subscribePlayer: listener => player.subscribe(listener),
@@ -265,7 +270,7 @@ async function start() {
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
   api.imports.start = request => extensions.imports.run(request);
   const unbindEvents = bindCoreEvents(api, extensions);
-  const unbindMedia = bindMediaSession(api, key => translate(String(settings.getSnapshot().language), key));
+  const unbindMedia = bindMediaSession(api.trims && !Capacitor.isNativePlatform() ? { ...playedView(api.library, api.player, api.trims), settings } : api, key => translate(String(settings.getSnapshot().language), key));
   // Updates are checked on their own: shortly after start, every few hours while
   // the app is open, and when it returns to the foreground. The prompt is in App.
   const UPDATE_INTERVAL = 3 * 60 * 60_000, UPDATE_RETRY = 20 * 60_000, UPDATE_CHECK_KEY = 'ss_update_last_check';

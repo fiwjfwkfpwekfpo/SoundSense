@@ -74,6 +74,8 @@ export interface PlayerApi {
   clearUpcoming(): void;
   resume(): void;
   setSleepTimer(minutes: number | 'track' | null): void;
+  /** Unsaved cuts of the playing track: it repeats with them until `null` or another track. */
+  previewCuts?(cuts: import('./audio/cuts').Cuts | null): void;
   dispose(): void;
 }
 export interface LyricsApi {
@@ -130,6 +132,8 @@ export interface AppApi {
   offline?: import('./library/offline').OfflineApi;
   /** Beat-matched transitions (desktop). */
   dj?: import('./dj/dj').DjApi;
+  /** Parts cut out of tracks. */
+  trims?: import('./library/trims').TrimsApi;
   /** Listening statistics, counted and kept on this device. */
   stats?: import('./library/stats').StatsApi;
   /** Device-to-device sync (likes, playlists, history, synced settings). */

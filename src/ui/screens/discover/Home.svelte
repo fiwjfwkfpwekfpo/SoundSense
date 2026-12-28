@@ -20,7 +20,7 @@
   {#if ui.api.charts && ui.settings.values.charts !== false && ['chartYa', 'chartSpotify', 'chartSc'].some(key => ui.settings.values[key] !== false)}<Charts />{/if}
   <section class="home-section">
     {#if resume}<SectionLink title={ui.t('home.continue')} onclick={() => ui.nav.go({ name: 'library', tab: 'history' })} />{/if}
-    {#if resume}<div class="resume-card"><button class="resume-main" aria-label={ui.t('player.open')} onclick={() => ui.api.player.resume()}><span class="resume-art"><Cover artwork={resume.artwork} /></span><span class="resume-text"><strong>{resume.title}</strong><span>{resume.artist.name}</span><span class="resume-progress"><i style:width={`${ui.position / resume.duration * 100}%`}></i></span></span></button><PlayerButton command="toggle" size="s" surface /></div>{/if}
+    {#if resume}<div class="resume-card"><button class="resume-main" aria-label={ui.t('player.open')} onclick={() => ui.api.player.resume()}><span class="resume-art"><Cover artwork={resume.artwork} /></span><span class="resume-text"><strong>{resume.title}</strong><span>{resume.artist.name}</span><span class="resume-progress"><i style:width={`${ui.position / ui.length(resume) * 100}%`}></i></span></span></button><PlayerButton command="toggle" size="s" surface /></div>{/if}
   </section>
   <section class="home-section">
     <SectionLink title={ui.t('home.playlists')} onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })} />

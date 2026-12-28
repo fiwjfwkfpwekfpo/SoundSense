@@ -1,5 +1,6 @@
 import type { Operation } from '../diagnostics/operation';
 import type { Track, PlaybackFailureReason } from '../types';
+import type { Cuts } from './cuts';
 import type { Overlap } from './crossfade';
 export class PlaybackFailure extends Error {
   constructor(readonly reason: PlaybackFailureReason, message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'PlaybackFailure'; }
@@ -21,7 +22,7 @@ export interface AudioEvent {
   stale?: boolean;
 }
 /** The queue the engine may follow by itself while the UI thread is frozen: the current track first, then what plays next. */
-export interface EngineQueue { cursor?: number; items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing }[]; crossfade: number; auto: boolean }
+export interface EngineQueue { cursor?: number; items: readonly { track: Track; processing: import('./audio-settings').AudioProcessing; cuts?: Cuts }[]; crossfade: number; auto: boolean }
 export interface EngineSnapshot { current: AudioSlot; armed: string; slots: Record<AudioSlot, { trackId: string; ready: boolean; playing: boolean; ended: boolean; buffering: boolean; position: number; rate?: number }> }
 /** Where the engine may switch to the armed next slot by itself: crossfade window (media seconds of the current slot) or the end. */
 export interface HandOffPlan extends Overlap { track: Track; at: number; until: number; position: number }
@@ -38,6 +39,8 @@ export interface AudioEngine {
   /** Loop the slot natively (repeat one): keeps working while the UI thread is frozen in the background. */
   loop?(slot: AudioSlot, enabled: boolean): void;
   processing?(slot: AudioSlot, values: import('./audio-settings').AudioProcessing, trackId: string): void;
+  /** Parts of a track to jump over; a cut that reaches the end of the track ends it (see engineCuts). */
+  cuts?(trackId: string, cuts: Cuts): void;
   /** Schedule a short envelope on the audio clock, even while JS timers are throttled. */
   fadeOut(slot: AudioSlot, seconds: number): void;
   /** The media clock is authoritative: buffering must never advance a pretend playhead. */

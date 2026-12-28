@@ -5,6 +5,7 @@ import { createSync } from '../../../../src/core/sync/engine';
 import type { OpenEndpoint, SyncConnection, SyncEndpoint } from '../../../../src/core/sync/engine';
 import { digest, fingerprint, newerHere, normalizeCode, pairingCode, remoteWins, stamp } from '../../../../src/core/sync/merge';
 import type { PlayerState, Track } from '../../../../src/core/types';
+import { createTrims } from '../../../../src/core/library/trims';
 import { createStats } from '../../../../src/core/library/stats';
 
 const track = (id: string, kind: 'sc' | 'local' = 'sc'): Track => ({ id, title: `Title ${id}`, artist: { id: `a-${id}`, name: `Artist ${id}`, artwork: { seed: 1, variant: 'terrain' } }, duration: 200, sources: [{ kind, externalId: id }], explicit: false, liked: false, downloaded: false, addedAt: 1, artwork: { seed: 1, variant: 'terrain' } } as Track);
@@ -56,11 +57,11 @@ function memory(values = new Map<string, string>()) { const writes: string[] = [
 function device(name: string, net: ReturnType<typeof network>, tracks: Track[] = [], extra: { storage?: ReturnType<typeof memory>; now?: () => number } = {}) {
   const library = createLibrary(extra.storage), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false });
   if (tracks.length) library.addTracks(tracks);
-  const played: { id: string; position: number }[] = [];
+  const played: { id: string; position: number }[] = [], trims = createTrims(library, extra.storage);
   let now: { track: Track; position: number; playing: boolean } | null = null;
-  const sync = createSync({ library, settings, syncedSettings: () => ['language', 'fontSize', 'crossfade'], open: net.open, device: { name, kind: 'desktop' }, ...extra,
+  const sync = createSync({ library, settings, trims, syncedSettings: () => ['language', 'fontSize', 'crossfade'], open: net.open, device: { name, kind: 'desktop' }, ...extra,
     nowPlaying: () => now, play: (value, position) => played.push({ id: value.id, position }) });
-  return { library, settings, sync, played, setNow(value: typeof now) { now = value; } };
+  return { library, settings, trims, sync, played, setNow(value: typeof now) { now = value; } };
 }
 // HMAC checks run on the real crypto thread pool, outside fake time: give them real turns too.
 const realTick = () => new Promise(resolve => setImmediate(resolve));
@@ -99,6 +100,14 @@ describe('device sync', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it('shares cuts, their changes and their removal, but not those of local files', async () => {
+    const net = network(), a = device('PC', net, [track('one'), track('file', 'local')]), b = device('Phone', net);
+    a.trims.set('one', [[0, 5], [50, 70]]); a.trims.set('file', [[1, 2]]);
+    await link(a, b); expect(b.trims.getSnapshot()).toEqual({ one: [[0, 5], [50, 70]] });
+    b.trims.set('one', [[50, 70]]); await settle(); expect(a.trims.get('one')).toEqual([[50, 70]]);
+    a.trims.set('one', []); await settle(); expect(b.trims.get('one')).toEqual([]); expect(a.trims.get('file')).toEqual([[1, 2]]);
+    a.sync.dispose(); b.sync.dispose();
+  });
   it('links with a code, merges both libraries and pushes later edits both ways', async () => {
     const net = network();
     const pc = device('PC', net, [track('1'), track('2'), track('9', 'local')]), phone = device('Phone', net, [track('3')]);

@@ -4,32 +4,58 @@ import { createAudioSettings } from '../../../../src/core/audio/audio-settings';
 import type { AudioEngine, AudioEvent, AudioSlot } from '../../../../src/core/audio/audio-engine';
 import type { LibraryApi, SettingsApi } from '../../../../src/core/api';
 import type { Track } from '../../../../src/core/types';
+import { createTrims } from '../../../../src/core/library/trims';
 
 const track = (id: string): Track => ({ id, title: id, artist: { id: 'x', name: 'x' }, duration: 100, artwork: {}, liked: false, sources: [{ kind: 'sc', externalId: id }] }) as unknown as Track;
-function setup(options: { fail?: Set<string>; sync?: boolean } = {}) {
+function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number } = {}) {
   const tracks = new Map(['a', 'b', 'c', 'd'].map(id => [id, track(id)])), levels = new Map<string, (level: number) => void>();
   const library = { getTrack: (id: string) => tracks.get(id), recordPlay() {}, setLiked() {}, getWaveform: async () => null, getLoudness: (id: string) => new Promise<number>(resolve => levels.set(id, resolve)) } as unknown as LibraryApi;
-  const settings = { getSnapshot: () => ({ crossfade: 0, normalize: true, waveform: false }), subscribe: () => () => {} } as unknown as SettingsApi;
+  const settings = { getSnapshot: () => ({ crossfade: options.crossfade ?? 0, normalize: true, waveform: false }), subscribe: () => () => {} } as unknown as SettingsApi;
   const calls: string[] = [], volume: Record<AudioSlot, number> = { a: 1, b: 1 }, clocks: Record<AudioSlot, { position: number; playing: boolean; ended: boolean; buffering: boolean }> = { a: { position: 0, playing: false, ended: false, buffering: false }, b: { position: 0, playing: false, ended: false, buffering: false } };
   let emit: (event: AudioEvent) => void = () => {};
+  const sent = new Map<string, unknown>(), loops: Record<AudioSlot, boolean> = { a: false, b: false }, trims = createTrims(library);
   const loaded: Record<AudioSlot, string> = { a: '', b: '' };
   const audio: AudioEngine = {
     async prepare(slot, item) { calls.push(`prepare:${slot}:${item.id}`); loaded[slot] = item.id; if (options.fail?.has(item.id)) throw Object.assign(new Error('gone'), { status: 404 }); },
     start(slot, position) { calls.push(`start:${slot}`); clocks[slot] = { position, playing: true, ended: false, buffering: false }; }, pause(slot) { clocks[slot].playing = false; }, stop(slot) { calls.push(`stop:${slot}`); clocks[slot] = { position: 0, playing: false, ended: false, buffering: false }; },
     seek(slot, position) { clocks[slot].position = position; }, gain() {}, fadeOut() {}, processing(slot, values) { volume[slot] = values.volume; calls.push(`volume:${slot}:${values.volume.toFixed(2)}`); },
+    cuts(id, cuts) { sent.set(id, cuts); }, loop(slot, enabled) { loops[slot] = enabled; },
     clock: slot => clocks[slot], subscribe(listener) { emit = listener; return () => {}; }, dispose() {},
   };
   if (options.sync) audio.sync = async () => {
     const slot = (['a', 'b'] as const).find(id => clocks[id].playing) ?? (calls.filter(call => call.startsWith('start:')).at(-1)?.slice(6) as AudioSlot);
     return { current: slot, armed: '', slots: { a: { trackId: loaded.a, ready: !!loaded.a, ...clocks.a }, b: { trackId: loaded.b, ready: !!loaded.b, ...clocks.b } } };
   };
-  const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings());
-  return { player, calls, volume, clocks, levels, emit: (event: AudioEvent) => emit(event) };
+  const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings(), undefined, trims);
+  return { player, trims, sent, loops, calls, volume, clocks, levels, emit: (event: AudioEvent) => emit(event) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 describe('core player', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+  it('starts, seeks and ends a trimmed track around its cuts', async () => {
+    const { player, trims, sent, clocks } = setup();
+    trims.set('a', [[0, 10], [40, 60], [90, 100]]);
+    player.play(['a', 'b']); await flush();
+    expect(sent.get('a')).toEqual([[0, 10], [40, 60], [90, 1e6]]); expect(clocks.b.position).toBe(10);
+    player.seek(45); expect(clocks.b.position).toBe(60);
+    clocks.b.position = 90.1; vi.advanceTimersByTime(100); expect(player.getSnapshot().trackId).toBe('a');
+    clocks.b.ended = true; vi.advanceTimersByTime(100); await flush(); expect(player.getSnapshot().trackId).toBe('b'); player.dispose();
+  });
+  it('crossfades at the trimmed end into the trimmed beginning', async () => {
+    const { player, trims, clocks } = setup({ crossfade: 3 });
+    trims.set('a', [[80, 100]]); trims.set('b', [[0, 15]]);
+    player.play(['a', 'b']); await flush();
+    clocks.b.position = 76; vi.advanceTimersByTime(100); expect(player.getSnapshot().trackId).toBe('a');
+    clocks.b.position = 77.2; vi.advanceTimersByTime(100); expect(player.getSnapshot().trackId).toBe('b'); expect(clocks.a.position).toBe(15); player.dispose();
+  });
+  it('repeats the track with unsaved cuts and forgets them afterwards', async () => {
+    const { player, sent, loops } = setup();
+    player.play(['a', 'b']); await flush(); player.previewCuts!([[20, 30]]);
+    expect(sent.get('a')).toEqual([[20, 30]]); expect(loops.b).toBe(true);
+    player.next(); await flush(); expect(sent.get('a')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(400); expect(loops).toEqual({ a: false, b: false }); player.dispose();
+  });
   it('never changes the normalization gain in the middle of a playing track', async () => {
     const { player, volume, levels } = setup();
     player.play(['a', 'b']); await flush(); expect(player.getSnapshot().resolving).toBe(false);

@@ -1,7 +1,7 @@
 import { NavigationStack } from '../../core/playback/navigation';
 import type { Route, Tab, Overlay } from '../../core/playback/navigation';
 export type { Route, Tab, Overlay } from '../../core/playback/navigation';
-export type SheetState = { kind: 'track' | 'addPlaylist' | 'share' | 'replace'; trackId: string } |
+export type SheetState = { kind: 'track' | 'addPlaylist' | 'share' | 'replace' | 'trim'; trackId: string } |
   { kind: 'playerMenu' | 'sound' | 'sleepTimer' | 'playbackPower' | 'update' | 'closeWindow' } | { kind: 'appearance'; axis: 'style' | 'colors' | 'motion' } | { kind: 'playlistMenu' | 'deletePlaylist'; playlistId: string };
 
 export class Navigation {

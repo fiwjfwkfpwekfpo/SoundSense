@@ -7,6 +7,8 @@ import type { DebugTools } from '../../debug/runtime';
 import type { Profiler } from '../../debug/profiler.svelte';
 import type { Trace } from '../../debug/trace.svelte';
 import { translate } from '../i18n';
+import { originalTime, playedLength, shownTime } from '../../core/audio/cuts';
+import type { Cuts } from '../../core/audio/cuts';
 import { trackCount } from '../../core/format';
 import { createAppearanceLoader } from '../appearance/loader';
 import type { ColorPack, MotionGroup, MotionElement } from '../appearance/schema';
@@ -18,7 +20,7 @@ import type { UpdateState } from '../../core/updates/updates';
 import { defaultSettings } from '../settings/schema';
 import { visibility } from './visibility.svelte';
 import { isDesktop } from '../../platform/system/desktop';
-const CONTEXT = Symbol('app-context');
+const CONTEXT = Symbol('app-context'), NONE: Cuts = [];
 export interface PlayerClock { position: number; at: number; playing: boolean; crossfade?: PlayerState['crossfade']; sleepTimer?: PlayerState['sleepTimer'] }
 function clockOf(state: PlayerState): PlayerClock { return { position: state.position, at: performance.now(), playing: state.playing && !state.resolving, crossfade: state.crossfade, sleepTimer: state.sleepTimer }; }
 /** True when two snapshots differ only in clock fields (position, crossfade progress, sleep countdown). */
@@ -35,7 +37,13 @@ export class UiModel {
   player = $state.raw<PlayerState>();
   /** Fast-changing playback clock, updated on every player tick. */
   clock = $state.raw<PlayerClock>({ position: 0, at: 0, playing: false });
-  get position(): number { return this.clock.position; }
+  /** Parts cut out of tracks. The clock keeps the original time; `position`, `length` and `seek` do without the cuts. */
+  trims = $state.raw<Readonly<Record<string, Cuts>>>({});
+  cuts(trackId = this.player?.trackId ?? ''): Cuts { return this.trims[trackId] ?? NONE; }
+  shown(position: number): number { return shownTime(this.cuts(), position); }
+  get position(): number { return this.shown(this.clock.position); }
+  length(track: Track): number { return playedLength(this.cuts(track.id), track.duration); }
+  seek(seconds: number) { this.api.player.seek(originalTime(this.cuts(), seconds)); }
   settings: SettingsStore;
   readonly appearanceLoader = createAppearanceLoader();
   appearance = $state.raw(this.appearanceLoader.resolve(defaultSettings));
@@ -93,6 +101,7 @@ export class UiModel {
       this.subscriptions.push(() => window.removeEventListener('app:notify', notify));
     }
     this.subscriptions.push($effect.root(() => { $effect(() => { if (!visibility.hidden) this.clock = clockOf(api.player.getSnapshot()); }); }));
+    if (api.trims) { this.trims = api.trims.getSnapshot(); this.subscriptions.push(api.trims.subscribe(value => this.trims = value)); }
     if (api.audioSettings) { this.audioState = api.audioSettings.getSnapshot(); this.subscriptions.push(api.audioSettings.subscribe(value => this.audioState = value)); }
     if (api.offline) { this.offlineState = api.offline.getSnapshot(); this.subscriptions.push(api.offline.subscribe(value => this.offlineState = value)); }
     if (api.recommendations) { this.recommendationState = api.recommendations.getSnapshot(); this.subscriptions.push(api.recommendations.subscribe(value => this.recommendationState = value)); }

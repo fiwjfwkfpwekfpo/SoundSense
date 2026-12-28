@@ -10,11 +10,11 @@ import type { Meta, Stamp } from './merge';
  * On connect the devices compare one digest per collection and exchange only what differs;
  * while connected every change is pushed at once. Each item is merged on its own (merge.ts).
  */
-export type Collection = 'likes' | 'playlists' | 'history' | 'settings' | 'stats';
+export type Collection = 'likes' | 'playlists' | 'history' | 'settings' | 'stats' | 'trims';
 export type SyncCategory = Collection | 'theme' | 'playing';
-export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','stats','settings','theme','playing'];
+export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','stats','trims','settings','theme','playing'];
 const themeKey = (key:string) => /^(appearance|motion)/.test(key);
-const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings', 'stats'];
+const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings', 'stats', 'trims'];
 /** Fingerprint slot of a like tombstone the user made by hand; the only removal other devices adopt. */
 export const USER_REMOVAL = 'u';
 const MASS_REMOVAL = 50;
@@ -76,6 +76,8 @@ interface Options {
   now?(): number;
   diagnostics?: import('../diagnostics/diagnostics').DiagnosticsApi;
   /** Listening stats: one chunk of listens per device and day. Every device writes only its own chunks. */
+  /** Parts cut out of tracks. */
+  trims?: Pick<import('../library/trims').TrimsApi, 'getSnapshot' | 'applyRemote' | 'subscribe'>;
   stats?: Pick<import('../library/stats').StatsApi, 'syncValues' | 'applyRemote' | 'subscribe'>;
 }
 const hex = (count: number) => [...crypto.getRandomValues(new Uint8Array(count))].map(value => value.toString(16).padStart(2, '0')).join('');
@@ -128,6 +130,8 @@ export function createSync(options: Options): SyncApi {
     if (collection === 'playlists') return new Map(library.playlists.filter(playlist => playlist.kind === 'playlist').map(playlist => [playlist.id, { title: playlist.title, trackIds: playlist.trackIds.filter(id => syncable(options.library.getTrack(id))) }]));
     if (collection === 'history') return new Map(library.history.filter(id => syncable(options.library.getTrack(id))).map(id => [id, 1]));
     if (collection === 'stats') return options.stats?.syncValues(saved.device.id) ?? new Map();
+    // Cuts of a track this device does not have yet are passed on as well.
+    if (collection === 'trims') return new Map(Object.entries(options.trims?.getSnapshot() ?? {}).filter(([id]) => { const track = options.library.getTrack(id); return !track || syncable(track); }));
     const settings = options.settings.getSnapshot();
     return new Map(options.syncedSettings().filter(key => key in settings).map(key => [key, settings[key]]));
   }
@@ -155,6 +159,7 @@ export function createSync(options: Options): SyncApi {
   /** What a collection is made of: while it stays the same, there is nothing to fingerprint. */
   function sources(collection: Collection): readonly unknown[] {
     if (collection === 'stats') return [options.stats?.syncValues(saved.device.id)];
+    if (collection === 'trims') return [options.trims?.getSnapshot()];
     if (collection === 'settings') { const settings = options.settings.getSnapshot(); return options.syncedSettings().map(key => settings[key]); }
     const { tracks, playlists, history } = options.library.getSnapshot();
     return collection === 'likes' ? [tracks] : collection === 'playlists' ? [tracks, playlists] : [tracks, history];
@@ -205,7 +210,7 @@ export function createSync(options: Options): SyncApi {
       const m = meta[key]; if (!m) continue;
       if (!include(collection,key)) continue;
       out[key] = isGone(m) ? { m } : { m, v: current.get(key) };
-      const ids = collection === 'playlists' ? (current.get(key) as { trackIds?: string[] } | undefined)?.trackIds ?? [] : collection === 'settings' || collection === 'stats' ? [] : [key];
+      const ids = collection === 'playlists' ? (current.get(key) as { trackIds?: string[] } | undefined)?.trackIds ?? [] : ['settings', 'stats', 'trims'].includes(collection) ? [] : [key];
       for (const id of ids) { const track = options.library.getTrack(id); if (syncable(track)) tracks.set(id, portable(track)); }
     }
     return { entries: out, tracks: [...tracks.values()] };
@@ -243,7 +248,7 @@ export function createSync(options: Options): SyncApi {
     const changes: RemoteChanges = { tracks: [...valid.values()], deviceOnly: id => !syncable(options.library.getTrack(id)) };
     let ignored = 0;
     const likeTimes: Record<string, number> = {};
-    const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {}, chunks: Record<string, unknown> = {};
+    const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {}, chunks: Record<string, unknown> = {}, trims: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
       const {m,v} = entry;
@@ -266,6 +271,7 @@ export function createSync(options: Options): SyncApi {
         if (isGone(m)) removed.push(key);
         else { const value = v as { title?: unknown; trackIds?: unknown }; if (typeof value?.title !== 'string' || !Array.isArray(value.trackIds)) continue; upsert.push({ id: key, title: value.title.slice(0, 160), trackIds: value.trackIds.filter((id): id is string => typeof id === 'string' && known(id)) }); }
       }
+      if (collection === 'trims') { if (!options.trims) continue; trims[key] = isGone(m) ? null : v; }
       if (collection === 'settings') { if (isGone(m) || !options.syncedSettings().includes(key) || !['string', 'number', 'boolean'].includes(typeof v)) continue; settings[key] = v as SettingValue; }
       meta[key] = m;
     }
@@ -285,6 +291,7 @@ export function createSync(options: Options): SyncApi {
     applying = true;
     try {
       if (collection === 'settings') { if (Object.keys(settings).length) options.settings.setMany(settings); }
+      else if (collection === 'trims') { if (Object.keys(trims).length) options.trims?.applyRemote(trims); }
       else if (changes.liked || changes.playlists || changes.history && fingerprint(changes.history) !== fingerprint(options.library.getSnapshot().history.filter(id => syncable(options.library.getTrack(id))))) options.library.applyRemote?.(changes);
       // Adopted stamps already match. What differs (an earlier like time kept here) is a local edit: send it back.
       const edited = restamp(), connections = authed().map(peer => peer.connection);
@@ -419,7 +426,7 @@ export function createSync(options: Options): SyncApi {
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => { const keys = restamp(); const connections = authed().map(peer => peer.connection); if (!connections.length) return; for (const [collection, list] of Object.entries(keys)) sendItems(connections, collection as Collection, list!); }, 400);
   };
-  const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed), ...(options.stats ? [options.stats.subscribe(changed)] : [])];
+  const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed), ...(options.stats ? [options.stats.subscribe(changed)] : []), ...(options.trims ? [options.trims.subscribe(changed)] : [])];
   let nowTimer: ReturnType<typeof setTimeout> | undefined, lastNow = '';
   if (options.subscribePlayer) subscriptions.push(options.subscribePlayer(() => {
     clearTimeout(nowTimer);

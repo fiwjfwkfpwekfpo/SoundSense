@@ -45,7 +45,7 @@ const SHORTLIST = 6, MARGIN = 15, RETRY = 6000;
 /** Seconds of music before a mix that is played again, and how many mixes are remembered. */
 const LEAD = 6, HISTORY = 20;
 
-export function createDj({ port, library, settings, lyrics, diagnostics }: { port: DjPort; lyrics?: (id: string) => Promise<Lyrics | null>; library: LibraryApi; settings: SettingsApi; diagnostics?: DiagnosticsApi }): DjApi {
+export function createDj({ port, library, settings, lyrics, diagnostics, trimmed }: { port: DjPort; /** Something is cut out between these seconds of a track. */ trimmed?: (id: string, from: number, to: number) => boolean; lyrics?: (id: string) => Promise<Lyrics | null>; library: LibraryApi; settings: SettingsApi; diagnostics?: DiagnosticsApi }): DjApi {
   let models: DjModels = { phase: 'missing', bytes: 0, total: 0 }, player: PlayerApi | undefined, key = '', run = 0, timer: ReturnType<typeof setTimeout> | undefined, unsubscribePlayer = () => {};
   const listeners = new Set<(state: DjModels) => void>(), profiles = new Map<string, TrackProfile>(), plans = new Map<string, Mix | null>();
   const enabled = () => settings.getSnapshot().dj === true, light = () => settings.getSnapshot().djMode === 'light';
@@ -66,15 +66,16 @@ export function createDj({ port, library, settings, lyrics, diagnostics }: { por
   let activity: { kind: DjReport['activity']; trackId?: string } = { kind: 'idle' }, mixes: DjReport['mixes'] = [], mixing = '';
   const doing = (kind: DjReport['activity'], trackId?: string) => { activity = { kind, trackId }; };
   const usable = (mix: Mix | null) => mix && mix.cost <= MAX_COST ? mix : null;
+  const whole = (from: string, to: string, mix: Mix | null) => mix && !trimmed?.(from, mix.at, mix.at + mix.seconds) && !trimmed?.(to, mix.from, mix.from + mix.seconds * 1.2) ? mix : null;
   function plan(from: string, to: string): Mix | null {
     if (!enabled() || models.phase !== 'ready') return null;
-    const pair = `${from}\n${to}`; if (plans.has(pair)) return plans.get(pair)!;
+    const pair = `${from}\n${to}`; if (plans.has(pair)) return whole(from, to, plans.get(pair)!);
     const a = profiles.get(from), b = profiles.get(to);
     // The voice has to be known on both sides: two singers at once are worse than a plain crossfade.
     const heard = (id: string, vocal: unknown) => !!vocal || unheard.has(id);
     const value = a && b && heard(from, a.tail.vocal) && heard(to, b.head.vocal) ? usable(planMix(a, b, !a.tail.vocal || !b.head.vocal)) : null;
     if (a && b) { plans.set(pair, value); if (plans.size > 300) plans.delete(plans.keys().next().value!); }
-    return value;
+    return whole(from, to, value);
   }
   const artist = (id: string) => library.getTrack(id)?.artist.name.split(/,|&/)[0]!.trim().toLowerCase();
 
@@ -92,7 +93,7 @@ export function createDj({ port, library, settings, lyrics, diagnostics }: { por
     const ending = profiles.get(id); if (!ending?.beat) return [];
     return upcoming().flatMap(item => {
       const value = profiles.get(item.trackId); if (!value || item.trackId === id || rejected.has(item.trackId) || artist(item.trackId) === artist(id) || !compatible(ending, value)) return [];
-      const mix = usable(planMix(ending, value)); return mix ? [{ item, mix }] : [];
+      const mix = whole(id, item.trackId, usable(planMix(ending, value))); return mix ? [{ item, mix }] : [];
     }).sort((a, b) => a.mix.cost - b.mix.cost);
   }
   function place(entryId: string) { key = keyOf(entryId); player!.placeNext?.(entryId); }

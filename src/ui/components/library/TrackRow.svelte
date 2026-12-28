@@ -44,7 +44,7 @@
   <button class="track-main" aria-label={`${ui.t('player.play')}: ${track.title}, ${track.artist.name}`} onclick={play}>
     <span class="art"><Cover artwork={track.artwork} /></span>
     <span class="info"><span class="title"><span>{track.title}</span>{#if track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</span><span class="artist">{#if note}<span class="note">{note}</span>{/if}{#if track.downloaded}<span class="offline" title={ui.t('track.offlineReady')} aria-label={ui.t('track.offlineReady')}><Icon name="download" size="s" /></span>{:else if ui.cachedTracks.has(track.id)}<span class="offline cached" title={ui.t('track.cachedReady')} aria-label={ui.t('track.cachedReady')}><Icon name="check" size="s" /></span>{/if}<span class="artist-name">{track.artist.name}</span></span></span>
-    {#if active && ui.player?.playing}<span class="playing" aria-hidden="true"><i></i><i></i><i></i></span>{:else}<span class="duration">{formatTime(track.duration)}</span>{/if}
+    {#if active && ui.player?.playing}<span class="playing" aria-hidden="true"><i></i><i></i><i></i></span>{:else}<span class="duration">{formatTime(ui.length(track))}</span>{/if}
   </button>
   {#if menu}<IconButton icon="more-vertical" size="s" class="menu" label={ui.t('track.menu', { title: track.title })} onclick={() => ui.nav.sheet({ kind: 'track', trackId: track.id })} />{/if}
 </div></div>

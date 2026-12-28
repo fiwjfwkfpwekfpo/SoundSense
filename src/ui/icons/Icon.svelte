@@ -2,7 +2,7 @@
   import { useModel } from '../state/context.svelte';
   import { motionElement } from '../appearance/loader';
   import { untrack } from 'svelte';
-  export type IconName = 'home' | 'heart' | 'search' | 'settings' | 'bell' | 'chevron-right' | 'chevron-left' | 'chevron-down' | 'more' | 'more-vertical' | 'play' | 'pause' | 'next' | 'previous' | 'shuffle' | 'repeat' | 'repeat-one' | 'lyrics' | 'queue' | 'plus' | 'download' | 'artist' | 'share' | 'close' | 'check' | 'sort' | 'clock' | 'music' | 'folder' | 'sliders' | 'grip' | 'up' | 'down' | 'sun' | 'moon' | 'arrow-up-right' | 'library' | 'volume' | 'window-minimize' | 'window-maximize' | 'window-restore' | 'chart';
+  export type IconName = 'home' | 'heart' | 'search' | 'settings' | 'bell' | 'chevron-right' | 'chevron-left' | 'chevron-down' | 'more' | 'more-vertical' | 'play' | 'pause' | 'next' | 'previous' | 'shuffle' | 'repeat' | 'repeat-one' | 'lyrics' | 'queue' | 'plus' | 'download' | 'artist' | 'share' | 'close' | 'check' | 'sort' | 'clock' | 'music' | 'folder' | 'sliders' | 'grip' | 'up' | 'down' | 'sun' | 'moon' | 'arrow-up-right' | 'library' | 'volume' | 'window-minimize' | 'window-maximize' | 'window-restore' | 'chart' | 'scissors' | 'undo';
   let { name, size = 'm', filled = false }: { name: IconName; size?: 's' | 'm' | 'l'; filled?: boolean } = $props();
   const ui = useModel();
   let likeMotion = $derived(ui.appearance.elements.like ?? ui.appearance.groups.general);
@@ -25,6 +25,7 @@
     artist: 'M16 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 22v-3a8 8 0 0 1 16 0v3',
     share: 'M12 16V2m-5 5 5-5 5 5M5 11H3v11h18V11h-2',
     close: 'm6 6 12 12M6 18 18 6', check: 'm5 12 4 4L20 5', sort: 'M4 6h16M4 12h11M4 18h6',
+    scissors: 'M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8.2 8 20 19M8.2 16 20 5', undo: 'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3',
     chart: 'M4 20V10m6 10V4m6 16v-7m5 7H3',
     clock: 'M12 7v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
     music: 'M9 18V5l12-2v13M9 8l12-2M9 18a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3Zm12-2a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3Z',

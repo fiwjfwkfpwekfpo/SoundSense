@@ -84,7 +84,7 @@
     motions[0]!.onfinish = () => { if (playing) build(current()); };
     align(seconds, true);
   }
-  function current() { const clock = ui.api.player.livePosition?.(); return Math.max(0, Math.min(duration, clock ? clock.position : position)); }
+  function current() { const clock = ui.api.player.livePosition?.(); return Math.max(0, Math.min(duration, clock ? ui.shown(clock.position) : position)); }
   /** Puts the slide where the audio clock is; corrects only differences you could see (> ~½ px). */
   function align(seconds: number, force = false) {
     if (!strip) { build(seconds); return; }
@@ -128,7 +128,7 @@
   $effect(() => {
     const clock = ui.clock; untrack(() => {
       playing = clock.playing;
-      if (preview === null) { align(current(), !playing); const text = formatTime(Math.max(0, Math.min(duration, clock.position))); if (text !== timeText) timeText = text; }
+      if (preview === null) { align(current(), !playing); const text = formatTime(Math.max(0, Math.min(duration, ui.shown(clock.position)))); if (text !== timeText) timeText = text; }
     });
   });
   onMount(() => () => { motions.forEach(motion => motion.cancel()); cancelAnimationFrame(frame); });

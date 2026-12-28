@@ -114,6 +114,10 @@ public class AudioPlaybackService extends Service {
         org.json.JSONObject tone, nextTone;
         Slot(String id) { this.id = id; }
     }
+    /** Parts left out of playback, by track; the service jumps over them itself, also while the WebView is frozen. */
+    private final java.util.HashMap<String, Cuts> cuts = new java.util.HashMap<>();
+    private Cuts cuts(Slot target) { Cuts value = cuts.get(target.trackId); return value == null ? Cuts.NONE : value; }
+    private void setCuts(String trackId, org.json.JSONArray value) { Cuts next = Cuts.of(value); if (next.isEmpty()) cuts.remove(trackId); else cuts.put(trackId, next); }
     private Slot slot(String id) { return "b".equals(id) ? b : a; }
     private void emit(String event, JSObject value) { EventListener callback = listener; if (callback != null) { try { callback.accept(event, value); } catch (RuntimeException ignored) { /* A detached WebView cannot stop foreground audio. */ } } }
     public void setListener(EventListener callback) { listener = callback; }
@@ -161,7 +165,7 @@ public class AudioPlaybackService extends Service {
             @Override public void onCustomAction(String command, android.os.Bundle extras) {
                 if ("soundsense.like".equals(command)) toggleLike();
                 else if (command.equals("soundsense." + extraAction)) {
-                    if ("forward".equals(extraAction) || "rewind".equals(extraAction)) systemSeek(position(current) + ("forward".equals(extraAction) ? 10 : -10));
+                    if ("forward".equals(extraAction) || "rewind".equals(extraAction)) systemSeek(cuts(current).shown(position(current)) + ("forward".equals(extraAction) ? 10 : -10));
                     else action(extraAction, current);
                 }
             }
@@ -331,6 +335,7 @@ public class AudioPlaybackService extends Service {
             try {
                 if ("ack".equals(command)) ackedDecision = Math.max(ackedDecision, options.optInt("id", 0));
                 else if ("queue".equals(command)) setQueue(options);
+                else if ("cuts".equals(command)) { String track = options.optString("trackId"); setCuts(track, options.optJSONArray("cuts")); if (current.trackId.equals(track)) { updateMetadata(); updateNotification(); } wakePulse(); }
                 else if ("start".equals(command)) { if (target == armedTo) disarm("start"); if (inEnvelope(target)) interruptEnvelope(target); start(target, options.optDouble("position", 0)); }
                 else if ("arm".equals(command)) arm(target, options);
                 else if ("disarm".equals(command)) disarm("js");
@@ -408,7 +413,18 @@ public class AudioPlaybackService extends Service {
         if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
-    private void seek(Slot target, double position) { if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); lastNotification = 0; wakePulse(); } }
+    /** Leaves a cut the playing track has run into; a cut up to the end finishes the track. */
+    private void checkCuts(Slot target) {
+        Cuts value = cuts(target);
+        if (value.isEmpty() || !target.ready || !target.playing || target.ended || target.buffering) return;
+        double position = position(target), next = value.land(position);
+        if (next == position) return;
+        if (next < Cuts.FOREVER) { seek(target, next); return; }
+        if (target.loop) { seek(target, value.start()); return; }
+        pause(target); target.ended = true; report(target); updateNotification(); endedHandOff(target);
+    }
+    private double cutAhead(Slot target) { return target.playing && !target.buffering ? cuts(target).ahead(position(target)) / Math.max(.25, target.rate) : Double.NaN; }
+    private void seek(Slot target, double position) { position = cuts(target).land(position); if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); lastNotification = 0; wakePulse(); } }
     private void pause(Slot target) {
         // The player is asked directly: a stale flag must not leave audio running after a pause.
         try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }
@@ -525,7 +541,7 @@ public class AudioPlaybackService extends Service {
     private final Runnable pulse = new Runnable() {
         @Override public void run() {
             try {
-                checkHandOff();
+                checkCuts(a); checkCuts(b); checkHandOff();
                 if (fadingFrom != null) {
                     double passed = (SystemClock.elapsedRealtime() - envelopeStart) / 1000.0, length = envelopeDuration / 1000.0, fraction = Math.max(0, Math.min(1, (SystemClock.elapsedRealtime() - envelopeStart) / (double)envelopeDuration));
                     fadingFrom.fade = (float)(envelopeStartGain * (fadingTo == null ? 1 - fraction : Crossfade.out(passed, length, envelopeOut))); volume(fadingFrom);
@@ -538,7 +554,9 @@ public class AudioPlaybackService extends Service {
                 if (SystemClock.elapsedRealtime() - lastNotification >= 1000 && foreground) { reconcile(); updatePlaybackState(); lastNotification = SystemClock.elapsedRealtime(); }
             } catch (Exception ignored) { /* A released slot cannot kill the audio looper. */ }
             double remaining = armedFrom != null && armedFrom.playing && armAt >= 0 ? (armAt - position(armedFrom)) / Math.max(.25, armedFrom.rate) : Double.NaN;
-            audio.removeCallbacks(this); audio.postDelayed(this, PulseSchedule.delay(fadingFrom != null, a.playing || b.playing, reportEvery, remaining));
+            long delay = PulseSchedule.delay(fadingFrom != null, a.playing || b.playing, reportEvery, remaining);
+            for (Slot target : new Slot[] { a, b }) delay = Math.min(delay, PulseSchedule.delay(fadingFrom != null, a.playing || b.playing, reportEvery, cutAhead(target)));
+            audio.removeCallbacks(this); audio.postDelayed(this, delay);
         }
     };
     /** Something the pulse waits for has changed: it may be asleep for a second or more. */
@@ -583,12 +601,13 @@ public class AudioPlaybackService extends Service {
             return;
         }
         if ("next".equals(direction)) skipNext();
-        else if (SessionControls.restart(position(current), current.hasPrevious)) systemSeek(0);
+        else if (SessionControls.restart(cuts(current).shown(position(current)), current.hasPrevious)) systemSeek(0);
         else decide("previous", current);
     }
+    /** Seconds on the system clock, which does not count the cut parts. */
     private void systemSeek(double seconds) {
         if (!current.ready) return;
-        double target = Math.max(0, seconds);
+        double target = cuts(current).land(cuts(current).original(Math.max(0, seconds)));
         long length = duration(current);
         if (length > 0) target = Math.min(target, length / 1000.0);
         interruptEnvelope(current); seek(current, target); updateNotification();
@@ -659,6 +678,7 @@ public class AudioPlaybackService extends Service {
     private void heard() { loadingQueueIndex = -1; if (silent) { autoRequest++; releaseLock(); silent = false; lastReport = 0; PlaybackDiagnostics.record("auto.webview", current.trackId, "awake", null, null); } }
     private void setQueue(JSObject options) {
         org.json.JSONArray items = options.optJSONArray("items"); queueItems = items == null ? new org.json.JSONArray() : items;
+        for (int index = 0; index < queueItems.length(); index++) { org.json.JSONObject item = queueItems.optJSONObject(index); if (item != null) setCuts(item.optString("trackId"), item.optJSONArray("cuts")); }
         queueCrossfade = Math.max(0, Math.min(12, options.optDouble("crossfade", 0))); queueAuto = options.optBoolean("auto", false);
         String client = options.optString("client", ""); if (client.matches("[A-Za-z0-9]{32}")) scClient = client;
         int cursor = options.optInt("cursor", 0);
@@ -751,11 +771,11 @@ public class AudioPlaybackService extends Service {
             return;
         }
         // Armed like a WebView plan (the waves measured on this device, if any), or gapless at the end.
-        double length = duration(from) / 1000.0, fade = queueCrossfade * Math.max(.25, from.rate);
+        double whole = duration(from) / 1000.0, length = cuts(from).end(whole), start = cuts(target).start(), nextLength = item.optDouble("duration", 0), fade = queueCrossfade * Math.max(.25, from.rate);
         JSObject plan = new JSObject(); plan.put("to", target.id); plan.put("trackId", target.trackId);
-        Crossfade overlap = length > fade ? Crossfade.plan(wave(queueItems.optJSONObject(queueCursor), from.trackId), length, wave(item, target.trackId), item.optDouble("duration", 0), fade) : null;
+        Crossfade overlap = length > fade ? Crossfade.plan(Cuts.part(wave(queueItems.optJSONObject(queueCursor), from.trackId), 0, length, whole), length, Cuts.part(wave(item, target.trackId), start, nextLength, nextLength), Math.max(0, nextLength - start), fade) : null;
         plan.put("at", overlap == null ? -1 : overlap.at); plan.put("until", overlap != null ? overlap.at + overlap.duration : length > 0 ? length : Double.MAX_VALUE);
-        if (overlap != null) { plan.put("duration", overlap.duration); plan.put("position", overlap.position); plan.put("fadeOut", overlap.fadeOut); plan.put("fadeIn", overlap.fadeIn); }
+        if (overlap != null) { plan.put("duration", overlap.duration); plan.put("position", start + overlap.position); plan.put("fadeOut", overlap.fadeOut); plan.put("fadeIn", overlap.fadeIn); }
         plan.put("metadata", metadata);
         arm(from, plan); releaseLock();
     }
@@ -799,6 +819,7 @@ public class AudioPlaybackService extends Service {
         if (!current.trackId.isEmpty()) {
             long length = current.ready && current.trackId.equals(current.backendTrack) ? duration(current) : 0;
             if (length <= 0) length = current.catalogDurationMs;
+            length = Math.round(cuts(current).shown(length / 1000.0) * 1000);
             if (length > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, length);
         }
         session.setMetadata(metadata.build());
@@ -808,7 +829,7 @@ public class AudioPlaybackService extends Service {
         if (current.hasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
         if (!current.trackId.isEmpty()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         int state = current.failureReason != null ? PlaybackState.STATE_ERROR : current.buffering ? PlaybackState.STATE_BUFFERING : current.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-        long position = (long)(position(current) * 1000), now = SystemClock.elapsedRealtime(); float speed = current.playing && !current.buffering ? current.rate : 0;
+        long position = (long)(cuts(current).shown(position(current)) * 1000), now = SystemClock.elapsedRealtime(); float speed = current.playing && !current.buffering ? current.rate : 0;
         if (!controls.stateChanged(state + "|" + actions + "|" + current.trackId + "|" + current.liked + "|" + extraAction + "|" + current.failureMessage + "|" + System.identityHashCode(labels), position, speed, now)) return;
         PlaybackState.Builder status = new PlaybackState.Builder().setActions(actions).setState(state, position, speed, now);
         if (current.failureReason != null) status.setErrorMessage(current.failureMessage);

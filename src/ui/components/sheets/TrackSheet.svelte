@@ -39,6 +39,7 @@
   <ActionRow icon="clock" label={ui.t('sleep.title')} note={ui.clock.sleepTimer ? formatTime(Math.ceil(ui.clock.sleepTimer.remaining)) : undefined} onclick={() => ui.nav.replaceSheet({ kind: 'sleepTimer' })} />
   <ActionRow icon="queue" label={ui.t('queue.title')} chevron onclick={() => ui.nav.open('queue')} />
   {#if ui.api.capabilities?.soundProcessing !== false}<ActionRow icon="sliders" label={ui.t('player.sound')} onclick={() => ui.nav.replaceSheet({ kind: 'sound' })} />{/if}
+  {#if ui.api.trims && track.duration > 1}<ActionRow icon="scissors" label={ui.t('trim.title')} note={ui.cuts(track.id).length ? `−${formatTime(Math.round(track.duration - ui.length(track)))}` : undefined} onclick={() => ui.nav.replaceSheet({ kind: 'trim', trackId: track.id })} />{/if}
   {#if ui.api.capabilities?.downloads !== false && !local}<ActionRow icon="download" label={titles('download', 'track.download')} note={demo} onclick={() => run('download')} />{/if}
   <ActionRow icon="artist" label={ui.t('track.artist')} onclick={() => run('artist')} />
   {#if replaceable}<ActionRow icon="sort" label={ui.t('track.replace')} onclick={() => run('replace')} />{/if}

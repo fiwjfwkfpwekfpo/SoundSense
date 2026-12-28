@@ -3,6 +3,7 @@
   import { onDestroy } from 'svelte';
   import { createSpring } from '../../appearance/motion/spring';
   import { gestureSpring, pointerSpeed } from '../../appearance/motion/drag';
+  import { playedSamples } from '../../../core/audio/cuts';
   import PlayerButton from '../../components/player/PlayerButton.svelte';
   import IconButton from '../../components/common/IconButton.svelte';
   import LyricsScreen from './Lyrics.svelte';
@@ -45,7 +46,9 @@
   });
   // Speed, pitch, effects: highlight the button when the current track sounds different from normal.
   let soundChanged = $derived.by(() => { const state = ui.audioState, id = ui.track?.id; if (!state) return false; const values = (id && state.tracks[id]) || state.global; return Math.abs(values.speed - 1) > .001 || Math.abs(values.pitch) > .001; });
-  const seek = (fraction: number) => ui.api.player.seek(fraction * (ui.track?.duration ?? 0));
+  let length = $derived(ui.track ? ui.length(ui.track) : 0);
+  let samples = $derived(playedSamples(waveform?.samples ?? [], ui.cuts(waveformId), ui.api.library.getTrack(waveformId)?.duration ?? 0));
+  const seek = (fraction: number) => ui.seek(fraction * length);
   /*
    * Gestures on the player: left/right switches tracks (the cover follows the finger),
    * down collapses the player from the dragged cover,
@@ -133,9 +136,9 @@
         {#if mix}<span class="dot"></span><span class:mixing={mix.mixing} data-testid="mix-status">{mix.text}</span>{/if}
       </p></div><div class="side-actions">{#each ui.contributions('playerButtons').filter(item => item.location === 'side' && !(split && item.command === 'lyrics')) as item}<PlayerButton surface command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} />{/each}</div></div>
       <div class="art-space"><TrackArtwork bind:this={artworkView} {dragX} {dragY} /></div>
-      <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={ui.track.duration} onseek={seek} />
-        {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom samples={waveform?.samples ?? []} building={waveform?.status === 'building'} fixed={ui.settings.values.waveformFixed !== false} waveKey={waveformId} position={ui.position} duration={ui.track.duration} onseek={seek} />
-        {:else}<Waveform samples={waveform?.samples ?? []} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position / (ui.track.duration || 1)} duration={ui.track.duration} onseek={seek} />{/if}
+      <div class="playback">{#if !ui.settings.values.waveform || !waveform?.samples.length || waveform.status === 'deferred'}<ProgressBar position={ui.position} duration={length} onseek={seek} />
+        {:else if ui.settings.values.waveformZoom !== false}<WaveformZoom {samples} building={waveform?.status === 'building'} fixed={ui.settings.values.waveformFixed !== false} waveKey={waveformId} position={ui.position} duration={length} onseek={seek} />
+        {:else}<Waveform {samples} building={waveform?.status === 'building'} waveKey={waveformId} position={ui.position / (length || 1)} duration={length} onseek={seek} />{/if}
         <div class="controls">{#each ui.contributions('playerButtons').filter(item => item.location === 'transport') as item}<PlayerButton command={item.command} icon={item.icon as IconName} label={ui.t(item.titleKey)} accent={item.command === 'toggle'} size={['shuffle', 'repeat'].includes(item.command) ? 'm' : 'l'} />{/each}</div>
         <button class="queue-link" onclick={() => ui.nav.open('queue')}><Icon name="queue" size="s" /><span>{ui.t('queue.title')}</span><span class="queue-number">{Math.max(0, ui.player.queue.length - ui.player.currentIndex - 1)}</span></button>
       </div>

@@ -73,7 +73,7 @@
     {#if desktopVolume}<VolumeControl />{/if}
     <PlayerButton command="next" size="s" class="next" />
     <div class="progress">
-      {#key ui.track.id}<ProgressBar compact position={ui.position} duration={ui.track.duration} onseek={fraction => ui.track && ui.api.player.seek(fraction * ui.track.duration)} />{/key}
+      {#key ui.track.id}<ProgressBar compact position={ui.position} duration={ui.length(ui.track)} onseek={fraction => ui.track && ui.seek(fraction * ui.length(ui.track))} />{/key}
     </div>
   </div></div>
 {/if}
