@@ -1,6 +1,19 @@
 {
   "android": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-29",
+      "beta": false,
+      "ru": [
+        "Добавлена обрезка трека: можно убрать начало, конец или кусок из середины.",
+        "Добавлена синхронизация обрезки между устройствами."
+      ],
+      "en": [
+        "Added track trimming: remove the beginning, the end or a part in the middle.",
+        "Added syncing of trimmed tracks between devices."
+      ]
+    },
+    {
       "version": "1.8.3",
       "date": "2026-12-28",
       "beta": false,
@@ -898,6 +911,19 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.9.0",
+      "date": "2026-12-29",
+      "beta": false,
+      "ru": [
+        "Добавлена обрезка трека: можно убрать начало, конец или кусок из середины.",
+        "Добавлена синхронизация обрезки между устройствами."
+      ],
+      "en": [
+        "Added track trimming: remove the beginning, the end or a part in the middle.",
+        "Added syncing of trimmed tracks between devices."
+      ]
+    },
     {
       "version": "1.8.3",
       "date": "2026-12-28",

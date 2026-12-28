@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## 1.9.0 — 29 декабря 2026
+
+- Добавлена обрезка трека: можно убрать начало, конец или кусок из середины. <!-- en: Added track trimming: remove the beginning, the end or a part in the middle. -->
+- Добавлена синхронизация обрезки между устройствами. <!-- en: Added syncing of trimmed tracks between devices. -->
+
 ## 1.8.3 — 28 декабря 2026
 
 - Обновлена страница исполнителя: компактнее и не сдвигается при загрузке. <!-- en: Updated the artist page: more compact and steady while loading. -->

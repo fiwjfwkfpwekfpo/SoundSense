@@ -1,27 +1,23 @@
 {
-  "version": "1.8.3",
+  "version": "1.9.0",
   "android": {
     "ru": [
-      "Обновлена страница исполнителя: компактнее и не сдвигается при загрузке.",
-      "Добавлено перемешивание на странице исполнителя.",
-      "Исправлен сдвиг строки трека после открытия меню."
+      "Добавлена обрезка трека: можно убрать начало, конец или кусок из середины.",
+      "Добавлена синхронизация обрезки между устройствами."
     ],
     "en": [
-      "Updated the artist page: more compact and steady while loading.",
-      "Added shuffle to the artist page.",
-      "Fixed a track row shifting after its menu is opened."
+      "Added track trimming: remove the beginning, the end or a part in the middle.",
+      "Added syncing of trimmed tracks between devices."
     ]
   },
   "desktop": {
     "ru": [
-      "Обновлена страница исполнителя: компактнее и не сдвигается при загрузке.",
-      "Добавлено перемешивание на странице исполнителя.",
-      "Исправлен сдвиг строки трека после открытия меню."
+      "Добавлена обрезка трека: можно убрать начало, конец или кусок из середины.",
+      "Добавлена синхронизация обрезки между устройствами."
     ],
     "en": [
-      "Updated the artist page: more compact and steady while loading.",
-      "Added shuffle to the artist page.",
-      "Fixed a track row shifting after its menu is opened."
+      "Added track trimming: remove the beginning, the end or a part in the middle.",
+      "Added syncing of trimmed tracks between devices."
     ]
   }
 }
