@@ -82,7 +82,7 @@
     {#if foundSettings.length}<div class="group-title">{ui.t('settings.found')}</div><div class="items found">{#each foundSettings as item (item.tab + item.key)}<button onclick={() => openTab(item.tab, item.key)}><span class="name">{ui.t(item.label)}<small>{ui.t(`settings.tab.${item.tab}`)}</small></span><Icon name="chevron-right" size="s" /></button>{/each}</div>{/if}
     {#if needle && !foundTabs.length && !foundSettings.length}<p class="empty">{ui.t('settings.searchEmpty')}</p>{/if}
   </nav>{/if}
-  {#if wide || opened}<div class="content" class:push={!wide} use:motion={{ group: 'general', key: tab }}>{#if wide}<h2 class="tab-title" data-testid="settings-title">{ui.t(`settings.tab.${tab}`)}</h2>{/if}<div class="tab-hint">{ui.t(`settings.tab.${tab}.hint`)}</div>
+  {#if wide || opened}<div class="content" class:push={!wide} use:motion={{ group: 'general', key: tab }}>{#if wide}<h2 class="tab-title" data-testid="settings-title">{ui.t(`settings.tab.${tab}`)}</h2>{/if}<div class="tab-hint">{ui.t(`settings.tab.${tab}.hint`)}{#if sections.some(section => section.definitions.some(definition => definition.load))}<p class="load-hint">{ui.t('load.hint')}</p>{/if}</div>
     {#if tab === 'playback' && ui.api.playbackPower}
       <SettingsSection search="background" flash={flash === 'background'}><SettingRow label={ui.t('background.title')} hint={ui.t(powerState?.unrestricted ? 'background.unrestricted' : 'background.restricted')}><Button variant="secondary" onclick={() => ui.nav.sheet({ kind: 'playbackPower' })}>{ui.t('background.configure')}</Button></SettingRow></SettingsSection>
     {:else if tab === 'sources' && ui.api.account}
@@ -131,6 +131,7 @@
   .stacked { flex-direction: column; align-items: start; justify-content: start; }
   .tab-title { margin-bottom: var(--space-1); font-size: calc(var(--font-size-l) * var(--font-scale)); font-weight: var(--font-weight-semibold); }
   .tab-hint { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); line-height: var(--line-height-body); }
+  .load-hint { margin-top: var(--space-2); font-size: calc(var(--font-size-xs) * var(--font-scale)); }
   .restart { margin-bottom: var(--space-6); }
   .push { animation: from-right var(--motion-general-duration) var(--motion-general-easing); }
   .back-in { animation: from-left var(--motion-general-duration) var(--motion-general-easing); }

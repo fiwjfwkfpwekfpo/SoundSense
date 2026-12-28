@@ -995,5 +995,10 @@
   "trim.saved": "Saved: the track is {time} shorter",
   "trim.restored": "The track is whole again",
   "trim.nothingLeft": "Nothing would be left of the track",
-  "sync.category.trims": "Trimmed tracks"
+  "sync.category.trims": "Trimmed tracks",
+  "load.mark": "Load {level}/10",
+  "load.hint": "“Load” shows how much a setting asks of the device when it is on: 1 is hardly noticeable, 10 is too much for some hardware. No mark means no difference.",
+  "load.low": "Light: you will not notice it",
+  "load.medium": "Medium: a weak device may get warm and drain faster",
+  "load.high": "High: a weak device may not keep up"
 }

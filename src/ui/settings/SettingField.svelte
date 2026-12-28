@@ -7,14 +7,16 @@
   import Switch from '../components/common/Switch.svelte';
   import { useModel } from '../state/context.svelte';
   import { isNew } from '../state/new-badges';
+  import LoadMark from './LoadMark.svelte';
   import SettingRow from './SettingRow.svelte';
   /** A setting from the schema with the control its type needs. */
   let { definition, flash = false }: { definition: SettingDescriptor; flash?: boolean } = $props();
   const ui = useModel();
   let id = $derived(`setting-${definition.key}`), label = $derived(ui.t(definition.label)), value = $derived(ui.settings.values[definition.key]);
+  let load = $derived(typeof definition.load === 'function' ? definition.load(ui.settings.values) : definition.load ?? 0);
   let shown = $derived(definition.type !== 'slider' ? undefined : ['crossfade', 'discover'].includes(definition.key) && value === 0 ? ui.t('appearance.motion.off') : `${value}${definition.unit ? ` ${ui.t(definition.unit)}` : ''}`);
 </script>
-{#snippet badge()}{#if definition.beta}<Badge>{ui.t('settings.beta')}</Badge>{/if}{#if isNew(definition.key)}<Badge accent>{ui.t('settings.new')}</Badge>{/if}{/snippet}
+{#snippet badge()}{#if definition.beta}<Badge>{ui.t('settings.beta')}</Badge>{/if}{#if isNew(definition.key)}<Badge accent>{ui.t('settings.new')}</Badge>{/if}{#if load}<LoadMark level={load} />{/if}{/snippet}
 <SettingRow {label} hint={definition.hint && ui.t(definition.hint)} value={shown} for={id} {badge} stacked={definition.type === 'slider'} disabled={definition.disabled} search={definition.key} {flash}>
   {#if definition.type === 'appearance' && definition.axis}<AppearanceControl axis={definition.axis} />
   {:else if definition.type === 'toggle'}<Switch {id} {label} checked={!!value} disabled={definition.disabled} onchange={next => ui.settings.set(definition.key, next)} />

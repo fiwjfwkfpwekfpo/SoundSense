@@ -277,6 +277,8 @@ export interface SettingDescriptor {
   min?: number; max?: number; step?: number; sync: boolean; label: string; disabled?: boolean; hidden?: boolean; /** Beta-only feature: hidden and off in stable. */ beta?: boolean; unit?: string;
   /** Optional one-line explanation under the label. */
   hint?: string;
+  /** How much it asks of the device when on, 1–10; may depend on other values. Absent: no difference. */
+  load?: number | ((values: Readonly<Record<string, string | number | boolean>>) => number);
   /** App version that introduced the setting: shown with a "new" badge for a few days after updating. */
   since?: string;
 }
