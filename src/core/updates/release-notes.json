@@ -1,19 +1,27 @@
 {
-  "version": "1.8.2",
+  "version": "1.8.3",
   "android": {
     "ru": [
-      "Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках."
+      "Обновлена страница исполнителя: компактнее и не сдвигается при загрузке.",
+      "Добавлено перемешивание на странице исполнителя.",
+      "Исправлен сдвиг строки трека после открытия меню."
     ],
     "en": [
-      "Added an alternative waveform with the same length for every track, can be turned off in settings."
+      "Updated the artist page: more compact and steady while loading.",
+      "Added shuffle to the artist page.",
+      "Fixed a track row shifting after its menu is opened."
     ]
   },
   "desktop": {
     "ru": [
-      "Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках."
+      "Обновлена страница исполнителя: компактнее и не сдвигается при загрузке.",
+      "Добавлено перемешивание на странице исполнителя.",
+      "Исправлен сдвиг строки трека после открытия меню."
     ],
     "en": [
-      "Added an alternative waveform with the same length for every track, can be turned off in settings."
+      "Updated the artist page: more compact and steady while loading.",
+      "Added shuffle to the artist page.",
+      "Fixed a track row shifting after its menu is opened."
     ]
   }
 }

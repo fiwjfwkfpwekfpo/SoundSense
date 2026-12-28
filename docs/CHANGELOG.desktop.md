@@ -1,5 +1,11 @@
 # Изменения SoundSense для ПК
 
+## 1.8.3 — 28 декабря 2026
+
+- Обновлена страница исполнителя: компактнее и не сдвигается при загрузке. <!-- en: Updated the artist page: more compact and steady while loading. -->
+- Добавлено перемешивание на странице исполнителя. <!-- en: Added shuffle to the artist page. -->
+- Исправлен сдвиг строки трека после открытия меню. <!-- en: Fixed a track row shifting after its menu is opened. -->
+
 ## 1.8.2 — 27 декабря 2026
 
 - Добавлена альтернативная волна: одна длина для всех треков, отключается в настройках. <!-- en: Added an alternative waveform with the same length for every track, can be turned off in settings. -->
