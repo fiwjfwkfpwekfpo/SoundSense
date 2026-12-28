@@ -55,7 +55,7 @@
   .offline { display: inline-flex; flex-shrink: 0; color: var(--color-accent); }
   .offline.cached { color: var(--color-text-muted); }
   .offline :global(svg) { width: calc(var(--font-size-sm) * var(--font-scale)); height: calc(var(--font-size-sm) * var(--font-scale)); }
-  .swipe-row { position: relative; width: 100%; overflow: hidden; touch-action: pan-y; border-radius: var(--radius-s); }
+  .swipe-row { position: relative; width: 100%; overflow: clip; touch-action: pan-y; border-radius: var(--radius-s); }
   .swipe-action { position: absolute; inset: 0; display: flex; align-items: center; justify-content: end; padding: 0 var(--space-5); background: var(--color-surface-2); color: var(--color-accent); }
   .swipe-action.left { justify-content: start; }
   .swipe-action.armed { background: var(--color-accent); color: var(--color-on-accent); }

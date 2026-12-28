@@ -16,7 +16,7 @@
 <section class="for-you" data-testid="for-you">
   <SectionHeader title={ui.t('home.forYou')} hint={ui.t('home.forYouSub')} busy={phase === 'loading'} onrefresh={ui.api.recommendations && (() => void ui.api.recommendations?.refresh({ force: true }))} />
   {#if tracks.length}
-    <div class="rows"><TrackList {tracks} limit={layout.wide ? 6 : 5} /></div>
+    <div class="track-columns"><TrackList {tracks} limit={layout.wide ? 6 : 5} /></div>
     <div class="actions"><Button variant="text" onclick={() => ui.play(tracks.map(item => item.id))}>{ui.t('home.playAll')}</Button>{#if tracks.length > 5}<Button variant="text" onclick={() => ui.nav.go({ name: 'collection', id: 'recommendations' })}>{ui.t('home.showAll')}</Button>{/if}</div>
   {:else if phase === 'loading'}<p class="status" role="status">{ui.t('home.forYouLoading')}</p><SkeletonRows count={5} />
   {:else if phase === 'error'}<p class="status">{ui.t('home.forYouError')}</p><Button variant="text" onclick={() => void ui.api.recommendations?.refresh({ force: true })}>{ui.t('common.retry')}</Button>
@@ -25,6 +25,5 @@
 <style>
   .for-you { margin-top: var(--space-6); }
   p { color: var(--color-text-muted); font-size: calc(var(--font-size-s) * var(--font-scale)); line-height: var(--line-height-body); }
-  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(360px, 40%)), 1fr)); column-gap: var(--space-7); }
   .actions { display: flex; justify-content: space-between; gap: var(--space-3); }
 </style>

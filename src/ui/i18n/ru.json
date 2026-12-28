@@ -970,8 +970,6 @@
   "sync.category.stats": "Статистика прослушиваний",
   "artist.popular": "Популярное",
   "artist.inLibrary": "У тебя в медиатеке",
-  "artist.showAll": "Показать все",
-  "artist.loading": "Загружаем профиль…",
   "artist.singles": "Синглы",
   "artist.notFound": "Трек не нашёлся"
 }

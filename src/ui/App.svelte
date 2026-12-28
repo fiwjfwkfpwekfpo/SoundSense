@@ -18,6 +18,7 @@
   import Library from './screens/library/Library.svelte';
   import Settings from './screens/settings/Settings.svelte';
   import Updates from './screens/settings/Updates.svelte';
+  import Artist from './screens/library/Artist.svelte';
   import Collection from './screens/library/Collection.svelte';
   import Player from './screens/player/Player.svelte';
   import Queue from './screens/player/Queue.svelte';
@@ -47,7 +48,7 @@
   } catch { /* Optional navigation state. */ }
   let scrollElement = $state<HTMLElement>();
   let dismissedUpdate = $state(0);
-  const screens: Record<string, Component<any>> = { home: Home, liked: Playlist, playlist: Playlist, search: Search, settings: Settings, updates: Updates, ...(ui.debug ? { diagnostics: ui.debug.Diagnostics } : {}), library: Library, artist: Collection, album: Collection, collection: Collection, import: Import };
+  const screens: Record<string, Component<any>> = { home: Home, liked: Playlist, playlist: Playlist, search: Search, settings: Settings, updates: Updates, ...(ui.debug ? { diagnostics: ui.debug.Diagnostics } : {}), library: Library, artist: Artist, album: Collection, collection: Collection, import: Import };
   let onboarding = $derived(!ui.settings.values.onboardingDone);
   let route = $derived(ui.nav.state.route);
   // Restore scroll only when the visible history entry changes, not on sheets, overlays or playback.
@@ -183,7 +184,7 @@
       {@const descriptor = ui.contributions('screens').find(item => item.route === route.name)}
       {@const Screen = descriptor ? screens[descriptor.component] ?? pluginScreens[descriptor.component] : undefined}
     <div class="route-content" use:motionElement={{id:'route',parameters:ui.appearance.elements.route}} data-route data-route-kind={ui.nav.transitionKind} style:--route-x={ui.nav.origin.x} style:--route-y={ui.nav.origin.y} data-motion-group="general" in:motionTransition={{ group: 'general', effect: ui.appearance.groups.general.effect === 'fluid' ? 'depth' : undefined }}>
-      {#if Screen}<Screen {...(route.name === 'liked' ? { id: 'liked' } : route.name === 'artist' ? { id: route.id, artist: true } : route.name === 'album' ? { id: route.id, album: true } : route)} />{/if}
+      {#if Screen}<Screen {...(route.name === 'liked' ? { id: 'liked' } : route.name === 'album' ? { id: route.id, album: true } : route)} />{/if}
     </div>{/key}</ScreenState>
   </main>
   <div class="overlay-host" inert={!!ui.nav.state.sheet} aria-hidden={ui.nav.state.sheet ? 'true' : undefined}>{#if ui.nav.overlay === 'player'}<Player />{:else if ui.nav.overlay === 'queue'}<Queue />{:else if ui.nav.overlay === 'lyrics'}<Lyrics />{/if}</div>

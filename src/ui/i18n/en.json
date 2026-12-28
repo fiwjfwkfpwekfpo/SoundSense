@@ -970,8 +970,6 @@
   "sync.category.stats": "Listening stats",
   "artist.popular": "Popular",
   "artist.inLibrary": "In your library",
-  "artist.showAll": "Show all",
-  "artist.loading": "Loading profile…",
   "artist.singles": "Singles",
   "artist.notFound": "Track not found"
 }

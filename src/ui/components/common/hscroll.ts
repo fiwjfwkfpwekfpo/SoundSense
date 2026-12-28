@@ -2,7 +2,7 @@
  * Horizontal rows (preset chips, source chips, playlist strips) hide their scrollbar. A finger
  * scrolls them natively; with a mouse they follow the wheel and can be dragged.
  */
-const ROWS = '.chips, .presets, .playlist-strip, [data-hscroll]';
+const ROWS = '.chips, .presets, .card-strip, [data-hscroll]';
 const row = (target: EventTarget | null): HTMLElement | null => { const element = target instanceof Element ? target.closest<HTMLElement>(ROWS) : null; return element && element.scrollWidth > element.clientWidth + 1 ? element : null; };
 export function bindHorizontalScroll(root: HTMLElement | Document = document): () => void {
   let drag: { element: HTMLElement; x: number; left: number; moved: boolean; pointer: number } | null = null, suppress = false;

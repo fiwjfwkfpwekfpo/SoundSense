@@ -24,7 +24,7 @@
   </section>
   <section class="home-section">
     <SectionLink title={ui.t('home.playlists')} onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })} />
-    <div class="playlist-strip">{#each ui.library?.playlists ?? [] as playlist (playlist.id)}<PlaylistCard {playlist} />{/each}</div>
+    <div class="card-strip">{#each ui.library?.playlists ?? [] as playlist (playlist.id)}<PlaylistCard {playlist} />{/each}</div>
   </section>
 </section>
 <style>
@@ -41,7 +41,5 @@
   .resume-text > span { font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); }
   .resume-progress { width: 100%; height: var(--progress-height); background: var(--color-surface-3); border-radius: var(--radius-full); margin-top: var(--space-1); overflow: hidden; }
   .resume-progress i { display: block; height: 100%; background: var(--color-text); border-radius: inherit; }
-  .playlist-strip { display: flex; gap: var(--space-3); overflow: auto; margin: 0 calc(-1 * var(--space-6)); padding: 0 var(--space-6) var(--space-1); scrollbar-width: none; }
-  @media (min-width: 900px) { .playlist-strip { --card-size: var(--card-width); } }
-  .playlist-strip::-webkit-scrollbar { display: none; }
+  @media (min-width: 900px) { .card-strip { --card-size: var(--card-width); } }
 </style>
