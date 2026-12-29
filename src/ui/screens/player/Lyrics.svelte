@@ -12,6 +12,7 @@
   import { firstLine, INTRO } from '../../../core/lyrics/intro';
   import { formatTime } from '../../../core/format';
   import type { Lyrics, LyricsLine } from '../../../core/types';
+  import CountdownBurst from '../../components/player/CountdownBurst.svelte';
   import EmptyState from '../../components/common/EmptyState.svelte';
   const ui = useModel();
   // Embedded: the right column of the wide desktop player (no header, no own dock or transition).
@@ -96,6 +97,9 @@
   let wait = $derived(start >= INTRO ? Math.max(0, Math.ceil((start - ui.position) / Math.max(.25, ui.api.player.livePosition?.().rate ?? 1))) : 0);
   let waiting = $derived(wait > 0);
   let countdown = $state<HTMLElement>();
+  /** The countdown ran out while playing; a seek past it does not count. */
+  let burst = $state(false), counted: { trackId?: string | null | undefined; wait: number } = { wait: 0 };
+  $effect(() => { const next = { trackId, wait }; if (!wait && counted.wait === 1 && counted.trackId === trackId && ui.clock.playing && motionEnabled && ui.position - start < 1) burst = true; else if (wait) burst = false; counted = next; });
   let anchor: { value: Lyrics; index: number; offset: number } | undefined;
   let held: { index: number; position: number } | undefined;
   function replaceLyrics(value: Lyrics) {
@@ -208,7 +212,7 @@
   </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
   {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line, index}<p class:paired={bilingual} class:gap={!line.text}><span>{line.text || '\u00a0'}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
-  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p>{#if start >= INTRO}<p class="countdown" class:waiting class:animated={motionEnabled} bind:this={countdown} aria-hidden="true" data-testid="lyrics-countdown">{#key wait}<span>{waiting ? wait < 60 ? wait : formatTime(wait) : '\u00a0'}</span>{/key}</p>{/if}<div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} hidden={gone(index)} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<Button variant="text" class="retry" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</Button>{/if}{/if}
+  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p>{#if start >= INTRO}<p class="countdown" class:waiting class:animated={motionEnabled} bind:this={countdown} aria-hidden="true" data-testid="lyrics-countdown">{#key wait}<span class="number">{waiting ? wait < 60 ? wait : formatTime(wait) : '\u00a0'}</span>{/key}{#if burst}<CountdownBurst onend={() => burst = false} />{/if}</p>{/if}<div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} hidden={gone(index)} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<Button variant="text" class="retry" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</Button>{/if}{/if}
 {#if !embedded}<Dock nav={!ui.sideNav} bar={layout.wide} />{/if}</section>
 <style>
   .lyrics { container-type: inline-size; }
@@ -237,10 +241,10 @@
   .lyrics > :global(.retry) { margin: 0 auto var(--dock-height); }
   .hint { color: var(--color-text-subtle); font-size: calc(var(--font-size-xs) * var(--font-scale)); margin-bottom: var(--space-8); text-align: start; }
   .lyrics-body { position: relative; display: flow-root; }
-  .countdown { margin: 0 0 var(--space-5); min-height: var(--touch-size); font-size: calc(var(--font-size-lyrics) * var(--font-scale)); font-weight: var(--font-weight-bold); line-height: var(--lyrics-line-height); font-variant-numeric: tabular-nums; opacity: 0; }
-  .countdown.waiting { opacity: 1; }
-  .countdown span { display: inline-block; transform-origin: left center; }
-  .countdown.animated span { animation: count var(--motion-lyrics-duration) var(--motion-lyrics-easing); }
+  .countdown { position: relative; margin: 0 0 var(--space-5); min-height: var(--touch-size); text-align: center; font-size: calc(var(--font-size-lyrics) * var(--font-scale) * 1.6); font-weight: var(--font-weight-bold); line-height: var(--lyrics-line-height); font-variant-numeric: tabular-nums; }
+  .countdown:not(.waiting) .number { opacity: 0; }
+  .number { display: inline-block; }
+  .countdown.animated.waiting .number { animation: count var(--motion-lyrics-duration) var(--motion-lyrics-easing); }
   @keyframes count { from { opacity: .3; transform: scale(1.15); } }
   .lines { display: flex; flex-direction: column; gap: var(--space-5); }
   .lines button { position: relative; min-height: var(--touch-size); font-size: calc(var(--font-size-lyrics) * var(--font-scale)); font-weight: var(--font-weight-bold); line-height: var(--lyrics-line-height); letter-spacing: var(--letter-spacing-heading); text-align: start; color: var(--color-text); opacity: var(--opacity-muted); transform-origin: left center; }

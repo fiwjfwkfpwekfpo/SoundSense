@@ -21,6 +21,13 @@ export function createBeatParticles(root: HTMLElement, canvas: HTMLCanvasElement
     }
     if (particles.length > 220) particles.splice(0, particles.length - 220);
   }
+  /** Sparks flying in all directions from one point. */
+  function burst(x: number, y: number) {
+    for (let i = 0; i < 90; i++) {
+      const angle = Math.random() * Math.PI * 2, speed = 60 + Math.random() * Math.random() * 520, dx = Math.cos(angle), dy = Math.sin(angle), start = Math.random() * 14;
+      particles.push({ x: x + dx * start, y: y + dy * start, vx: dx * speed, vy: dy * speed, life: .5 + Math.random() * .7, age: 0, size: 1 + Math.random() * 2.6 });
+    }
+  }
   function draw(dt: number) {
     if (blank && !particles.length) return;
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
@@ -45,7 +52,7 @@ export function createBeatParticles(root: HTMLElement, canvas: HTMLCanvasElement
       spawn(Math.min(1, strength * 2.5));
       return true;
     },
-    draw,
+    burst, draw,
     refreshColor() { accent = accentColor(); },
     get count() { return particles.length; },
   };
