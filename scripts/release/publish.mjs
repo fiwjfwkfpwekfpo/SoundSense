@@ -6,8 +6,7 @@
  */
 import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync, copyFileSync, readdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync, execFile } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +14,10 @@ import { FIRST_UNIFIED_VERSION, manifestFeeds, readPublishedManifest, releaseVer
 import { generateReleaseNotes } from './release-notes.mjs';
 import { artifactPlatform } from './manifest.mjs';
 import { verifyApk } from './verify-apk.mjs';
-import { makeGithub, refreshReleases } from './github-release.mjs';
+import { REPO, makeGithub, refreshReleases } from './github-release.mjs';
+import { CONFIG, REMOTE, TOKEN_FILE, config, gitAuth } from './remote.mjs';
+import { runJobs } from '../check/jobs.mjs';
+import { verify } from '../check/verify.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -28,12 +30,9 @@ if (args.has('--help')) {
 }
 const accepted = new Set(['--prerelease', '--dry-run', '--skip-tests', '--skip-build', '--full-tests', '--skip-desktop', '--skip-windows', '--telegram']);
 for (const arg of args) if (!accepted.has(arg)) throw new Error(`Unknown option: ${arg}`);
-const REPO = 'fiwjfwkfpwekfpo/SoundSense', BRANCH = 'releases';
-const TOKEN_FILE = join(root, '.release/github-token');
-// With a token file (fine-grained, Contents: read and write) the branch is pushed over HTTPS; otherwise over SSH.
-const REMOTE = process.env.SS_RELEASES_REMOTE ?? (existsSync(TOKEN_FILE) ? `https://github.com/${REPO}.git` : `git@github.com:${REPO}.git`);
+const BRANCH = 'releases';
 const ORIGIN = `https://raw.githubusercontent.com/${REPO}/${BRANCH}`;
-const CONFIG = join(root, '.release/config.json'), BUILDS = join(root, 'artifacts/android');
+const BUILDS = join(root, 'artifacts/android');
 const EXPECTED_CERT = process.env.SS_APK_CERT_SHA256 ?? '8f2c8e332938e36fbddbe1ba983ae3051a4f504a8bb0a257019f28a560bdf1f3';
 
 const step = title => console.log(`\n▶ ${title}`);
@@ -44,9 +43,7 @@ function run(cmd, list, options = {}) {
   return options.soft ? result : result.stdout ?? '';
 }
 
-const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {};
 const via = config.proxy ? ['-x', config.proxy] : [];
-const gitAuth = existsSync(TOKEN_FILE) ? ['-c', `http.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${readFileSync(TOKEN_FILE, 'utf8').trim()}`).toString('base64')}`, ...(config.proxy ? ['-c', `http.proxy=${config.proxy}`] : [])] : [];
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const notes = generateReleaseNotes();
 const { version } = pkg, versionCode = releaseVersionCode(pkg.versionCode);
@@ -94,24 +91,14 @@ const skipBuild = args.has('--skip-build') || !!alreadyBuilt;
 
 if (!args.has('--skip-tests')) {
   step('Checks');
-  run('npm', ['run', 'check']); run('npm', ['run', 'lint']); run('npm', ['test']);
-  if (args.has('--full-tests')) { run('npm', ['run', 'test:ui']); run('npm', ['run', 'test:build']); }
+  await verify({ fast: !args.has('--full-tests') });
 }
 /** Builds the web part once, then the APK, the AppImage and the Windows packages at the same time. */
 async function buildAll() {
   step('Build');
-  run(process.execPath, ['scripts/build/web.mjs', 'build']);
+  await runJobs([['Web build', 'build']], { directory: 'artifacts/release-logs' });
   const jobs = [withAndroid && ['APK', 'android:apk'], withDesktop && ['AppImage', 'desktop:appimage'], withWindows && ['Windows x64', 'desktop:win']].filter(Boolean);
-  const logs = join(root, 'artifacts/release-logs'); mkdirSync(logs, { recursive: true });
-  const results = await Promise.all(jobs.map(([name, script]) => new Promise(done => {
-    const started = Date.now(), log = join(logs, `${script.replace(':', '-')}.log`), out = createWriteStream(log);
-    const child = spawn('npm', ['run', script], { cwd: root, env: { ...process.env, SS_WEB_READY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout.pipe(out, { end: false }); child.stderr.pipe(out, { end: false });
-    child.on('close', code => { out.end(); console.log(`${code === 0 ? '✔' : '✘'} ${name}: ${Math.round((Date.now() - started) / 1000)} s`); done({ name, code, log }); });
-  })));
-  const failed = results.filter(result => result.code !== 0);
-  for (const result of failed) console.log(`\n--- ${result.name} (${result.log}) ---\n${readFileSync(result.log, 'utf8').split('\n').slice(-40).join('\n')}`);
-  if (failed.length) fail(`Build failed: ${failed.map(result => result.name).join(', ')}`);
+  await runJobs(jobs, { directory: 'artifacts/release-logs', env: { SS_WEB_READY: '1' } });
 }
 if (!skipBuild) await buildAll();
 let sha = '';

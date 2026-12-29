@@ -3,9 +3,9 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('../../', import.meta.url);
 
-const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+export const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
-function readSections(changelog) {
+export function readSections(changelog) {
   const sections = [];
   for (const line of changelog.split(/\r?\n/)) {
     if (line.startsWith('## ')) sections.push({ title: line.slice(3).trim(), notes: [] });
