@@ -1,5 +1,9 @@
 # Изменения SoundSense для Android
 
+## Следующая версия
+
+- Обновлено длинное название трека в плеере: раскрывается по тапу. <!-- en: Updated long track titles in the player: a tap opens them. -->
+
 ## 1.9.1 — 29 декабря 2026
 
 - Добавлен пропуск вступления: трек начинается с первой строчки текста, включается в настройках. <!-- en: Added skipping intros: a track starts at the first line of its lyrics, can be turned on in settings. -->

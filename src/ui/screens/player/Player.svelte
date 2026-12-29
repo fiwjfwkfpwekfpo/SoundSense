@@ -49,6 +49,16 @@
   let trimmed = $derived(ui.track ? ui.trimmed(ui.track) : '');
   let length = $derived(ui.track ? ui.length(ui.track) : 0);
   let samples = $derived(playedSamples(waveform?.samples ?? [], ui.cuts(waveformId), ui.api.library.getTrack(waveformId)?.duration ?? 0));
+  /** A title that does not fit is shown whole after a click or a tap; with a mouse it is also in the tooltip. */
+  let clipped = $state(false), expanded = $state(false);
+  const hover = isDesktop() || matchMedia('(hover: hover)').matches;
+  $effect.pre(() => { void currentId; expanded = false; });
+  function watchTitle(node: HTMLElement) {
+    const measure = () => { if (!expanded) clipped = node.scrollHeight > node.clientHeight + 1; };
+    const observer = new ResizeObserver(measure); observer.observe(node); measure();
+    return { destroy: () => observer.disconnect() };
+  }
+  const toggleTitle = () => { if (clipped) expanded = !expanded; };
   const seek = (fraction: number) => ui.seek(fraction * length);
   /*
    * Gestures on the player: left/right switches tracks (the cover follows the finger),
@@ -60,7 +70,7 @@
   let dragX = $state(0), dragY = $state(0);
   const x = createSpring(0, value => dragX = value);
   const y = createSpring(0, value => dragY = value);
-  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean } | undefined;
+  let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean; onTitle: boolean } | undefined;
   let lastTap: { time: number; x: number; y: number } | undefined;
   let split = $derived(layout.split);
   function down(event: PointerEvent) {
@@ -70,7 +80,7 @@
     if (held !== undefined) x.set(held);
     x.stop(); y.stop();
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, offsetX: x.value, offsetY: y.value,
-      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp), onCover: !!(event.target as Element).closest('[data-testid="track-artwork"]') };
+      vx: pointerSpeed(event.clientX, event.timeStamp), vy: pointerSpeed(event.clientY, event.timeStamp), onCover: !!(event.target as Element).closest('[data-testid="track-artwork"]'), onTitle: !!(event.target as Element).closest('h1') };
     playerElement.setPointerCapture(event.pointerId);
   }
   function move(event: PointerEvent) {
@@ -83,11 +93,12 @@
   }
   function up(event: PointerEvent) {
     if (!gesture || event.pointerId !== gesture.id) return;
-    const { axis, vx, vy, onCover } = gesture;
+    const { axis, vx, vy, onCover, onTitle } = gesture;
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     const horizontal = vx.release(event.timeStamp), vertical = vy.release(event.timeStamp);
     const released = event.type === 'pointerup';
     gesture = undefined;
+    if (released && !axis && onTitle && Math.hypot(dx, dy) < 12) toggleTitle();
     // A double tap on the cover likes the track or removes the like.
     if (released && !axis && onCover && Math.hypot(dx, dy) < 12) {
       const previous = lastTap;
@@ -126,7 +137,7 @@
     <div class="split" class:two={split}>
     <div class="player-content">
       <header class="toolbar"><IconButton icon="chevron-down" size="l" label={ui.t('player.collapse')} onclick={() => ui.nav.collapse()} /><div class="toolbar-actions">{#if isDesktop() && ui.api.audioSettings}<VolumeControl below size="m" />{/if}{#if ui.api.capabilities?.soundProcessing !== false}<IconButton icon="sliders" class={['sound-button', { active: soundChanged }]} label={ui.t('player.sound')} hint onclick={() => ui.nav.sheet({ kind: 'sound' })} />{/if}<IconButton icon="more" label={ui.t('player.menu')} onclick={() => ui.nav.sheet({ kind: 'playerMenu' })} /></div></header>
-      <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 aria-label={ui.track.title}><span data-title-text data-title={ui.track.title}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
+      <div class="metadata"><div class="track-info">{#key ui.track.id}<div class="title-motion" class:expanded use:motionElement={{ id: 'title', parameters: ui.appearance.elements.title }} data-motion-group="title" transition:motionTransition={{ group: 'title' }}><div data-motion-content><h1 class:clipped aria-label={ui.track.title} title={clipped && !expanded && hover ? ui.track.title : undefined}><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span use:watchTitle data-title-text data-title={ui.track.title} role={clipped ? 'button' : undefined} tabindex={clipped ? 0 : undefined} aria-expanded={clipped ? expanded : undefined} onkeydown={event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); event.stopPropagation(); toggleTitle(); } }}>{ui.track.title}</span>{#if ui.track.explicit}<span class="explicit" aria-label={ui.t('track.explicit')}>E</span>{/if}</h1><button class="artist" onclick={() => ui.track && ui.nav.go({ name: 'artist', id: ui.track.artist.id })}>{ui.track.artist.name}</button></div></div>{/key}<p class="stream-source" data-testid="stream-source">
         {#if trimmed}<Icon name="scissors" size="s" /><span class="trimmed" data-testid="trimmed">{trimmed}</span><span class="dot"></span>{/if}
         {#if ui.track.sources.some(source => source.kind === 'local') && (!activeProvider || activeProvider === 'local')}
           <Icon name="download" size="s" /><span>{ui.t('player.playingLocal')}</span>
@@ -165,6 +176,11 @@
   .two .title-motion { height: calc(var(--title-size) * var(--line-height-tight) + var(--touch-size)); }
   .two h1, .two h1 [data-title-text] { -webkit-line-clamp: 1; line-clamp: 1; }
   .two .artist { margin-top: 0; }
+  .track-info .title-motion.expanded { height: auto; }
+  /* Smaller letters leave room for the cover. */
+  .title-motion.expanded h1 { display: block; max-height: none; font-size: calc(var(--title-size) * .72); line-height: var(--line-height-heading, 1.25); }
+  .title-motion.expanded [data-title-text] { display: inline; }
+  h1.clipped { cursor: pointer; }
   .two .playback { order: 3; margin-top: var(--space-4); margin-bottom: auto; }
   .two .controls { margin-top: var(--space-5); }
   @media (max-height: 760px) { .two { --player-play-size: 60px; } .two .playback { margin-top: var(--space-2); } .two .controls { margin-top: var(--space-3); } .two .queue-link { margin-top: 0; } }
@@ -176,7 +192,7 @@
   .metadata { display: flex; gap: var(--space-4); justify-content: space-between; }
   /* Fixed height for two title lines and the artist: a long title must not shrink the cover. */
   .track-info { --title-size: calc(var(--font-size-3xl) * var(--font-scale)); position: relative; min-width: 0; flex: 1; padding-top: var(--space-1); }
-  .title-motion { width: 100%; height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--space-2) + var(--touch-size)); display: flex; flex-direction: column; justify-content: flex-end; }
+  .title-motion { interpolate-size: allow-keywords; transition: height var(--motion-general-duration) var(--motion-general-easing); width: 100%; height: calc(2 * var(--title-size) * var(--line-height-tight) + var(--space-2) + var(--touch-size)); display: flex; flex-direction: column; justify-content: flex-end; }
   h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-height: calc(2 * var(--title-size) * var(--line-height-tight)); font-size: var(--title-size); letter-spacing: var(--letter-spacing-tight); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
   h1 [data-title-text] { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; }
   h1 .explicit { margin-left: var(--space-2); display: inline-flex; vertical-align: middle; height: var(--space-4); min-width: var(--space-4); transform: translateY(calc(-1 * var(--space-1))); }
