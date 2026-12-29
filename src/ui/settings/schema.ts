@@ -50,7 +50,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   // Desktop only: what the window's close button does (asked on the first close).
   { key: 'closeAction', section: 'playback', type: 'select', default: 'ask', sync: false, hidden: !isDesktop(), label: 'setting.closeAction', hint: 'setting.closeActionHint', since: '1.4.18', options: [
     { value: 'ask', label: 'setting.closeAction.ask' }, { value: 'tray', label: 'setting.closeAction.tray' }, { value: 'quit', label: 'setting.closeAction.quit' }] },
-  { key: 'haptics', section: 'playback', type: 'toggle', default: true, sync: false, label: 'setting.haptics' },
+  { key: 'haptics', section: 'playback', type: 'toggle', default: true, hidden: isDesktop(), sync: false, label: 'setting.haptics' },
   { key: 'waveform', load: 1, section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveform' },
   // Lyrics providers in priority order; "-id" = turned off. Edited in Settings → Sources.
   { key: 'mediaExtraAction', section: 'playback', type: 'select', default: 'shuffle', hidden: !Capacitor.isNativePlatform(), sync: false, label: 'media.extra', options: ['shuffle','repeat','forward','rewind'].map(value => ({ value, label: 'media.' + value })) },
@@ -60,6 +60,7 @@ export const settingsSchema: readonly SettingDefinition[] = [
   { key: 'translationOrder', section: 'lyrics', type: 'text', default: 'source,yandex,google,mymemory,lingva', sync: true, label: 'lyrics.methods', hidden: true },
   { key: 'lyricsOrder', section: 'lyrics', type: 'text', default: DEFAULT_LYRICS_ORDER, sync: true, label: 'lyricsSources.title', hidden: true },
   { key: 'lyricsSmooth', load: 2, section: 'lyrics', type: 'toggle', default: true, sync: true, label: 'setting.lyricsSmooth', since: '1.0.2' },
+  { key: 'skipIntro', section: 'lyrics', type: 'toggle', default: false, sync: true, label: 'setting.skipIntro', hint: 'setting.skipIntroHint', since: '1.9.1' },
   { key: 'waveformZoom', load: 3, section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveformZoom', since: '0.6.0' },
   { key: 'waveformFixed', section: 'playback', type: 'toggle', default: true, sync: true, label: 'setting.waveformFixed', hint: 'setting.waveformFixedHint', since: '1.8.2' },
   { key: 'waveCacheLimit', section: 'files', type: 'slider', default: 32, min: 8, max: 128, step: 8, sync: false, label: 'setting.waveCacheLimit', unit: 'common.mb' },

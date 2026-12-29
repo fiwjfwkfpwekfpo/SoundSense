@@ -7,7 +7,7 @@ import type { Track } from '../../../../src/core/types';
 import { createTrims } from '../../../../src/core/library/trims';
 
 const track = (id: string): Track => ({ id, title: id, artist: { id: 'x', name: 'x' }, duration: 100, artwork: {}, liked: false, sources: [{ kind: 'sc', externalId: id }] }) as unknown as Track;
-function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number } = {}) {
+function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number; intro?: (id: string) => number | undefined } = {}) {
   const tracks = new Map(['a', 'b', 'c', 'd'].map(id => [id, track(id)])), levels = new Map<string, (level: number) => void>();
   const library = { getTrack: (id: string) => tracks.get(id), recordPlay() {}, setLiked() {}, getWaveform: async () => null, getLoudness: (id: string) => new Promise<number>(resolve => levels.set(id, resolve)) } as unknown as LibraryApi;
   const settings = { getSnapshot: () => ({ crossfade: options.crossfade ?? 0, normalize: true, waveform: false }), subscribe: () => () => {} } as unknown as SettingsApi;
@@ -26,7 +26,7 @@ function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number
     const slot = (['a', 'b'] as const).find(id => clocks[id].playing) ?? (calls.filter(call => call.startsWith('start:')).at(-1)?.slice(6) as AudioSlot);
     return { current: slot, armed: '', slots: { a: { trackId: loaded.a, ready: !!loaded.a, ...clocks.a }, b: { trackId: loaded.b, ready: !!loaded.b, ...clocks.b } } };
   };
-  const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings(), undefined, trims);
+  const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings(), undefined, trims, options.intro);
   return { player, trims, sent, loops, calls, volume, clocks, levels, emit: (event: AudioEvent) => emit(event) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -48,6 +48,18 @@ describe('core player', () => {
     player.play(['a', 'b']); await flush();
     clocks.b.position = 76; vi.advanceTimersByTime(100); expect(player.getSnapshot().trackId).toBe('a');
     clocks.b.position = 77.2; vi.advanceTimersByTime(100); expect(player.getSnapshot().trackId).toBe('b'); expect(clocks.a.position).toBe(15); player.dispose();
+  });
+  it('starts at the first line, also when the text is found a little later, and leaves a sought track alone', async () => {
+    const starts: Record<string, number | undefined> = { b: 30 }, { player, clocks } = setup({ intro: id => starts[id] });
+    player.play(['a', 'b']); await flush(); expect(clocks.b.position).toBe(0);
+    clocks.b.position = 2; vi.advanceTimersByTime(100); starts.a = 20; vi.advanceTimersByTime(100); expect(clocks.b.position).toBe(20);
+    player.seek(0); vi.advanceTimersByTime(200); expect(clocks.b.position).toBe(0);
+    player.next(); await vi.advanceTimersByTimeAsync(400); expect(clocks.a.position).toBe(30); player.dispose();
+  });
+  it('ends the crossfade into a skipped intro at the first line', async () => {
+    const { player, clocks } = setup({ crossfade: 3, intro: id => id === 'b' ? 30 : 0 });
+    player.play(['a', 'b']); await flush(); clocks.b.position = 97.2; vi.advanceTimersByTime(100);
+    expect(player.getSnapshot().trackId).toBe('b'); expect(clocks.a.position).toBeCloseTo(27, 0); player.dispose();
   });
   it('repeats the track with unsaved cuts and forgets them afterwards', async () => {
     const { player, sent, loops } = setup();

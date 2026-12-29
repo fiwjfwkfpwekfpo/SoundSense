@@ -8,7 +8,8 @@
   import { useModel } from '../../state/context.svelte';
   import { debugHooks } from '../../../core/diagnostics/debug-hooks';
   import { followLyricsScroll, lyricsMotion, motionTransition } from '../../appearance/motion/runtime';
-  import { landing } from '../../../core/audio/cuts';
+  import { heard, timing, words } from '../../../core/lyrics/timing';
+  import { firstLine, INTRO } from '../../../core/lyrics/intro';
   import { formatTime } from '../../../core/format';
   import type { Lyrics, LyricsLine } from '../../../core/types';
   import EmptyState from '../../components/common/EmptyState.svelte';
@@ -78,22 +79,8 @@
     const clock = ui.api.player.livePosition?.() ?? { position: ui.clock.position, rate: 1, playing: ui.clock.playing };
     return { ...clock, position: clock.position - offset };
   }
-  /** Words with their trailing space (the sweep runs through it) and their share of the line by letters. */
-  function words(text: string) {
-    const parts = text.match(/\S+\s*/g) ?? [], total = Math.max(1, text.replace(/\s+/g, '').length);
-    let offset = 0;
-    return parts.map(part => { const share = part.trim().length / total, start = offset; offset += share; return { text: part, start, share }; });
-  }
   /** What is shown and swept: the real sung words when the text has word timings. */
   function parts(line: LyricsLine) { return line.words?.length ? line.words.map(word => ({ text: word.text })) : words(line.text); }
-  function timing(line: LyricsLine, next: { time: number } | undefined) {
-    // Word timings from the source: each word fills exactly while it is sung.
-    if (line.words?.length) return line.words.map((word, i, all) => { const end = word.end ?? all[i + 1]?.time ?? Math.min(word.time + .6, next?.time ?? Infinity); return { at: Math.max(0, word.time - line.time), span: Math.max(.06, end - word.time) }; });
-    const parts = words(line.text), count = Math.max(1, parts.length);
-    // Long instrumental gaps: sing the line at a natural pace instead of stretching it over the gap.
-    const length = Math.max(.4, Math.min(next ? next.time - line.time : 4, count * .55 + 1.2) * .96);
-    return parts.map(part => ({ at: part.start * length, span: Math.max(.06, part.share * length) }));
-  }
   /** Index of the last line that has started (binary search). */
   function locate(lines: readonly { time: number }[], position: number) {
     let low = 0, high = lines.length - 1, found = -1;
@@ -101,12 +88,11 @@
     return found;
   }
   /** Lines sung in a part that is cut out are not shown. */
-  const gone = (line: LyricsLine) => landing(ui.cuts(), line.time + offset) !== line.time + offset;
+  const gone = (index: number) => !heard(lyrics!.lines, index, offset, ui.cuts());
   let active = $state(-1);
-  /** Seconds left before the singing starts; shorter intros go without a countdown. */
-  const INTRO = 3;
-  let first = $derived(lyrics && lyrics.synced !== false ? lyrics.lines.find(line => /[\p{L}\p{N}]/u.test(line.text) && !gone(line)) : undefined);
+  let first = $derived(firstLine(lyrics, offset, ui.cuts()));
   let start = $derived(first ? ui.shown(first.time + offset) : 0);
+  /** Seconds left before the singing starts. */
   let wait = $derived(start >= INTRO ? Math.max(0, Math.ceil((start - ui.position) / Math.max(.25, ui.api.player.livePosition?.().rate ?? 1))) : 0);
   let waiting = $derived(wait > 0);
   let countdown = $state<HTMLElement>();
@@ -114,7 +100,7 @@
   let held: { index: number; position: number } | undefined;
   function replaceLyrics(value: Lyrics) {
     const previous = lyrics?.lines[active], button = linesElement?.children[active] as HTMLElement | undefined;
-    if (previous && button && container && value.synced !== false && value.lines.length) {
+    if (previous && button && !button.hidden && container && value.synced !== false && value.lines.length) {
       const position = live().position;
       let nearest = -1, distance = Infinity;
       const text = previous.text.trim().replace(/\s+/g, ' ');
@@ -196,7 +182,9 @@
   });
   $effect(() => {
     const index = active, value = lyrics, box = container, controller = scroll;
-    const row = linesElement?.children[index] as HTMLElement | undefined;
+    let row = linesElement?.children[index] as HTMLElement | null | undefined;
+    // A hidden line has no place: stay at the one before it.
+    while (row?.hidden) row = row.previousElementSibling as HTMLElement | null;
     if (!row || !box || !controller) return;
     if (anchor?.value === value && anchor?.index === index) {
       box.scrollTop = row.offsetTop - anchor.offset;
@@ -220,7 +208,7 @@
   </div>{/if}
   {#if loading}<div class="loading" role="status" aria-live="polite"><span class="loading-line"></span><p>{ui.t('lyrics.loading')}</p></div>
   {:else if lyrics && lyrics.synced === false}<div class="lyrics-scroll plain" bind:this={container}><p class="hint">{ui.t('lyrics.plainHint')}</p><div class="plain-text">{#each lyrics.lines as line, index}<p class:paired={bilingual} class:gap={!line.text}><span>{line.text || '\u00a0'}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</p>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div>
-  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p>{#if start >= INTRO}<p class="countdown" class:waiting class:animated={motionEnabled} bind:this={countdown} aria-hidden="true" data-testid="lyrics-countdown">{#key wait}<span>{waiting ? wait < 60 ? wait : formatTime(wait) : '\u00a0'}</span>{/key}</p>{/if}<div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} hidden={gone(line)} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<Button variant="text" class="retry" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</Button>{/if}{/if}
+  {:else if lyrics}<div class="lyrics-scroll" use:motionElement={{ id: 'lyrics', parameters: ui.appearance.elements.lyrics }} bind:this={container}><div class="lyrics-body"><p class="hint">{ui.t('lyrics.seekHint')}</p>{#if start >= INTRO}<p class="countdown" class:waiting class:animated={motionEnabled} bind:this={countdown} aria-hidden="true" data-testid="lyrics-countdown">{#key wait}<span>{waiting ? wait < 60 ? wait : formatTime(wait) : '\u00a0'}</span>{/key}</p>{/if}<div class="lines" bind:this={linesElement}>{#each lyrics.lines as line, index}<button data-motion-group="lyrics" class:paired={bilingual} class:active={index === active} class:near={Math.abs(index - active) === 1} class:animated={motionEnabled} data-line={index} hidden={gone(index)} aria-current={index === active ? 'true' : undefined} onclick={() => seekLine(index, line.time)}><span>{#if index === active && smooth}{#each parts(line) as word}{word.text.match(/^\s*/)?.[0]}<span class="syllable">{word.text.trim()}<span class="word" aria-hidden="true"><span>{word.text.trim()}</span></span></span>{word.text.trim() ? word.text.match(/\s*$/)?.[0] : ''}{/each}{:else}{line.text}{/if}</span>{#if bilingual}<span>{translated[index] ?? ''}</span>{/if}</button>{/each}</div><p class="credit">{ui.t(lyrics.creditKey)}</p></div></div>{:else}<EmptyState title={ui.t(failed ? 'lyrics.failed' : 'lyrics.empty')} description={ui.t(failed ? 'lyrics.failedSub' : 'lyrics.emptySub')} icon="lyrics" />{#if trackId}<Button variant="text" class="retry" onclick={() => { if (trackId) retry = { trackId, count: (retry?.trackId === trackId ? retry.count : 0) + 1 }; }}>{ui.t('state.retry')}</Button>{/if}{/if}
 {#if !embedded}<Dock nav={!ui.sideNav} bar={layout.wide} />{/if}</section>
 <style>
   .lyrics { container-type: inline-size; }

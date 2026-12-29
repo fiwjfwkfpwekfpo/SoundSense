@@ -18,6 +18,7 @@ import { createDiscover } from './core/library/discover';
 import { createShareLinks, exportTags } from './core/importing/share';
 import { createLyricsTools } from './core/lyrics/lyrics-tools';
 import { registerLyrics } from './core/lyrics/lyrics';
+import { createIntros } from './core/lyrics/intro';
 import { ImportFailure } from './core/importing/imports';
 import { parseMusicLink } from './core/providers/links';
 import { Capacitor } from '@capacitor/core';
@@ -154,7 +155,8 @@ async function start() {
     const audioSettings = createAudioSettings(storage);
     const trims = createTrims(library, storage);
     const dj = desktop?.dj && createDj({ port: desktop.dj, trimmed: (id, from, to) => touchesCut(trims.get(id), from, to), library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
-    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj, trims);
+    const intros = createIntros({ lyrics: extensions.lyrics, enabled: () => settings.getSnapshot().skipIntro === true, offset: text => api.lyricsTools?.offset(text) ?? 0, cuts: trims.get });
+    const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj, trims, intros.at);
     dj?.attach(player);
     const resolvedSource = new Map<string, string>();
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
@@ -166,7 +168,7 @@ async function start() {
     player.subscribe(state => {
       if (state.trackId === lookaheadTrack || state.resolving || !state.playing) return; lookaheadTrack = state.trackId; clearTimeout(lookahead);
       // Lyrics of the playing track are looked up right away, so the lyrics screen opens filled.
-      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) void extensions.lyrics.find(playing, undefined, { preload: true }).catch(() => undefined); }, 600);
+      const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) { intros.look(playing); const next = settings.getSnapshot().skipIntro === true ? player.adjacentTrackId?.(1) : undefined; if (next && !intros.has(next)) intros.look(next); } }, 600);
       lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) links.prepare(track); } }, 5000);
     });
     api = { shareLinks: createShareLinks(http, services), async exportTrack(track, send) {
