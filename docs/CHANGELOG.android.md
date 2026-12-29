@@ -1,6 +1,6 @@
 # Изменения SoundSense для Android
 
-## Следующая версия
+## 1.10.0 — 30 декабря 2026
 
 - Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть. <!-- en: Added undo: an unliked track or one removed from a playlist or the queue can be put back. -->
 - Добавлена проверка связи с сервисами на вкладке «Дебаг». <!-- en: Added a service connection check on the Debug tab. -->

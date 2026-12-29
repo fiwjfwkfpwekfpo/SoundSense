@@ -1,6 +1,43 @@
 {
   "android": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-30",
+      "beta": false,
+      "ru": [
+        "Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть.",
+        "Добавлена проверка связи с сервисами на вкладке «Дебаг».",
+        "Обновлено длинное название трека в плеере: раскрывается по тапу.",
+        "Обновлена диагностика: видно состояние синхронизации, в журнале есть поиск.",
+        "Обновлены загрузки: скачивание треков продолжается после обрыва сети и перезапуска.",
+        "Обновлена загрузка новых версий: продолжается с места обрыва.",
+        "Исправлен сброс настроек на других устройствах после обновления одного из них.",
+        "Исправлена потеря изменений плейлиста, если его правили на двух устройствах сразу.",
+        "Исправлена замена трека: прежняя версия больше не возвращается, замена видна на всех устройствах.",
+        "Исправлен показ играющего трека на других устройствах.",
+        "Исправлено восстановление синхронизации после смены сети или VPN.",
+        "Исправлено включение отдельных разделов синхронизации: пропущенные изменения приходят сразу.",
+        "Исправлена очередь: после перезапуска не пропадает и помнит порядок до перемешивания.",
+        "Оптимизирована библиотека: занимает меньше места и быстрее сохраняется."
+      ],
+      "en": [
+        "Added undo: an unliked track or one removed from a playlist or the queue can be put back.",
+        "Added a service connection check on the Debug tab.",
+        "Updated long track titles in the player: a tap opens them.",
+        "Updated diagnostics: the state of sync is shown and the journal can be searched.",
+        "Updated downloads: tracks go on downloading after a lost connection or a restart.",
+        "Updated downloading new versions: it goes on from where the connection was lost.",
+        "Fixed settings being reset on other devices after one of them was updated.",
+        "Fixed losing playlist changes made on two devices at once.",
+        "Fixed replacing a track: the old version no longer comes back, the new one appears on every device.",
+        "Fixed showing the playing track on other devices.",
+        "Fixed sync recovering after a change of network or VPN.",
+        "Fixed turning on parts of sync: missed changes arrive at once.",
+        "Fixed the queue: after a restart it stays and remembers the order before shuffling.",
+        "Optimized the library: it takes less space and is saved faster."
+      ]
+    },
+    {
       "version": "1.9.1",
       "date": "2026-12-29",
       "beta": false,
@@ -934,6 +971,43 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.10.0",
+      "date": "2026-12-30",
+      "beta": false,
+      "ru": [
+        "Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть.",
+        "Добавлена проверка связи с сервисами на вкладке «Дебаг».",
+        "Обновлено длинное название трека в плеере: раскрывается по клику и видно в подсказке.",
+        "Обновлена диагностика: видно состояние синхронизации, в журнале есть поиск.",
+        "Обновлены загрузки: скачивание треков продолжается после обрыва сети и перезапуска.",
+        "Обновлена загрузка новых версий: продолжается с места обрыва.",
+        "Исправлен сброс настроек на других устройствах после обновления одного из них.",
+        "Исправлена потеря изменений плейлиста, если его правили на двух устройствах сразу.",
+        "Исправлена замена трека: прежняя версия больше не возвращается, замена видна на всех устройствах.",
+        "Исправлен показ играющего трека на других устройствах.",
+        "Исправлено восстановление синхронизации после смены сети или VPN.",
+        "Исправлено включение отдельных разделов синхронизации: пропущенные изменения приходят сразу.",
+        "Исправлена очередь: после перезапуска не пропадает и помнит порядок до перемешивания.",
+        "Оптимизирована библиотека: занимает меньше места и быстрее сохраняется."
+      ],
+      "en": [
+        "Added undo: an unliked track or one removed from a playlist or the queue can be put back.",
+        "Added a service connection check on the Debug tab.",
+        "Updated long track titles in the player: a click opens them, a tooltip shows them.",
+        "Updated diagnostics: the state of sync is shown and the journal can be searched.",
+        "Updated downloads: tracks go on downloading after a lost connection or a restart.",
+        "Updated downloading new versions: it goes on from where the connection was lost.",
+        "Fixed settings being reset on other devices after one of them was updated.",
+        "Fixed losing playlist changes made on two devices at once.",
+        "Fixed replacing a track: the old version no longer comes back, the new one appears on every device.",
+        "Fixed showing the playing track on other devices.",
+        "Fixed sync recovering after a change of network or VPN.",
+        "Fixed turning on parts of sync: missed changes arrive at once.",
+        "Fixed the queue: after a restart it stays and remembers the order before shuffling.",
+        "Optimized the library: it takes less space and is saved faster."
+      ]
+    },
     {
       "version": "1.9.1",
       "date": "2026-12-29",
