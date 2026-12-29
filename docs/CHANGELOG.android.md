@@ -2,7 +2,20 @@
 
 ## Следующая версия
 
+- Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть. <!-- en: Added undo: an unliked track or one removed from a playlist or the queue can be put back. -->
+- Добавлена проверка связи с сервисами на вкладке «Дебаг». <!-- en: Added a service connection check on the Debug tab. -->
 - Обновлено длинное название трека в плеере: раскрывается по тапу. <!-- en: Updated long track titles in the player: a tap opens them. -->
+- Обновлена диагностика: видно состояние синхронизации, в журнале есть поиск. <!-- en: Updated diagnostics: the state of sync is shown and the journal can be searched. -->
+- Обновлены загрузки: скачивание треков продолжается после обрыва сети и перезапуска. <!-- en: Updated downloads: tracks go on downloading after a lost connection or a restart. -->
+- Обновлена загрузка новых версий: продолжается с места обрыва. <!-- en: Updated downloading new versions: it goes on from where the connection was lost. -->
+- Исправлен сброс настроек на других устройствах после обновления одного из них. <!-- en: Fixed settings being reset on other devices after one of them was updated. -->
+- Исправлена потеря изменений плейлиста, если его правили на двух устройствах сразу. <!-- en: Fixed losing playlist changes made on two devices at once. -->
+- Исправлена замена трека: прежняя версия больше не возвращается, замена видна на всех устройствах. <!-- en: Fixed replacing a track: the old version no longer comes back, the new one appears on every device. -->
+- Исправлен показ играющего трека на других устройствах. <!-- en: Fixed showing the playing track on other devices. -->
+- Исправлено восстановление синхронизации после смены сети или VPN. <!-- en: Fixed sync recovering after a change of network or VPN. -->
+- Исправлено включение отдельных разделов синхронизации: пропущенные изменения приходят сразу. <!-- en: Fixed turning on parts of sync: missed changes arrive at once. -->
+- Исправлена очередь: после перезапуска не пропадает и помнит порядок до перемешивания. <!-- en: Fixed the queue: after a restart it stays and remembers the order before shuffling. -->
+- Оптимизирована библиотека: занимает меньше места и быстрее сохраняется. <!-- en: Optimized the library: it takes less space and is saved faster. -->
 
 ## 1.9.1 — 29 декабря 2026
 
