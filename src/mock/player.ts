@@ -189,6 +189,7 @@ export function createPlayer(library: LibraryApi, storage?: Pick<Storage, 'getIt
       if (activeId === entryId) { state = { ...state, queue }; changeIndex(currentIndex, state.playing && queue.length > 0); }
       else publish({ ...state, queue, currentIndex }, true);
     },
+    setUpcoming(entries) { publish({ ...state, queue: [...state.queue.slice(0, state.currentIndex + 1), ...entries.map(item => 'id' in item ? item : { ...item, ...entry(item.trackId) })] }, true); },
     clearUpcoming() { publish({ ...state, queue: state.queue.slice(0, state.currentIndex + 1) }, true); },
     dispose() { disposed = true; resolution++; buffering++; if (timer) clearInterval(timer); timer = undefined; clearTimeout(persistTimer); persist(); audio.dispose(); listeners.clear(); },
   };

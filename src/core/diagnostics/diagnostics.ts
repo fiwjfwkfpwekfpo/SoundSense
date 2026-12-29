@@ -9,6 +9,8 @@ export interface DiagnosticsApi {
   export(): Promise<string>;
   clear(): void;
 }
+/** `ms` is absent when nothing answered; `message` then tells why. */
+export interface ServiceAnswer { id: string; host: string; state: 'ok' | 'refused' | 'silent'; status?: number; ms?: number; message?: string }
 /** Some services put keys and signatures into the path itself. */
 export const safePath = (path: string) => path.split('/').map(part => /(?=\w*\d)\w{20,}/.test(part) ? '…' : part).join('/');
 export function errorDetails(error: unknown): Record<string, unknown> {

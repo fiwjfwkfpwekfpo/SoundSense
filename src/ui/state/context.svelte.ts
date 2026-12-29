@@ -63,6 +63,7 @@ export class UiModel {
   trace?: Trace;
   toast = $state('');
   toastAction = $state<(() => void) | null>(null);
+  toastLabel = $state('');
   environment = $state.raw<EnvironmentState>();
   importJob = $state.raw<ImportJob | null>(null);
   updateState = $state.raw<UpdateState>();
@@ -129,10 +130,13 @@ export class UiModel {
   t = (key: string, params?: Record<string, string | number>) => translate(this.locale, key, params);
   count = (n: number) => trackCount(n, this.locale);
   playlistTitle = (playlist: Playlist) => playlist.titleKey ? this.t(playlist.titleKey) : playlist.title;
-  notify(key: string, params?: Record<string, string | number>, action: (() => void) | null = null) {
-    this.toast = this.t(key, params); this.toastAction = action; clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.toast = '', 2600);
+  notify(key: string, params?: Record<string, string | number>, action: (() => void) | null = null, label = 'import.openResult', ms = 2600) {
+    this.toast = this.t(key, params); this.toastAction = action; this.toastLabel = this.t(label); clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.hideToast(), ms);
   }
+  private hideToast() { clearTimeout(this.toastTimer); this.toast = ''; }
+  /** Something was taken away: says so and offers to put it back. */
+  private undoable(key: string, undo: () => void) { this.notify(key, undefined, () => { this.hideToast(); undo(); }, 'common.undo', 5000); }
   /** Download the offered update and open the system installer as soon as it is verified. */
   private autoInstall = false;
   installUpdate() {
@@ -146,7 +150,26 @@ export class UiModel {
     else if (state.phase === 'permission' || state.phase === 'error') { this.autoInstall = false; this.notify(state.phase === 'error' ? `update.error.${state.error ?? 'download'}` : 'update.phase.permission', undefined, () => this.nav.go({ name: 'updates' })); }
     else if (state.phase !== 'downloading') this.autoInstall = false;
   }
-  like(track: Track) { this.api.library.setLiked(track.id, !track.liked); this.api.haptics.pulse(); }
+  like(track: Track) {
+    this.api.library.setLiked(track.id, !track.liked); this.api.haptics.pulse();
+    if (track.liked) this.undoable('track.unliked', () => this.api.library.setLiked(track.id, true));
+    else if (this.toast === this.t('track.unliked')) this.hideToast();
+  }
+  removeFromPlaylist(playlistId: string, trackId: string) {
+    const at = this.api.library.getSnapshot().playlists.find(playlist => playlist.id === playlistId)?.trackIds.indexOf(trackId) ?? -1;
+    this.api.library.removeFromPlaylist(playlistId, trackId);
+    if (at >= 0) this.undoable('playlist.trackRemoved', () => this.api.library.addToPlaylist(playlistId, trackId, at));
+  }
+  /** Takes one entry, or everything that is left, out of the queue. */
+  removeFromQueue(entryId?: string) {
+    const { player } = this.api, before = player.getSnapshot().queue;
+    if (entryId) player.remove(entryId); else player.clearUpcoming();
+    if (!player.setUpcoming) return;
+    this.undoable(entryId ? 'queue.removed' : 'queue.cleared', () => {
+      const { queue, currentIndex } = player.getSnapshot(), at = before.findIndex(entry => entry.id === queue[currentIndex]?.id), known = new Set(before.map(entry => entry.id));
+      if (at >= 0) player.setUpcoming!([...before.slice(at + 1), ...queue.slice(currentIndex + 1).filter(entry => !known.has(entry.id))]);
+    });
+  }
   play(ids: readonly string[], index = 0) {
     const track = this.api.library.getTrack(ids[index] ?? '');
     if (!track) return;

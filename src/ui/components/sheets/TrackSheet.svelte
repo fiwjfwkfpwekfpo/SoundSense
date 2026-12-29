@@ -31,7 +31,7 @@
     else ui.api.extensions.events.emit('ui:command', { command, slot: 'trackMenu', trackId: track.id });
     ui.nav.dismissSheet();
   }
-  function removeFromPlaylist() { if (route.name === 'playlist') ui.api.library.removeFromPlaylist(route.id, track.id); ui.nav.dismissSheet(); }
+  function removeFromPlaylist() { if (route.name === 'playlist') ui.removeFromPlaylist(route.id, track.id); ui.nav.dismissSheet(); }
 </script>
 {#snippet source()}<small class="source">{ui.t(`source.${track.sources[0]?.kind ?? 'local'}`)}</small>{/snippet}
 <div class="summary"><MediaRow artwork={track.artwork} title={track.title} subtitle={track.artist.name} trailing={source} /></div>

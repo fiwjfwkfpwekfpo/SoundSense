@@ -44,10 +44,10 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'>, en
         playlists: snapshot.playlists.map(p => p.kind !== 'liked' ? p : { ...p, trackIds: liked ? [...new Set([id, ...p.trackIds])] : p.trackIds.filter(t => t !== id) }) };
       emit();
     },
-    addToPlaylist(playlistId, trackId) {
+    addToPlaylist(playlistId, trackId, at) {
       if (!byId.has(trackId)) return;
       if (playlistId === 'liked') { this.setLiked(trackId, true); return; }
-      snapshot = { ...snapshot, playlists: snapshot.playlists.map(p => p.id !== playlistId ? p : { ...p, trackIds: [...new Set([...p.trackIds, trackId])] }) };
+      snapshot = { ...snapshot, playlists: snapshot.playlists.map(p => p.id !== playlistId ? p : { ...p, trackIds: [...new Set([...p.trackIds.slice(0, at), trackId, ...(at === undefined ? [] : p.trackIds.slice(at))])] }) };
       emit();
     },
     createPlaylist(title) {

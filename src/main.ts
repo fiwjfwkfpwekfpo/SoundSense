@@ -199,7 +199,7 @@ async function start() {
         return covers.find(track, signal);
       },
     };
-    const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track, undefined, 'download'); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics); api.capabilities!.downloads = true; }
+    const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track, undefined, 'download'); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics, { storage, online: { get: () => environment.getSnapshot().online, subscribe: listener => { let last = environment.getSnapshot().online; return environment.subscribe(state => { if (state.online !== last) { last = state.online; listener(last); } }); } } }); api.capabilities!.downloads = true; }
     const useVersion = (id: string, version: Track, at?: number) => {
       if (!library.getTrack(id)) throw Error('Unknown track');
       links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
@@ -237,6 +237,7 @@ async function start() {
   }
   window.addEventListener('online', () => api.environment.setOnline(true)); window.addEventListener('offline', () => api.environment.setOnline(false));
   api.diagnostics = diagnostics;
+  if (debug) api.connectivity = debug.createConnectivity(network, diagnostics);
   api.playbackPower = createPlaybackPower();
   if (debug && Capacitor.isNativePlatform()) api.performance = { sampleTransition: duration => SystemUi.sampleFrames({ duration }).then(stats => ({ ...stats })) };
   diagnostics?.record('app', 'start', { platform: PLATFORM, version: APP_VERSION });

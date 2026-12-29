@@ -41,7 +41,8 @@
       // resizes/themes, and crossing a row boundary is the only reactive write.
       const offset = host.scrollTop - top, height = untrack(() => rowHeight);
       start = Math.max(0, Math.min(count, Math.floor(offset / height) - overscan));
-      end = Math.min(count, Math.max(0, Math.ceil((offset + viewport) / height)) + overscan);
+      // Not cut to the count: a list that grows would drop its last row for a moment, and Svelte fails on a row that returns while it leaves.
+      end = Math.max(0, Math.ceil((offset + viewport) / height)) + overscan;
     };
     const measure = () => {
       if (host.closest('[aria-hidden="true"]')) return;

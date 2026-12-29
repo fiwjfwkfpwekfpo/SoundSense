@@ -201,7 +201,7 @@
   <ActionSheets />
   <TitleBar />
   {#if !ui.settings.values.onboardingDone}<Onboarding />{/if}
-  {#if ui.toast}<div class="toast" use:motionElement={{id:'toast',parameters:ui.appearance.elements.toast}} transition:motionTransition={{ group: 'general' }} role="status">{ui.toast}{#if ui.toastAction}<button onclick={() => ui.toastAction?.()}>{ui.t('import.openResult')}</button>{/if}</div>{/if}
+  {#if ui.toast}<div class="toast" use:motionElement={{id:'toast',parameters:ui.appearance.elements.toast}} transition:motionTransition={{ group: 'general' }} role="status">{ui.toast}{#if ui.toastAction}<button onclick={() => ui.toastAction?.()}>{ui.toastLabel}</button>{/if}</div>{/if}
 </div></div>
 <style>
   .stage { height: 100%; width: 100%; display: flex; justify-content: center; align-items: center; background: var(--color-stage); }
@@ -229,7 +229,8 @@
   .rec-dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-danger); animation: rec 1.2s steps(2) infinite; }
   @keyframes rec { 50% { opacity: .2; } }
   .rec-pill button { min-height: calc(var(--touch-size) - var(--space-3)); padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); }
-  .toast button { display: block; margin: auto; text-decoration: underline; pointer-events: auto; }
+  .toast:has(button) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-1); text-align: start; }
+  .toast button { flex: none; min-height: var(--touch-size); padding: 0 var(--space-2); font-weight: var(--font-weight-semibold); pointer-events: auto; }
   .toast { position: absolute; z-index: var(--z-toast); left: calc(var(--side-nav-width) + var(--space-6) + var(--inset-left)); right: calc(var(--space-6) + var(--inset-right)); bottom: var(--dock-height); padding: var(--space-3) var(--space-4); background: var(--color-accent); color: var(--color-on-accent); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); border-radius: var(--radius-m); text-align: center; box-shadow: var(--shadow-nav); pointer-events: none;  }
   @media (min-width: 600px) { :global(html[data-runtime='web'][data-preview='true']) .device { max-width: var(--shell-width); max-height: var(--shell-height); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-border); } }
 </style>

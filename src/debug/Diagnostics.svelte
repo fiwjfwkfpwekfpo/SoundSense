@@ -6,12 +6,18 @@
   import Button from '../ui/components/common/Button.svelte';
   import Icon from '../ui/icons/Icon.svelte';
   import { countFrameRequests, readResources } from './resources';
+  import NetworkPanel from './NetworkPanel.svelte';
+  import Select from '../ui/components/common/Select.svelte';
   import ScreenHeader from '../ui/components/common/ScreenHeader.svelte';
   import SwitchRow from '../ui/components/common/SwitchRow.svelte';
   const ui = useModel();
   let entries = $state.raw<readonly DiagnosticEntry[]>(ui.api.diagnostics?.getSnapshot() ?? []), busy = $state(false);
-  let errorsOnly = $state(false), statsOnly = $state(false);
-  const visible = $derived([...entries].reverse().filter(entry => (!errorsOnly || entry.level !== 'info') && (!statsOnly || entry.scope === 'stats')).slice(0, 100));
+  let errorsOnly = $state(false), scope = $state(''), query = $state('');
+  const scopes = $derived([...new Set(entries.map(entry => entry.scope))].sort());
+  const visible = $derived.by(() => {
+    const needle = query.trim().toLowerCase();
+    return [...entries].reverse().filter(entry => (!errorsOnly || entry.level !== 'info') && (!scope || entry.scope === scope) && (!needle || `${entry.scope} ${entry.event} ${JSON.stringify(entry.data)}`.toLowerCase().includes(needle))).slice(0, 100);
+  });
   let resources = $state.raw(readResources()), frameRequests = $state<number>(), counting = $state(false);
   async function refreshResources() { counting = true; frameRequests = await countFrameRequests(); resources = readResources(); counting = false; }
   let statsState = $state(ui.api.stats?.inspect());
@@ -38,6 +44,7 @@
 <section class="screen" aria-label={ui.t('diagnostics.title')}>
   <ScreenHeader title={ui.t('diagnostics.title')} />
   <p class="hint">{ui.t('diagnostics.hint')}</p>
+  <NetworkPanel />
   <section class="profile" data-profiler><h2>{ui.t('profile.title')}</h2><p class="hint">{ui.t('profile.hint')}</p>
     {#if ui.profiler?.recording}<Button wide onclick={() => { const summary = ui.profiler?.stop(); if (summary) ui.notify('profile.saved', { p95: summary.p95, janky: summary.janky }); }}>{ui.t('profile.stop')}</Button>
     {:else}<Button wide onclick={() => { ui.profiler?.start(); ui.notify('profile.started'); ui.nav.back(); }}>{ui.t('profile.start')}</Button>{/if}</section>
@@ -52,7 +59,8 @@
     <div class="actions"><Button wide variant="secondary" onclick={() => statsState = ui.api.stats?.inspect()}>{ui.t('statsDebug.refresh')}</Button><Button wide variant="secondary" disabled={busy} onclick={exportStats}>{ui.t('statsDebug.export')}</Button></div></section>{/if}
   <div class="actions"><Button wide disabled={busy} onclick={exportLog}>{ui.t(busy ? 'diagnostics.exporting' : 'diagnostics.export')}</Button><Button wide variant="secondary" onclick={() => ui.api.diagnostics?.clear()}>{ui.t('diagnostics.clear')}</Button></div>
   <div class="filters"><SwitchRow label={ui.t('diagnostics.errorsOnly')} checked={errorsOnly} onchange={value => errorsOnly = value} />
-    <SwitchRow label={ui.t('statsDebug.only')} checked={statsOnly} onchange={value => statsOnly = value} /></div>
+    <div class="find"><label class="search-field"><Icon name="search" size="s" /><input bind:value={query} placeholder={ui.t('diagnostics.search')} aria-label={ui.t('diagnostics.search')} /></label>
+      <Select label={ui.t('diagnostics.scope')} value={scope} options={[{ value: '', label: ui.t('diagnostics.allScopes') }, ...scopes.map(value => ({ value, label: value }))]} onchange={value => scope = value} /></div></div>
   <p class="count">{ui.t('diagnostics.count', { count: entries.length })}</p>
   <div class="entries">{#each visible as entry (entry.id)}<article data-level={entry.level}><header><strong>{entry.scope} · {entry.event}</strong><time>{new Date(entry.at).toLocaleTimeString(ui.locale)}</time></header><pre>{JSON.stringify(entry.data, null, 2)}</pre></article>{/each}</div>
   {#if !visible.length}<p class="hint">{ui.t('diagnostics.empty')}</p>{/if}
@@ -64,6 +72,8 @@
   .screen { --content-width: var(--form-width); }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-3); }
   .filters { margin-top: var(--space-4); }
+  .find { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
+  .find .search-field { flex: 1; min-width: 0; min-height: var(--touch-size); background: var(--color-surface-1); }
   .entries { display: grid; gap: var(--space-3); }
   article { padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); background: var(--color-surface-1); }
   article[data-level='error'] { border-color: var(--color-danger); }

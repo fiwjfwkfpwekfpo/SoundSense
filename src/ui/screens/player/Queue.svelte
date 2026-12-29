@@ -44,12 +44,12 @@
   function swipeMove(event: PointerEvent) { if (!swipeStart || dragging) return; if (Math.abs(event.clientY - swipeStart.y) < 35) { swipeId = swipeStart.id; swipeX = Math.min(0, event.clientX - swipeStart.x); } }
   function finish(event: PointerEvent) {
     reorderAtPointer(event, true);
-    if (swipeStart && swipeX < -80) { ui.api.player.remove(swipeStart.id); }
+    if (swipeStart && swipeX < -80) { ui.removeFromQueue(swipeStart.id); }
     swipeStart = null; swipeId = null; swipeX = 0; dragging = null;
   }
   function reorder(event: KeyboardEvent, id: string, index: number) {
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); ui.api.player.move(id, Math.max((ui.player?.currentIndex ?? 0) + 1, index + (event.key === 'ArrowUp' ? -1 : 1))); }
-    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); ui.api.player.remove(id); }
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); ui.removeFromQueue(id); }
   }
 </script>
 <svelte:window onpointermove={dragMove} onpointerup={finish} onpointercancel={() => { dragging = null; swipeStart = null; swipeX = 0; swipeId = null; }} />
@@ -57,7 +57,7 @@
   <div class="queue-scroll screen" bind:this={scroller}>
     <ScreenHeader title={ui.t('queue.title')}><IconButton icon="close" size="s" label={ui.t('nav.close')} onclick={() => ui.nav.back()} /></ScreenHeader>
     <span class="eyebrow">{ui.t('queue.now')}</span>{#if ui.track}<div class="current"><TrackRow track={ui.track} active menu={false} onplay={() => ui.nav.open('player')} /></div>{/if}
-    <div class="next-heading"><h2>{ui.t('queue.next')} <span>{upcoming.length}</span></h2><button disabled={!upcoming.length} onclick={() => ui.api.player.clearUpcoming()}>{ui.t('queue.clear')}</button></div><p class="hint">{ui.t('queue.hint')}</p>
+    <div class="next-heading"><h2>{ui.t('queue.next')} <span>{upcoming.length}</span></h2><button disabled={!upcoming.length} onclick={() => ui.removeFromQueue()}>{ui.t('queue.clear')}</button></div><p class="hint">{ui.t('queue.hint')}</p>
     <VirtualList animateChanges items={upcoming} itemKey={entry => entry.id} {scroller}>{#snippet children(entry, index)}{@const track = ui.api.library.getTrack(entry.trackId)}{#if track}<div role="group" class="queue-row" class:dragging={dragging === entry.id} data-queue-id={entry.id} data-queue-index={(ui.player?.currentIndex ?? 0) + 1 + index} onpointerdown={event => swipeDown(event, entry.id)} onpointermove={swipeMove} style:transform={`translateX(${swipeId === entry.id ? swipeX : 0}px)`}><TrackRow {track} menu={false} note={entry.fresh ? ui.t('queue.fresh') : undefined} onplay={() => { if (swipeX > -20) ui.api.player.skipTo(entry.id); }} /><IconButton icon="grip" size="s" class="grip" label={ui.t('queue.move', { title: track.title })} onpointerdown={event => { event.preventDefault(); dragging = entry.id; ui.api.haptics.pulse(); }} onkeydown={event => reorder(event, entry.id, (ui.player?.currentIndex ?? 0) + 1 + index)} /></div>{/if}{/snippet}</VirtualList>{#if !upcoming.length}<EmptyState title={ui.t('queue.empty')} description={ui.t('queue.emptySub')} icon="queue" />{/if}
   </div>
 <Dock nav={!ui.sideNav} bar={layout.wide} /></section>

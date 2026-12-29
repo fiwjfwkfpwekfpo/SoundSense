@@ -152,6 +152,8 @@ export interface AppApi {
   pluginCatalog?: import('./plugins/catalog').PluginCatalogApi;
   /** Update channel chosen in Settings. Changing it reloads the app (beta loads the debug tools). */
   diagnostics?: DiagnosticsApi;
+  /** Debug tools: which services answer from this network. */
+  connectivity?: { check(onResult: (result: import('./diagnostics/diagnostics').ServiceAnswer) => void): Promise<void> };
   waveCache?: {
     getStats(): Promise<{ bytes: number; count: number; limit: number }>;
     clear(): Promise<void>;
