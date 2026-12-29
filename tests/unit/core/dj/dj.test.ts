@@ -67,6 +67,7 @@ describe('DJ mode', () => {
   it('reports a ready transition and plays a past one again', async () => {
     const { player, dj, current } = setup(['x1', 'x2', 'a'], {});
     player.play(['x1', 'x2', 'a']); await wait(2000); expect(dj.report()).toMatchObject({ activity: 'ready', known: 1, waiting: 2 });
+    player.cycleRepeat(); player.cycleRepeat(); expect(dj.report().activity).toBe('repeat'); player.cycleRepeat(); await wait(500);
     player.seek(LENGTH - 45); await wait(45_000); expect(current()).toBe('x2'); expect(dj.report().mixes).toHaveLength(1);
     expect(dj.replay('x1', 'x2')).toBe(true); expect(current()).toBe('x1'); expect(player.getSnapshot().position).toBeGreaterThan(100);
     expect(dj.replay('x2', 'x1')).toBe(false); player.dispose();

@@ -22,7 +22,7 @@ export interface DjPort {
 export interface Mixer { plan(from: string, to: string): Mix | null }
 /** What the mode is doing right now, for the debug panel. */
 export interface DjReport {
-  activity: 'off' | 'networks' | 'download' | 'analysis' | 'voice' | 'ready' | 'idle' | 'noBeat'; trackId?: string;
+  activity: 'off' | 'repeat' | 'networks' | 'download' | 'analysis' | 'voice' | 'ready' | 'idle' | 'noBeat'; trackId?: string;
   /** Analysed tracks among the waiting ones it looks at. */
   known: number; waiting: number;
   /** Tracks with a steady beat it can choose from in the whole queue. */
@@ -199,7 +199,7 @@ export function createDj({ port, library, settings, lyrics, diagnostics, trimmed
     remove() { settings.set('dj', false); void port.remove(); },
     report() {
       const state = player?.getSnapshot(), upcoming = state?.queue.slice(state.currentIndex + 1, state.currentIndex + 1 + AHEAD) ?? [], next = upcoming[0]?.trackId;
-      const kind = !enabled() ? 'off' : models.phase !== 'ready' ? 'networks' : state?.trackId && next && plan(state.trackId, next) ? 'ready' : activity.kind === 'idle' && state?.trackId && profiles.get(state.trackId)?.beat === 0 ? 'noBeat' : activity.kind;
+      const kind = !enabled() ? 'off' : state?.repeat === 'one' ? 'repeat' : models.phase !== 'ready' ? 'networks' : state?.trackId && next && plan(state.trackId, next) ? 'ready' : activity.kind === 'idle' && state?.trackId && profiles.get(state.trackId)?.beat === 0 ? 'noBeat' : activity.kind;
       return { activity: kind, trackId: activity.trackId, known: upcoming.filter(item => profiles.has(item.trackId)).length, waiting: upcoming.length, choice: state?.queue.slice(state.currentIndex + 1).filter(item => profiles.get(item.trackId)?.beat).length ?? 0, mixes };
     },
     replay(from, to) {

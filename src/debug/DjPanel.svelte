@@ -19,7 +19,7 @@
   <button class="head" aria-expanded={!collapsed} onclick={() => collapsed = !collapsed}><span>{ui.t('settings.dj')}</span><Icon name={collapsed ? 'down' : 'up'} size="s" /></button>
   {#if !collapsed}
     <p class:accent={mixing || !!ready}>{mixing ? ui.t('dj.mixing') : ui.t(`djPanel.${report.activity}`, { title: title(report.trackId) })}</p>
-    {#if report.waiting}<p class="dim">{ui.t(ui.player?.shuffle ? 'djPanel.known' : 'djPanel.ordered', { known: report.known, waiting: report.waiting, choice: report.choice })}</p>{/if}
+    {#if report.waiting && report.activity !== 'repeat'}<p class="dim">{ui.t(ui.player?.shuffle ? 'djPanel.known' : 'djPanel.ordered', { known: report.known, waiting: report.waiting, choice: report.choice })}</p>{/if}
     {#if ready && !mixing}<div class="item"><div><strong>{title(next)}</strong><span>{formatTime(ready.at)} · {facts(ready)}</span></div><button onclick={() => replay(current, next)}>{ui.t('djPanel.jump')}</button></div>{/if}
     {#if report.mixes.length}<p class="dim">{ui.t('djPanel.played')}</p>
       <div class="list">{#each report.mixes as item (item.at)}<div class="item"><div><strong>{title(item.from)} → {title(item.to)}</strong><span>{formatTime(item.mix.at)} · {facts(item.mix)}</span></div><button onclick={() => replay(item.from, item.to)}>{ui.t('djPanel.replay')}</button></div>{/each}</div>{/if}
