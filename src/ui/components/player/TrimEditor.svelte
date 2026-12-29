@@ -98,30 +98,32 @@
   });
   $effect(() => { const redraw = () => theme++; window.addEventListener('app:theme', redraw); return () => window.removeEventListener('app:theme', redraw); });
 
-  let drag: { pointer: number; handle?: Handle; x: number; time: number; before: Edit; moved: boolean } | undefined;
+  /** Where the playhead is being dragged to. */
+  let scrub = $state<number>();
+  let head = $derived(scrub ?? ui.clock.position);
+  let drag: { pointer: number; handle?: Handle; x: number; before: Edit; moved: boolean } | undefined;
   const timeAt = (event: PointerEvent) => { const box = wave.getBoundingClientRect(); return Math.max(0, Math.min(1, (event.clientX - box.left) / Math.max(1, box.width))) * duration; };
   function down(event: PointerEvent) {
     if (drag || !event.isPrimary || event.button !== 0) return;
     wave.setPointerCapture(event.pointerId);
-    drag = { pointer: event.pointerId, handle: (event.target as HTMLElement).dataset.handle as Handle | undefined, x: event.clientX, time: timeAt(event), before: edit, moved: false };
+    drag = { pointer: event.pointerId, handle: (event.target as HTMLElement).dataset.handle as Handle | undefined, x: event.clientX, before: edit, moved: false };
   }
   function moved(event: PointerEvent) {
     if (!drag || drag.pointer !== event.pointerId || !drag.moved && Math.abs(event.clientX - drag.x) < 5) return;
     const time = timeAt(event), { handle } = drag;
-    if (!drag.moved) { drag.moved = true; if (!handle || handle === 'start' || handle === 'end') edit = settled(edit); }
-    if (handle) { edit = move(edit, handle, time); return; }
-    const inside = (value: number) => Math.max(edit.start, Math.min(edit.end, value)), from = inside(Math.min(time, drag.time)), to = inside(Math.max(time, drag.time));
-    edit = { ...edit, part: to - from >= SHORTEST ? { from, to, cut: false } : undefined };
+    if (!drag.moved) { drag.moved = true; if (handle === 'start' || handle === 'end') edit = settled(edit); }
+    if (handle) edit = move(edit, handle, time); else scrub = Math.max(edit.start, Math.min(edit.end, time));
   }
   function up(event: PointerEvent) {
     const last = drag; if (!last || last.pointer !== event.pointerId) return; drag = undefined;
+    const target = scrub, time = timeAt(event); scrub = undefined;
     if (event.type !== 'pointerup') { edit = last.before; return; }
-    if (last.moved) { commit(edit, last.before); return; }
-    if (last.handle) return;
+    if (target !== undefined) { until = undefined; ui.api.player.seek(target); return; }
+    if (last.handle) { if (last.moved) commit(edit, last.before); return; }
     // A tap opens a cut or moves the playhead.
-    const calm = settled(edit), hit = normalizeCuts(calm.cuts, duration).find(([from, to]) => last.time >= from && last.time <= to);
+    const calm = settled(edit), hit = normalizeCuts(calm.cuts, duration).find(([from, to]) => time >= from && time <= to);
     if (hit) { edit = { ...calm, cuts: normalizeCuts(calm.cuts, duration).filter(item => item !== hit), part: { from: hit[0], to: hit[1], cut: true } }; return; }
-    edit = calm; until = undefined; if (last.time >= edit.start && last.time <= edit.end) ui.api.player.seek(last.time);
+    edit = calm; until = undefined; if (time >= edit.start && time <= edit.end) ui.api.player.seek(time);
   }
   function key(event: KeyboardEvent) {
     const handle = (event.target as HTMLElement).dataset.handle as Handle | undefined;
@@ -137,10 +139,10 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="wave" bind:this={wave} bind:clientWidth={width} bind:clientHeight={height} data-testid="trim-wave" onpointerdown={down} onpointermove={moved} onpointerup={up} onpointercancel={up} onkeydown={key}>
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
-    <i class="playhead" style:left={`${Math.min(1, ui.clock.position / duration) * 100}%`}></i>
+    <i class="playhead" data-testid="trim-playhead" style:left={`${Math.min(1, head / duration) * 100}%`}></i>
     {@render grip('start')}{@render grip('end')}{#if part}{@render grip('from')}{@render grip('to')}{/if}
   </div>
-  <div class="scale" aria-hidden="true"><span>{formatTime(ui.clock.position)}</span><span>{formatTime(duration)}</span></div>
+  <div class="scale" aria-hidden="true"><span>{formatTime(head)}</span><span>{formatTime(duration)}</span></div>
   <div class="context">
     {#if part}
       <div class="line">{@render step('from')}{@render step('to')}</div>
@@ -162,7 +164,7 @@
 <style>
   .trim { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); font-variant-numeric: tabular-nums; }
   strong { color: var(--color-text); }
-  .wave { position: relative; height: calc(var(--wave-height) * 1.5); margin: var(--space-2) var(--space-4) 0; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .wave { position: relative; height: calc(var(--wave-height) * 1.5); margin: var(--space-2) var(--space-4) 0; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--color-text); border-radius: var(--radius-full); pointer-events: none; }
   .handle { --handle: var(--color-text-muted); position: absolute; top: 0; bottom: 0; width: var(--space-8); margin-left: calc(var(--space-8) / -2); cursor: ew-resize; touch-action: none; border-radius: var(--radius-s); }

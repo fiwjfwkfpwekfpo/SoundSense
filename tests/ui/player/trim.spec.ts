@@ -7,10 +7,15 @@ test('a part is cut out, the length follows, and the whole track can be brought 
   const open = async () => { await player.getByRole('button', { name: 'Меню плеера' }).click(); await page.getByRole('button', { name: /Обрезать трек/ }).click(); await expect(page.getByTestId('trim-wave')).toBeVisible(); await page.waitForTimeout(500); };
   await open();
   const box = (await page.getByTestId('trim-wave').boundingBox())!, y = box.y + 12;
-  await page.mouse.move(box.x + box.width * .4, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * .6, y, { steps: 5 }); await page.mouse.up();
+  const pull = async (name: string, to: number) => { const grip = (await page.getByRole('slider', { name, exact: true }).boundingBox())!; await page.mouse.move(grip.x + grip.width / 2, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * to, y, { steps: 5 }); await page.mouse.up(); };
+  await page.getByRole('button', { name: 'Выделить кусок' }).click(); await pull('Начало куска', .4); await pull('Конец куска', .6); await pull('Начало куска', .4);
   await page.screenshot({ path: 'artifacts/tests/screens/trim-part.png' });
   await page.getByRole('button', { name: 'Вырезать кусок' }).click();
   await expect(page.getByTestId('trim-length')).toContainText('станет');
+  // Dragging the waveform moves the playhead and leaves the cut alone.
+  const length = await page.getByTestId('trim-length').textContent(), head = async () => { const line = (await page.getByTestId('trim-playhead').boundingBox())!; return (line.x + line.width / 2 - box.x) / box.width; };
+  await page.mouse.move(box.x + box.width * .8, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * .05, y, { steps: 5 }); expect(await head()).toBeCloseTo(.05, 1); await page.mouse.up();
+  await expect.poll(head).toBeLessThan(.08); expect(await page.getByTestId('trim-length').textContent()).toBe(length);
   await page.getByRole('button', { name: 'Готово' }).click();
   await page.mouse.move(box.x + 1, y); await page.mouse.down(); await page.mouse.move(box.x + box.width * .1, y, { steps: 5 }); await page.mouse.up();
   await page.screenshot({ path: 'artifacts/tests/screens/trim-cut.png' });
