@@ -162,6 +162,9 @@ async function start() {
     const resolvedSource = new Map<string, string>();
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
     const stats = createStats({ ...playedView(library, player, trims), storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
+    // Before anything is on the screen. The library is written whole on every like, so what nobody needs costs a lot.
+    const pruned = library.prune!([...player.getSnapshot().queue.map(item => item.trackId), ...Object.keys(trims.getSnapshot()), ...stats.taste().keys()]);
+    if (pruned) diagnostics?.record('library', 'pruned', { count: pruned, left: library.getSnapshot().tracks.length });
     const recommendations = createRecommendations({ http, library, storage, taste: stats.taste, named: credits.get, related: sc.related, radio: youtube.radio, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) });
     createDiscover({ player, library, settings, recommendations, heard: stats.taste, diagnostics });
     // Look ahead: once the current track is playing, resolve links for the track after next and the previous one.

@@ -25,6 +25,11 @@ export interface LibraryApi {
   /** Puts another version of the song in the track's place: the id, likes, playlists and history stay. */
   /** `at`: when the choice was made, for one that comes from another device. */
   replaceTrack?(id: string, replacement: Track, at?: number): void;
+  /**
+   * Forgets tracks that only passed by in a search or a chart: not liked, downloaded, heard or kept in a list.
+   * `used`: ids needed elsewhere. Returns how many are gone.
+   */
+  prune?(used: Iterable<string>, maxAge?: number): number;
   recordPlay(trackId: string): void;
   /** How many times each track was started (for the taste profile). */
   getPlayCounts?(): Readonly<Record<string, number>>;

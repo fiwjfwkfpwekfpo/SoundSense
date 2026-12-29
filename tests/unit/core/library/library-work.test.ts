@@ -33,4 +33,10 @@ describe('library work on repeated results', () => {
     library.setLiked('sc-2', true); expect(liked).toHaveBeenCalledTimes(1); expect(setPreferred).toHaveBeenLastCalledWith({ ids: ['sc-1', 'sc-2'] });
     unbind(); offline.dispose();
   });
+  it('forgets only tracks that merely passed by', () => {
+    const library = createLibrary(), old = Date.now() - 30 * 86_400_000, make = (id: string, extra = {}) => ({ ...catalogueTrack('sc', { id, title: id, artist: 'A', duration: 100 }), addedAt: old, ...extra });
+    library.addTracks([make('seen'), make('liked'), make('listed'), make('played'), make('queued'), make('offline', { downloaded: true }), make('recent', { addedAt: Date.now() }), make('swapped')]);
+    library.setLiked('sc-liked', true); library.addToPlaylist(library.createPlaylist('P'), 'sc-listed'); library.recordPlay('sc-played'); library.replaceTrack!('sc-swapped', make('other'));
+    expect(library.prune!(['sc-queued'])).toBe(1); expect(library.getTrack('sc-seen')).toBeUndefined(); expect(library.getSnapshot().tracks).toHaveLength(7); expect(library.prune!(['sc-queued'])).toBe(0); library.dispose();
+  });
 });

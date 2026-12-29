@@ -6,7 +6,7 @@ const idle = (callback: () => void): void => { const request = (globalThis as { 
 /** "Liked" newest first by like time. Likes from versions without a like time count from when the track was added. */
 const likedTime = (track: Track) => track.likedAt ?? track.addedAt ?? 0;
 const likedOrder = (tracks: readonly Track[]) => tracks.filter(track => track.liked).sort((a, b) => likedTime(b) - likedTime(a)).map(track => track.id);
-const GIVE_BACK = 86_400_000;
+const GIVE_BACK = 86_400_000, SEEN = 7 * 86_400_000;
 /** Sync stamps (see core/sync) hold the real like time of likes made since devices were linked. */
 function syncedLikeTimes(storage?: Pick<Storage, 'getItem'>): Record<string, number> {
   try { const likes = JSON.parse(storage?.getItem('ss_sync_v1') ?? 'null')?.meta?.likes ?? {}; return Object.fromEntries(Object.entries(likes).flatMap(([id, stamp]) => Array.isArray(stamp) && typeof stamp[0] === 'number' && stamp[0] > 1 && stamp[2] !== 1 ? [[id, stamp[0]]] : [])); }
@@ -145,6 +145,13 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       const next: Track = { ...replacement, id, liked: old.liked, likedAt: old.likedAt, addedAt: old.addedAt, downloaded: false, replacedAt: at ?? Math.max(Date.now(), (old.replacedAt ?? 0) + 1) };
       snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? next : track) }; emit();
       commitLikes();
+    },
+    prune(used, maxAge = SEEN) {
+      const before = Date.now() - maxAge, kept = new Set([...used, ...snapshot.history, ...snapshot.recommendations, ...Object.keys(plays), ...Object.keys(former), ...snapshot.playlists.flatMap(playlist => playlist.trackIds)]);
+      const tracks = snapshot.tracks.filter(track => track.liked || track.downloaded || track.replacedAt || !(track.addedAt < before) || kept.has(track.id) || track.sources.some(source => source.kind === 'local'));
+      const count = snapshot.tracks.length - tracks.length;
+      if (count) { snapshot = { ...snapshot, tracks }; emit(); }
+      return count;
     },
     recordPlay(id) {
       if (!byId.has(id) || snapshot.history[0] === id) return;
