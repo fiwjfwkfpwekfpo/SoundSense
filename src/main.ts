@@ -46,6 +46,7 @@ import { createDj } from './core/dj/dj';
 import { createStreamLinks } from './core/playback/stream-links';
 import { applyNativeDebugSettings, initializeAppSettings, readLegacyReleaseChannel } from './platform/system/app-settings';
 import type { AppApi } from './core/api';
+import type { Track } from './core/types';
 import { createUpdates } from './core/updates/updates';
 import { createUpdateInstaller } from './platform/system/updates';
 import { APP_VERSION, APP_VERSION_CODE } from './core/updates/version';
@@ -199,13 +200,16 @@ async function start() {
       },
     };
     const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track, undefined, 'download'); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics); api.capabilities!.downloads = true; }
-    api.replaceTrack = async (id, replacement) => {
+    const useVersion = (id: string, version: Track, at?: number) => {
       if (!library.getTrack(id)) throw Error('Unknown track');
-      await api.offline?.remove(id).catch(() => {});
       links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
+      library.replaceTrack!(id, version, at);
+      return api.offline?.remove(id).catch(() => {});
+    };
+    api.replaceTrack = async (id, replacement) => {
+      await useVersion(id, replacement);
       // Another version has its own timing.
       trims.set(id, []);
-      library.replaceTrack!(id, replacement);
     };
     if (desktop) { const bridge = desktop; api.waveCache = { getStats: () => bridge.waves.stats(), clear: () => bridge.waves.clear() }; }
     else if (Capacitor.isNativePlatform()) api.waveCache = { getStats: () => SystemUi.getWaveCache(), clear: () => SystemUi.clearWaveCache() };
@@ -224,6 +228,7 @@ async function start() {
         device: { name: desktop?.hostname ? `${translate(String(settings.getSnapshot().language), 'sync.name.desktop')} ${desktop.hostname}` : translate(String(settings.getSnapshot().language), desktop ? 'sync.name.desktop' : PLATFORM === 'android' ? 'sync.name.phone' : 'sync.name.web'), kind: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web' },
         nowPlaying: () => { const state = player.getSnapshot(), track = state.trackId ? library.getTrack(state.trackId) : undefined; return track ? { track, position: player.livePosition?.().position ?? state.position, playing: state.playing } : null; },
         subscribePlayer: listener => player.subscribe(listener),
+        replace: (id, version) => { void useVersion(id, version, version.replacedAt); },
         play: (track, position) => { if (!library.getTrack(track.id)) library.addTracks([track]); player.play([track.id]); player.seek(position); },
       });
 

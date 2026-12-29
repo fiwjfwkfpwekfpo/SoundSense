@@ -15,14 +15,16 @@ export interface LibraryApi {
   getTrack(id: string): Track | undefined;
   getPlaylistTracks(id: string, query?: string, sort?: TrackSort): readonly Track[];
   setLiked(id: string, liked: boolean): void;
-  addToPlaylist(playlistId: string, trackId: string): void;
+  /** `at`: its place in the playlist; the end when absent. */
+  addToPlaylist(playlistId: string, trackId: string, at?: number): void;
   addToPlaylistBatch?(playlistId: string, trackIds: readonly string[]): void;
   createPlaylist(title: string): string;
   removeFromPlaylist(playlistId: string, trackId: string): void;
   deletePlaylist(playlistId: string): void;
   addTracks(tracks: readonly Track[]): void;
   /** Puts another version of the song in the track's place: the id, likes, playlists and history stay. */
-  replaceTrack?(id: string, replacement: Track): void;
+  /** `at`: when the choice was made, for one that comes from another device. */
+  replaceTrack?(id: string, replacement: Track, at?: number): void;
   recordPlay(trackId: string): void;
   /** How many times each track was started (for the taste profile). */
   getPlayCounts?(): Readonly<Record<string, number>>;

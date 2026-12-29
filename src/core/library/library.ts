@@ -107,10 +107,10 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       snapshot = { ...snapshot, tracks, playlists: snapshot.playlists.map(playlist => playlist.id === 'liked' ? { ...playlist, trackIds: likedOrder(tracks) } : playlist) }; emit();
       commitLikes();
     },
-    addToPlaylist(playlistId, trackId) {
+    addToPlaylist(playlistId, trackId, at) {
       if (!byId.has(trackId)) return;
       if (playlistId === 'liked') { this.setLiked(trackId, true); return; }
-      snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: [...new Set([...playlist.trackIds, trackId])] } : playlist) }; emit(false);
+      snapshot = { ...snapshot, playlists: snapshot.playlists.map(playlist => playlist.id === playlistId ? { ...playlist, trackIds: playlist.trackIds.includes(trackId) ? playlist.trackIds : [...playlist.trackIds.slice(0, at), trackId, ...(at === undefined ? [] : playlist.trackIds.slice(at))] } : playlist) }; emit(false);
     },
     addToPlaylistBatch(playlistId, trackIds) {
       const ids = [...new Set(trackIds.filter(id => byId.has(id)))];
@@ -135,14 +135,14 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
     deletePlaylist(id) { if (id === 'liked') return; snapshot = { ...snapshot, playlists: snapshot.playlists.filter(playlist => playlist.id !== id) }; emit(false); },
     addTracks(tracks) {
       const merged = new Map(byId); let changed = false;
-      for (const track of tracks) { const old = merged.get(track.id), next = old ? { ...track, duration: track.duration || old.duration, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()], liked: old.liked, likedAt: old.likedAt, downloaded: old.downloaded, addedAt: old.addedAt } : track; if (old && same(old, next)) continue; merged.set(track.id, next); changed = true; }
+      for (const track of tracks) { const old = merged.get(track.id); if (old?.replacedAt && old.replacedAt !== track.replacedAt) continue; const next = old ? { ...track, duration: track.duration || old.duration, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()], liked: old.liked, likedAt: old.likedAt, downloaded: old.downloaded, addedAt: old.addedAt } : track; if (old && same(old, next)) continue; merged.set(track.id, next); changed = true; }
       // Search, charts and artist pages mostly bring tracks the library already holds.
       if (!changed) return;
       snapshot = { ...snapshot, tracks: [...merged.values()] }; emit();
     },
-    replaceTrack(id, replacement) {
+    replaceTrack(id, replacement, at) {
       const old = byId.get(id); if (!old || !replacement.sources.length) return;
-      const next: Track = { ...replacement, id, liked: old.liked, likedAt: old.likedAt, addedAt: old.addedAt, downloaded: false };
+      const next: Track = { ...replacement, id, liked: old.liked, likedAt: old.likedAt, addedAt: old.addedAt, downloaded: false, replacedAt: at ?? Math.max(Date.now(), (old.replacedAt ?? 0) + 1) };
       snapshot = { ...snapshot, tracks: snapshot.tracks.map(track => track.id === id ? next : track) }; emit();
       commitLikes();
     },
@@ -166,7 +166,7 @@ export function createLibrary(storage?: Pick<Storage, 'getItem' | 'setItem'> & {
       if (changes.tracks?.length) {
         // New tracks arrive as not downloaded; known tracks keep their local state and sources.
         const merged = new Map(tracks.map(track => [track.id, track]));
-        for (const track of changes.tracks) { const old = merged.get(track.id); merged.set(track.id, old ? { ...old, title: track.title, artist: track.artist, duration: old.duration || track.duration, artwork: track.artwork, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()] } : { ...track, liked: false, downloaded: false }); }
+        for (const track of changes.tracks) { const old = merged.get(track.id); if (old && (old.replacedAt || track.replacedAt)) continue; merged.set(track.id, old ? { ...old, title: track.title, artist: track.artist, duration: old.duration || track.duration, artwork: track.artwork, sources: [...new Map([...old.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()] } : { ...track, liked: false, downloaded: false }); }
         tracks = [...merged.values()];
       }
       const known = new Set(tracks.map(track => track.id));

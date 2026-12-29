@@ -51,6 +51,12 @@ export function newerHere(local: Meta, remote: Meta): string[] {
   return Object.keys(local).filter(key => remoteWins(remote[key], local[key]));
 }
 
+/** A list edited on two devices apart: the other side's version, plus what was added here and without what was removed here. */
+export function mergeLists(base: readonly string[], mine: readonly string[], theirs: readonly string[]): string[] {
+  const had = new Set(base), have = new Set(mine), kept = theirs.filter(id => have.has(id) || !had.has(id)), there = new Set(kept);
+  return [...kept, ...mine.filter(id => !had.has(id) && !there.has(id))];
+}
+
 /** Tombstones only have to outlive the time a device can stay away. */
 export function prune(meta: Meta, now: number, maxAge: number): Record<string, Stamp> {
   const out: Record<string, Stamp> = {};

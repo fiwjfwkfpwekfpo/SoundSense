@@ -14,6 +14,8 @@ export interface Track {
   downloaded: boolean; addedAt: number; artwork: Artwork; albumId?: string;
   /** When the track was liked; "Liked" is ordered by it, newest first. */
   likedAt?: number;
+  /** When another version was chosen for the track: search, imports and sync no longer change it back. */
+  replacedAt?: number;
   /** Album as tagged in the file (local music) or given by the service. */
   album?: { title: string; artist?: string; year?: number };
   /** Position on the album, from tags: track and disc number. */

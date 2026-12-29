@@ -54,12 +54,13 @@ function network() {
   };
 }
 function memory(values = new Map<string, string>()) { const writes: string[] = []; return { values, writes, getItem: (key: string) => values.get(key) ?? null, setItem(key: string, value: string) { writes.push(key); values.set(key, value); } }; }
-function device(name: string, net: ReturnType<typeof network>, tracks: Track[] = [], extra: { storage?: ReturnType<typeof memory>; now?: () => number } = {}) {
-  const library = createLibrary(extra.storage), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false });
+function device(name: string, net: ReturnType<typeof network>, tracks: Track[] = [], extra: { storage?: ReturnType<typeof memory>; now?: () => number; defaults?: Record<string, string | number | boolean>; subscribePlayer?: (listener: () => void) => () => void } = {}) {
+  const { defaults, ...options } = extra, library = createLibrary(extra.storage), settings = createSettings({ language: 'ru', fontSize: 100, crossfade: 3, onboardingDone: false, ...defaults }, extra.storage);
   if (tracks.length) library.addTracks(tracks);
   const played: { id: string; position: number }[] = [], trims = createTrims(library, extra.storage);
   let now: { track: Track; position: number; playing: boolean } | null = null;
-  const sync = createSync({ library, settings, trims, syncedSettings: () => ['language', 'fontSize', 'crossfade'], open: net.open, device: { name, kind: 'desktop' }, ...extra,
+  const sync = createSync({ library, settings, trims, syncedSettings: () => ['language', 'fontSize', 'crossfade', ...Object.keys(defaults ?? {})], open: net.open, device: { name, kind: 'desktop' }, ...options,
+    replace: (id, version) => library.replaceTrack!(id, version, version.replacedAt),
     nowPlaying: () => now, play: (value, position) => played.push({ id: value.id, position }) });
   return { library, settings, trims, sync, played, setNow(value: typeof now) { now = value; } };
 }
@@ -315,7 +316,7 @@ describe('sync keeps what the user has', () => {
     a.sync.dispose(); b.sync.dispose();
   });
 
-  it.each(Array.from({ length: 12 }, (_, index) => index + 1))('three devices agree after lost connections and mixed edits (seed %i)', async seed => {
+  it.each(Array.from({ length: Number(process.env.SEEDS) || 12 }, (_, index) => index + 1))('three devices agree after lost connections and mixed edits (seed %i)', async seed => {
     let state = seed * 7919; const random = (count: number) => { state = Math.imul(state, 48271) % 0x7fffffff; return Math.abs(state) % count; };
     const net = network(), ids = Array.from({ length: 12 }, (_, index) => `t${index}`), skew = [0, 40 * 86_400_000, -3 * 86_400_000];
     // Playlist ids come from the time the library was opened.
@@ -328,7 +329,8 @@ describe('sync keeps what the user has', () => {
       if (action < 4) { library.setLiked(id, true); everLiked.add(id); }
       else if (action < 5) { if (library.getTrack(id)!.liked) { library.setLiked(id, false); removed.add(id); } }
       else if (action < 6) library.createPlaylist(`P${step}`);
-      else if (action < 8 && own.length) library.addToPlaylist(own[random(own.length)]!.id, id);
+      else if (action < 7 && own.length) library.addToPlaylist(own[random(own.length)]!.id, id);
+      else if (action < 8 && own.length) { const list = own[random(own.length)]!; if (random(3) || !list.trackIds.length) library.addToPlaylist(list.id, id); else library.removeFromPlaylist(list.id, list.trackIds[0]!); }
       else if (action < 9) net.partition();
       else net.heal();
       await settle(random(3) * 400, 100);
@@ -338,6 +340,82 @@ describe('sync keeps what the user has', () => {
     for (const id of everLiked) if (!removed.has(id)) expect(liked(all[0]!)).toContain(id);
     for (const value of all) value.sync.dispose();
   }, 60_000);
+});
+
+describe('sync repairs', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a setting that arrives with an update does not reset the choice made on another device', async () => {
+    const net = network(), storage = memory(), a = device('PC', net, [], { defaults: { skipIntro: false } }), b = device('Phone', net, [], { storage });
+    await link(a, b); a.settings.set('skipIntro', true); await settle();
+    b.sync.dispose(); b.library.dispose(); await settle(1000);
+    const updated = device('Phone', net, [], { storage, defaults: { skipIntro: false } }); await settle(20_000);
+    expect(a.settings.getSnapshot().skipIntro).toBe(true); expect(updated.settings.getSnapshot().skipIntro).toBe(true);
+    a.sync.dispose(); updated.sync.dispose();
+  });
+
+  it('a category turned on again brings what was changed meanwhile, in both directions', async () => {
+    const net = network(), a = device('PC', net, [track('x'), track('y')]), b = device('Phone', net);
+    await link(a, b); b.sync.setCategory('likes', false);
+    a.library.setLiked('x', true); await settle(); expect(liked(b)).toEqual([]);
+    b.library.addTracks([track('z')]); b.library.setLiked('z', true); await settle(); expect(liked(a)).toEqual(['x']);
+    b.sync.setCategory('likes', true); await settle();
+    expect(liked(b)).toEqual(['x', 'z']); expect(liked(a)).toEqual(['x', 'z']);
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it('tells what plays while it plays, follows a seek and does not depend on the other clock', async () => {
+    const net = network(); let tell = () => {};
+    const a = device('PC', net, [track('x'), track('y')], { now: () => Date.now() - 3_600_000, subscribePlayer: listener => { tell = listener; return () => {}; } }), b = device('Phone', net);
+    await link(a, b);
+    const play = async (id: string, from: number, seconds: number) => { for (let step = 0; step < seconds * 10; step++) { a.setNow({ track: a.library.getTrack(id)!, position: from + step / 10, playing: true }); tell(); await vi.advanceTimersByTimeAsync(100); } };
+    const shown = () => b.sync.getSnapshot().devices[0]?.playing;
+    await play('x', 0, 3); expect(shown()?.track.id).toBe('x');
+    await play('y', 0, 3); expect(shown()?.track.id).toBe('y');
+    await play('y', 120, 3); expect(shown()?.position).toBeGreaterThan(118);
+    b.sync.continueFrom(a.sync.getSnapshot().device.id);
+    expect(b.played[0]!.position).toBeGreaterThan(120); expect(b.played[0]!.position).toBeLessThan(126);
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it('keeps what both sides did to one playlist while they were apart', async () => {
+    const net = network(), ids = ['1', '2', '3', '4', '5'], a = device('PC', net, ids.map(id => track(id))), b = device('Phone', net, ids.map(id => track(id)));
+    await link(a, b); const id = a.library.createPlaylist('Road'); for (const item of ['1', '2', '3']) a.library.addToPlaylist(id, item); await settle();
+    net.partition(); await settle(60_000, 1000);
+    a.library.addToPlaylist(id, '4'); a.library.removeFromPlaylist(id, '1'); await settle(2000); b.library.addToPlaylist(id, '5'); b.library.removeFromPlaylist(id, '2'); await settle(2000);
+    net.heal(); await settle(90_000, 1000);
+    expect([...playlists(a)[0]!.trackIds].sort()).toEqual(['3', '4', '5']); expect(playlists(b)).toEqual(playlists(a));
+    a.library.removeFromPlaylist(id, '5'); await settle(); expect(playlists(b)[0]!.trackIds).toEqual(playlists(a)[0]!.trackIds); expect(playlists(a)[0]!.trackIds).not.toContain('5');
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it('carries a replaced track over and never puts the old version back', async () => {
+    const net = network(), a = device('PC', net, [track('x')]), b = device('Phone', net);
+    a.library.setLiked('x', true); await link(a, b);
+    a.library.replaceTrack!('x', { ...track('y'), title: 'Better' }); await settle();
+    const found = (value: typeof a) => { const item = value.library.getTrack('x')!; return [item.title, item.sources.map(source => source.externalId), item.liked]; };
+    expect(found(b)).toEqual(['Better', ['y'], true]);
+    b.library.recordPlay('x'); await settle(); a.library.addTracks([track('x')]); b.library.addTracks([track('x')]); await settle();
+    expect(found(a)).toEqual(['Better', ['y'], true]); expect(found(b)).toEqual(found(a));
+    b.library.replaceTrack!('x', { ...track('z'), title: 'Best' }); await settle(); expect(found(a)).toEqual(['Best', ['z'], true]);
+    a.sync.dispose(); b.sync.dispose();
+  });
+
+  it('a device removed from the group while it was off finds out when it is back', async () => {
+    const net = network(), storage = memory(), a = device('PC', net, [track('x')]), b = device('Phone', net, [], { storage });
+    await link(a, b); const id = b.sync.getSnapshot().device.id; b.sync.dispose(); await settle(1000);
+    a.sync.unlink(id); await settle(3000); a.library.setLiked('x', true); await settle();
+    const back = device('Phone', net, [], { storage }); await settle(30_000);
+    expect(back.sync.getSnapshot().linked).toBe(false); expect(liked(back)).toEqual([]);
+    a.sync.dispose(); back.sync.dispose();
+  });
+
+  it('refuses a setting of another type', async () => {
+    const net = network(), a = device('PC', net, [], { defaults: { mixed: 'text' } }), b = device('Phone', net, [], { defaults: { mixed: 1 } });
+    await link(a, b); a.settings.set('mixed', 'other'); await settle(); expect(b.settings.getSnapshot().mixed).toBe(1);
+    a.sync.dispose(); b.sync.dispose();
+  });
 });
 
 describe('listening stats sync', () => {

@@ -1,6 +1,6 @@
 import type { LibraryApi, SettingsApi } from '../api';
 import type { Track, SettingValue } from '../types';
-import { after, digest, fingerprint, isGone, newerHere, normalizeCode, pairingCode, prune, remoteWins, stamp } from './merge';
+import { after, digest, fingerprint, isGone, mergeLists, newerHere, normalizeCode, pairingCode, prune, remoteWins, stamp } from './merge';
 import type { Meta, Stamp } from './merge';
 /*
  * Device-to-device sync (SPEC §9, "напрямую"). Devices of one group meet through a signalling
@@ -10,15 +10,15 @@ import type { Meta, Stamp } from './merge';
  * On connect the devices compare one digest per collection and exchange only what differs;
  * while connected every change is pushed at once. Each item is merged on its own (merge.ts).
  */
-export type Collection = 'likes' | 'playlists' | 'history' | 'settings' | 'stats' | 'trims';
-export type SyncCategory = Collection | 'theme' | 'playing';
+export type Collection = 'likes' | 'playlists' | 'history' | 'settings' | 'stats' | 'trims' | 'replacements';
+export type SyncCategory = Exclude<Collection, 'replacements'> | 'theme' | 'playing';
 export const syncCategories: readonly SyncCategory[] = ['likes','playlists','history','stats','trims','settings','theme','playing'];
 const themeKey = (key:string) => /^(appearance|motion)/.test(key);
-const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings', 'stats', 'trims'];
+const COLLECTIONS: readonly Collection[] = ['likes', 'playlists', 'history', 'settings', 'stats', 'trims', 'replacements'];
 /** Fingerprint slot of a like tombstone the user made by hand; the only removal other devices adopt. */
 export const USER_REMOVAL = 'u';
 const MASS_REMOVAL = 50;
-const STORAGE_KEY = 'ss_sync_v1', LINK_TTL = 5 * 60_000, KEEP_TOMBSTONES = 120 * 86_400_000, BATCH = 80, REDIAL = 15_000, PING = 15_000, DEAD = 40_000, HANDSHAKE = 10_000, WATCH = 5_000, BACKOFF = 5_000, BACKOFF_MAX = 60_000, DIAL_MAX = 10 * 60_000;
+const STORAGE_KEY = 'ss_sync_v1', LINK_TTL = 5 * 60_000, KEEP_TOMBSTONES = 120 * 86_400_000, BATCH = 80, REDIAL = 15_000, PING = 15_000, DEAD = 40_000, HANDSHAKE = 10_000, WATCH = 5_000, BACKOFF = 5_000, BACKOFF_MAX = 60_000, DIAL_MAX = 10 * 60_000, SEEK = 5;
 
 export interface RemoteChanges {
   tracks?: readonly Track[];
@@ -33,7 +33,18 @@ export interface SyncEndpoint {
   connect(target: string): Promise<SyncConnection>; onConnection(listener: (connection: SyncConnection) => void): void;
   /** The signalling identity is gone for good (server dropped it, peer destroyed): the engine opens a new one. */
   onClose?(listener: () => void): void;
+  /** The app or the network came back: find out now whether the signalling still answers. */
+  check?(): void;
+  /** For the debug screen: every signalling server and whether it is connected. */
+  inspect?(): readonly SignalServer[];
   close(): void;
+}
+export interface SignalServer { name: string; connected: boolean; /** When it last answered. */ seen?: number }
+/** For the debug screen. */
+export interface SyncInspection {
+  servers: readonly SignalServer[];
+  devices: readonly { id: string; name: string; connected: boolean; since?: number; ping?: number; fails: number; retryIn?: number; error?: string }[];
+  items: Readonly<Partial<Record<Collection, number>>>;
 }
 /** Opens a signalling identity (`ss-…`); resolves once the server accepted it. */
 export type OpenEndpoint = (id: string) => Promise<SyncEndpoint>;
@@ -58,10 +69,13 @@ export interface SyncApi {
   continueFrom(deviceId: string): void;
   /** The network or the app came back: redial now instead of waiting for the next retry. */
   nudge(): void;
+  inspect(): SyncInspection;
   dispose(): void;
 }
 interface Member { name: string; kind: SyncDevice['kind']; t: number; del?: boolean }
-interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; seen?: Record<string, number>; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number }
+interface Saved { categories?:Partial<Record<SyncCategory,boolean>>; seen?: Record<string, number>; device: { id: string; name: string; kind: SyncDevice['kind'] }; group?: { id: string; secret: string }; members: Record<string, Member>; meta: Partial<Record<Collection, Record<string, Stamp>>>; lastSync?: number;
+  /** Tracks of a playlist before it was edited with no device around: edits made on both sides are then put together. */
+  base?: Record<string, readonly string[]> }
 interface Options {
   library: Pick<LibraryApi, 'getSnapshot' | 'subscribe' | 'getTrack'> & { applyRemote?: LibraryApi['applyRemote']; userUnlikes?: LibraryApi['userUnlikes'] };
   settings: Pick<SettingsApi, 'getSnapshot' | 'subscribe' | 'setMany'>;
@@ -73,11 +87,13 @@ interface Options {
   nowPlaying?(): Omit<NowPlaying, 'at'> | null;
   subscribePlayer?(listener: () => void): () => void;
   play?(track: Track, position: number, playing: boolean): void;
+  /** Another version was chosen for a track on another device. */
+  replace?(trackId: string, version: Track): void;
   now?(): number;
   diagnostics?: import('../diagnostics/diagnostics').DiagnosticsApi;
-  /** Listening stats: one chunk of listens per device and day. Every device writes only its own chunks. */
   /** Parts cut out of tracks. */
   trims?: Pick<import('../library/trims').TrimsApi, 'getSnapshot' | 'applyRemote' | 'subscribe'>;
+  /** Listening stats: one chunk of listens per device and day. Every device writes only its own chunks. */
   stats?: Pick<import('../library/stats').StatsApi, 'syncValues' | 'applyRemote' | 'subscribe'>;
 }
 const hex = (count: number) => [...crypto.getRandomValues(new Uint8Array(count))].map(value => value.toString(16).padStart(2, '0')).join('');
@@ -102,15 +118,15 @@ export function createSync(options: Options): SyncApi {
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
   const persist = () => { clearTimeout(persistTimer); persistTimer = setTimeout(() => { try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Kept in memory. */ } }, 500); };
   const listeners = new Set<(state: SyncState) => void>();
-  const peers = new Map<string, { connection: SyncConnection; authed: boolean; nonce: string; remote?: string; outgoing: boolean; seen: number; since: number; pinged: number; answered: number }>();
+  const peers = new Map<string, { connection: SyncConnection; authed: boolean; nonce: string; remote?: string; outgoing: boolean; seen: number; since: number; pinged: number; answered: number; ping?: number }>();
   /** Per device: how many dials failed in a row and when the next one is allowed. */
-  const dialing = new Map<string, { fails: number; next: number; busy: boolean }>();
+  const dialing = new Map<string, { fails: number; next: number; busy: boolean; error?: string }>();
   const presence = new Map<string, NowPlaying>();
   let endpoint: SyncEndpoint | undefined, opening: Promise<void> | undefined, linkEndpoint: SyncEndpoint | undefined, linkTimer: ReturnType<typeof setTimeout> | undefined;
   let linking: SyncState['linking'], joining: SyncState['joining'], disposed = false, applying = false, redial: ReturnType<typeof setInterval> | undefined, watcher: ReturnType<typeof setInterval> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined, attempts = 0;
-  const enabled = (category:SyncCategory) => saved.categories?.[category] !== false;
-  const active = (collection:Collection) => enabled(collection) || collection === 'settings' && enabled('theme');
+  const enabled = (category:SyncCategory | Collection) => saved.categories?.[category as SyncCategory] !== false;
+  const active = (collection:Collection) => collection === 'replacements' || enabled(collection) || collection === 'settings' && enabled('theme');
   const include = (collection:Collection, key:string) => enabled(collection === 'settings' && themeKey(key) ? 'theme' : collection);
   let state = build();
   function build(): SyncState {
@@ -132,6 +148,7 @@ export function createSync(options: Options): SyncApi {
     if (collection === 'stats') return options.stats?.syncValues(saved.device.id) ?? new Map();
     // Cuts of a track this device does not have yet are passed on as well.
     if (collection === 'trims') return new Map(Object.entries(options.trims?.getSnapshot() ?? {}).filter(([id]) => { const track = options.library.getTrack(id); return !track || syncable(track); }));
+    if (collection === 'replacements') return new Map(library.tracks.filter(track => track.replacedAt && syncable(track)).map(track => [track.id, track.replacedAt]));
     const settings = options.settings.getSnapshot();
     return new Map(options.syncedSettings().filter(key => key in settings).map(key => [key, settings[key]]));
   }
@@ -162,8 +179,20 @@ export function createSync(options: Options): SyncApi {
     if (collection === 'trims') return [options.trims?.getSnapshot()];
     if (collection === 'settings') { const settings = options.settings.getSnapshot(); return options.syncedSettings().map(key => settings[key]); }
     const { tracks, playlists, history } = options.library.getSnapshot();
-    return collection === 'likes' ? [tracks] : collection === 'playlists' ? [tracks, playlists] : [tracks, history];
+    return collection === 'likes' || collection === 'replacements' ? [tracks] : collection === 'playlists' ? [tracks, playlists] : [tracks, history];
   }
+  /** Playlists as last seen, to know what an edit started from. */
+  let lists: ReadonlyMap<string, unknown> = new Map();
+  const listOf = (value: unknown) => (value as { trackIds?: readonly string[] } | undefined)?.trackIds;
+  function keepBase(before: Meta | undefined, next: Meta, current: ReadonlyMap<string, unknown>) {
+    const alone = !applying && !authed().length;
+    if (alone) for (const [key, value] of Object.entries(next)) {
+      const known = before?.[key], list = listOf(lists.get(key));
+      if (list && known && !isGone(known) && !isGone(value) && known[1] !== value[1] && !saved.base?.[key]) saved.base = { ...saved.base, [key]: list };
+    }
+    lists = current;
+  }
+  function dropBase(keys: readonly string[]) { if (saved.base) { for (const key of keys) delete saved.base[key]; persist(); } }
   const stamped = new Map<Collection, { meta: unknown; from: readonly unknown[] }>();
   /**
    * Restamps changed items; returns what changed since the last look, per collection.
@@ -190,7 +219,12 @@ export function createSync(options: Options): SyncApi {
         next = stamp(before && Object.fromEntries(Object.entries(before).filter(([key]) => current.has(key))), current, time, key => 1 + (order.length - order.indexOf(key)));
         const top = order[0]; if (before && top && top !== lastTop && !applying) next[top] = [after(time, before[top]), fingerprint(1)];
         lastTop = top;
-      } else next = prune(stamp(before, current, time), time, KEEP_TOMBSTONES);
+      } else {
+        // A setting that came with an update holds its default: it must not win over a choice made elsewhere.
+        if (collection === 'settings' && before) before = { ...Object.fromEntries([...current].filter(([key]) => !before![key]).map(([key, value]) => [key, [1, fingerprint(value)] as const])), ...before };
+        next = prune(stamp(before, current, time), time, KEEP_TOMBSTONES);
+      }
+      if (collection === 'playlists') keepBase(before, next, current);
       if (collection === 'likes' && before) guardLikes(before, next, time);
       const keys = Object.keys(next).filter(key => !before || before[key]?.[0] !== next[key]![0] || before[key]?.[1] !== next[key]![1]);
       if (keys.length && before) changed[collection] = keys;
@@ -219,6 +253,7 @@ export function createSync(options: Options): SyncApi {
   function sendItems(connections: readonly SyncConnection[], collection: Collection, keys: readonly string[]) {
     // A day of listens weighs much more than a like.
     const size = collection === 'stats' ? 8 : BATCH;
+    if (collection === 'playlists' && connections.length) dropBase(keys);
     for (let index = 0; index < keys.length; index += size) {
       const batch = entries(collection, keys.slice(index, index + size));
       if (!Object.keys(batch.entries).length) continue;
@@ -247,7 +282,8 @@ export function createSync(options: Options): SyncApi {
     const known = (id: string) => !!options.library.getTrack(id) || valid.has(id);
     const changes: RemoteChanges = { tracks: [...valid.values()], deviceOnly: id => !syncable(options.library.getTrack(id)) };
     let ignored = 0;
-    const likeTimes: Record<string, number> = {};
+    const likeTimes: Record<string, number> = {}, versions: Track[] = [];
+    const own = collection === 'playlists' && saved.base ? values('playlists') : undefined;
     const add: string[] = [], remove: string[] = [], upsert: { id: string; title: string; trackIds: string[] }[] = [], removed: string[] = [], settings: Record<string, SettingValue> = {}, chunks: Record<string, unknown> = {}, trims: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(received)) {
       if (!entry || !include(collection,key) || ['__proto__','constructor','prototype'].includes(key) || collection === 'playlists' && key === 'liked') continue;
@@ -265,14 +301,24 @@ export function createSync(options: Options): SyncApi {
         chunks[key] = v; continue;
       }
       // Only removals a user made by hand are adopted; unmarked tombstones (older versions, lost data) are ignored.
-      if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) { ignored++; continue; }
+      if (collection === 'likes' && isGone(m) && m[1] !== USER_REMOVAL) {
+        // Not liked here either: agree, so the devices stop comparing it at every meeting.
+        if (!options.library.getTrack(key)?.liked) meta[key] = m; else ignored++;
+        continue;
+      }
+      if (collection === 'replacements') {
+        const track = options.library.getTrack(key), version = valid.get(key);
+        if (isGone(m) || typeof v !== 'number' || !track || !version?.sources.length || version.replacedAt !== v || v <= (track.replacedAt ?? 0) || !options.replace) continue;
+        versions.push(version); meta[key] = m; continue;
+      }
       if (collection === 'likes' || collection === 'history') { if (!isGone(m) && !known(key)) continue; if (collection === 'likes') { if (isGone(m)) remove.push(key); else if (!add.includes(key)) add.push(key); if (typeof v === 'number' && Number.isFinite(v) && v > 1) likeTimes[key] = v; } }
       if (collection === 'playlists') {
         if (isGone(m)) removed.push(key);
-        else { const value = v as { title?: unknown; trackIds?: unknown }; if (typeof value?.title !== 'string' || !Array.isArray(value.trackIds)) continue; upsert.push({ id: key, title: value.title.slice(0, 160), trackIds: value.trackIds.filter((id): id is string => typeof id === 'string' && known(id)) }); }
+        else { const value = v as { title?: unknown; trackIds?: unknown }; if (typeof value?.title !== 'string' || !Array.isArray(value.trackIds)) continue; const incoming = value.trackIds.filter((id): id is string => typeof id === 'string' && known(id)), base = saved.base?.[key], mine = listOf(own?.get(key)); upsert.push({ id: key, title: value.title.slice(0, 160), trackIds: base && mine ? mergeLists(base, mine, incoming) : incoming }); }
+        dropBase([key]);
       }
       if (collection === 'trims') { if (!options.trims) continue; trims[key] = isGone(m) ? null : v; }
-      if (collection === 'settings') { if (isGone(m) || !options.syncedSettings().includes(key) || !['string', 'number', 'boolean'].includes(typeof v)) continue; settings[key] = v as SettingValue; }
+      if (collection === 'settings') { if (isGone(m) || !options.syncedSettings().includes(key) || typeof v !== typeof options.settings.getSnapshot()[key]) continue; settings[key] = v as SettingValue; }
       meta[key] = m;
     }
     if (ignored) options.diagnostics?.record('sync', 'likes.unmarkedRemovalIgnored', { count: ignored }, 'warn');
@@ -291,6 +337,7 @@ export function createSync(options: Options): SyncApi {
     applying = true;
     try {
       if (collection === 'settings') { if (Object.keys(settings).length) options.settings.setMany(settings); }
+      else if (versions.length) for (const version of versions) options.replace!(version.id, version);
       else if (collection === 'trims') { if (Object.keys(trims).length) options.trims?.applyRemote(trims); }
       else if (changes.liked || changes.playlists || changes.history && fingerprint(changes.history) !== fingerprint(options.library.getSnapshot().history.filter(id => syncable(options.library.getTrack(id))))) options.library.applyRemote?.(changes);
       // Adopted stamps already match. What differs (an earlier like time kept here) is a local edit: send it back.
@@ -304,13 +351,18 @@ export function createSync(options: Options): SyncApi {
     const message = raw as Message;
     peer.seen = now();
     if (message.t === 'hello') {
-      if (message.group !== saved.group.id || typeof message.id !== 'string' || typeof message.nonce !== 'string' || saved.members[message.id]?.del) { log('hello.rejected', { device: short(String(message.id)), otherGroup: message.group !== saved.group.id, removed: !!saved.members[String(message.id)]?.del }, 'warn'); peer.connection.close(); return; }
+      if (message.group !== saved.group.id || typeof message.id !== 'string' || typeof message.nonce !== 'string') { log('hello.rejected', { device: short(String(message.id)), otherGroup: message.group !== saved.group.id }, 'warn'); peer.connection.close(); return; }
       peer.remote = message.id;
       peer.connection.send({ t: 'proof', mac: await hmac(saved.group.secret, `${message.nonce}|${saved.device.id}`) });
       return;
     }
     if (message.t === 'proof') {
       if (!peer.remote || message.mac !== await hmac(saved.group.secret, `${peer.nonce}|${peer.remote}`)) { options.diagnostics?.record('sync', 'proof.rejected', {}, 'warn'); peer.connection.close(); return; }
+      if (saved.members[peer.remote]?.del) {
+        // Removed while it was away: it learns that now and leaves the group.
+        log('peer.removed', { device: short(peer.remote) }); peer.connection.send({ t: 'members', members: saved.members });
+        setTimeout(() => { peers.delete(key); peer.connection.close(); }, 1500); return;
+      }
       // Both devices may dial at once. Both keep the connection opened by the smaller device id.
       const smaller = saved.device.id < peer.remote ? saved.device.id : peer.remote;
       const keep = (value: { outgoing: boolean }) => (value.outgoing ? saved.device.id : peer.remote) === smaller;
@@ -328,10 +380,10 @@ export function createSync(options: Options): SyncApi {
     }
     if (!peer.authed) return;
     if (message.t === 'ping') { peer.connection.send({ t: 'pong' }); return; }
-    if (message.t === 'pong') { peer.answered = now(); return; }
+    if (message.t === 'pong') { peer.answered = now(); peer.ping = peer.answered - peer.pinged; return; }
     if (message.t === 'digest') {
       mergeMembers(message.members);
-      const theirs = (message.hashes ?? {}) as Record<string, string>, differs = COLLECTIONS.filter(collection => theirs[collection] !== digest(saved.meta[collection] ?? {}));
+      const theirs = (message.hashes ?? {}) as Record<string, string>, differs = COLLECTIONS.filter(collection => active(collection) && theirs[collection] !== undefined && theirs[collection] !== digest(saved.meta[collection] ?? {}));
       log('digest.received', { device: short(peer.remote), differs });
       for (const collection of differs) peer.connection.send({ t: 'meta', collection, meta: saved.meta[collection] ?? {} });
       if (!differs.length) { saved.lastSync = now(); persist(); publish(); }
@@ -344,7 +396,7 @@ export function createSync(options: Options): SyncApi {
     } else if (message.t === 'members') mergeMembers(message.members);
     else if (message.t === 'now' && peer.remote && enabled('playing')) {
       const track = message.track as Track | undefined;
-      if (track && typeof track.id === 'string' && Array.isArray(track.sources)) presence.set(peer.remote, { track, position: Number(message.position) || 0, playing: !!message.playing, at: Number(message.at) || now() });
+      if (track && typeof track.id === 'string' && Array.isArray(track.sources)) presence.set(peer.remote, { track, position: Number(message.position) || 0, playing: !!message.playing, at: now() });
       else presence.delete(peer.remote);
       publish();
     }
@@ -373,7 +425,7 @@ export function createSync(options: Options): SyncApi {
       if (info.busy || (!force && now() < info.next)) continue;
       info.busy = true;
       void current.connect(peerId(id)).then(connection => { info.fails = 0; info.next = 0; if (endpoint === current) attach(connection, true); else connection.close(); })
-        .catch(error => { info.fails++; info.next = now() + Math.min(DIAL_MAX, BACKOFF * 2 ** info.fails); if (info.fails <= 3 || info.fails % 10 === 0) log('dial.failed', { device: short(id), fails: info.fails, error: String(error) }); })
+        .catch(error => { info.fails++; info.error = error instanceof Error ? error.message : String(error); info.next = now() + Math.min(DIAL_MAX, BACKOFF * 2 ** info.fails); if (info.fails <= 3 || info.fails % 10 === 0) log('dial.failed', { device: short(id), fails: info.fails, error: String(error) }); })
         .finally(() => { info.busy = false; });
     }
   }
@@ -427,20 +479,24 @@ export function createSync(options: Options): SyncApi {
     changeTimer = setTimeout(() => { const keys = restamp(); const connections = authed().map(peer => peer.connection); if (!connections.length) return; for (const [collection, list] of Object.entries(keys)) sendItems(connections, collection as Collection, list!); }, 400);
   };
   const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed), ...(options.stats ? [options.stats.subscribe(changed)] : []), ...(options.trims ? [options.trims.subscribe(changed)] : [])];
-  let nowTimer: ReturnType<typeof setTimeout> | undefined, lastNow = '';
+  let nowTimer: ReturnType<typeof setTimeout> | undefined, told: { key: string; position: number; playing: boolean; at: number } | undefined;
   if (options.subscribePlayer) subscriptions.push(options.subscribePlayer(() => {
-    clearTimeout(nowTimer);
-    nowTimer = setTimeout(() => {
-      const candidate = enabled('playing') && options.nowPlaying?.();
-      const playing = candidate && syncable(candidate.track) ? candidate : null, key = playing ? `${playing.track.id}|${playing.playing}` : '';
-      if (key === lastNow) return; lastNow = key;
-      for (const peer of authed()) peer.connection.send(playing ? { t: 'now', ...playing, track: portable(playing.track), at: now() } : { t: 'now' });
+    // The player reports many times a second while it plays: one look per interval, not one after it falls silent.
+    nowTimer ??= setTimeout(() => {
+      nowTimer = undefined;
+      const connected = authed(); if (!connected.length) { told = undefined; return; }
+      const candidate = enabled('playing') && options.nowPlaying?.(), time = now();
+      const playing = candidate && syncable(candidate.track) ? candidate : null, key = playing ? `${playing.track.id}|${playing.playing}` : '', position = playing?.position ?? 0;
+      const expected = told ? told.position + (told.playing ? (time - told.at) / 1000 : 0) : 0;
+      if (told?.key === key && Math.abs(position - expected) < SEEK) return;
+      told = { key, position, playing: !!playing?.playing, at: time };
+      for (const peer of connected) peer.connection.send(playing ? { t: 'now', ...playing, track: portable(playing.track), at: time } : { t: 'now' });
     }, 800);
   }));
   function nudge() {
     if (disposed || !saved.group) return;
     // A dial in progress goes on: the window gets its focus back many times while a device is away.
-    if (endpoint) { for (const [id, info] of dialing) if (!info.busy) dialing.delete(id); dial(true); return; }
+    if (endpoint) { endpoint.check?.(); for (const [id, info] of dialing) if (!info.busy) dialing.delete(id); dial(true); return; }
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = undefined; opening = undefined; attempts = 0; start(); }
   }
   const wake = () => { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') nudge(); };
@@ -457,7 +513,12 @@ export function createSync(options: Options): SyncApi {
         if (!on) { presence.clear(); for (const peer of authed()) peer.connection.send({t:'now'}); }
       }
       restamp(); persist(); publish();
-      for (const peer of authed()) peer.connection.send({t:'digest',members:saved.members,hashes:hashes()});
+      const collection = category === 'theme' ? 'settings' : category === 'playing' ? undefined : category;
+      for (const peer of authed()) {
+        peer.connection.send({t:'digest',members:saved.members,hashes:hashes()});
+        // The digest makes the others ask for what is newer here; this asks them for what is newer there.
+        if (on && collection) peer.connection.send({ t: 'meta', collection, meta: saved.meta[collection] ?? {} });
+      }
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async showCode() {
@@ -499,7 +560,7 @@ export function createSync(options: Options): SyncApi {
         const group = welcome.group as { id?: unknown; secret?: unknown };
         if (typeof group?.id !== 'string' || !/^[0-9a-f]{12}$/.test(group.id) || typeof group.secret !== 'string' || !/^[0-9a-f]{64}$/.test(group.secret)) throw new Error('bad welcome');
         stop();
-        saved.group = { id: group.id, secret: group.secret }; saved.members = {}; saved.meta = {};
+        saved.group = { id: group.id, secret: group.secret }; saved.members = {}; saved.meta = {}; saved.base = undefined;
         mergeMembers(welcome.members); touchSelf(); restamp();
         // The joining device takes the group's settings; its likes and playlists are added to the group's.
         for (const [key, value] of Object.entries(saved.meta.settings ?? {})) saved.meta.settings![key] = [0, value[1]];
@@ -538,6 +599,17 @@ export function createSync(options: Options): SyncApi {
       options.play?.(playing.track, Math.max(0, Math.min(position, playing.track.duration - 1)), true);
     },
     nudge,
+    inspect() {
+      const time = now();
+      return {
+        servers: endpoint?.inspect?.() ?? [],
+        devices: state.devices.map(({ id, name }) => {
+          const peer = authed().find(value => value.remote === id), info = dialing.get(id);
+          return { id, name, connected: !!peer, ...(peer ? { since: peer.since, ping: peer.ping } : {}), fails: info?.fails ?? 0, ...(info && !peer ? { retryIn: Math.max(0, info.next - time), error: info.error } : {}) };
+        }),
+        items: Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, Object.values(saved.meta[collection] ?? {}).filter(value => !isGone(value)).length])),
+      };
+    },
     dispose() { disposed = true; if (typeof globalThis.removeEventListener === 'function') { globalThis.removeEventListener('online', wake); globalThis.removeEventListener('focus', wake); } if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake); clearTimeout(changeTimer); clearTimeout(nowTimer); this.stopCode(); stop(); subscriptions.forEach(dispose => dispose()); if (persistTimer) { clearTimeout(persistTimer); try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Closing. */ } } listeners.clear(); },
   };
 }
