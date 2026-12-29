@@ -7,7 +7,7 @@ import type { Track } from '../../../../src/core/types';
 import { createTrims } from '../../../../src/core/library/trims';
 
 const track = (id: string): Track => ({ id, title: id, artist: { id: 'x', name: 'x' }, duration: 100, artwork: {}, liked: false, sources: [{ kind: 'sc', externalId: id }] }) as unknown as Track;
-function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number; intro?: (id: string) => number | undefined } = {}) {
+function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number; intro?: (id: string) => number | undefined; storage?: Pick<Storage, 'getItem' | 'setItem'> } = {}) {
   const tracks = new Map(['a', 'b', 'c', 'd'].map(id => [id, track(id)])), levels = new Map<string, (level: number) => void>();
   const library = { getTrack: (id: string) => tracks.get(id), recordPlay() {}, setLiked() {}, getWaveform: async () => null, getLoudness: (id: string) => new Promise<number>(resolve => levels.set(id, resolve)) } as unknown as LibraryApi;
   const settings = { getSnapshot: () => ({ crossfade: options.crossfade ?? 0, normalize: true, waveform: false }), subscribe: () => () => {} } as unknown as SettingsApi;
@@ -26,13 +26,23 @@ function setup(options: { fail?: Set<string>; sync?: boolean; crossfade?: number
     const slot = (['a', 'b'] as const).find(id => clocks[id].playing) ?? (calls.filter(call => call.startsWith('start:')).at(-1)?.slice(6) as AudioSlot);
     return { current: slot, armed: '', slots: { a: { trackId: loaded.a, ready: !!loaded.a, ...clocks.a }, b: { trackId: loaded.b, ready: !!loaded.b, ...clocks.b } } };
   };
-  const player = createPlayer(library, settings, audio, undefined, undefined, createAudioSettings(), undefined, trims, options.intro);
+  const player = createPlayer(library, settings, audio, options.storage, undefined, createAudioSettings(), undefined, trims, options.intro);
   return { player, trims, sent, loops, calls, volume, clocks, levels, emit: (event: AudioEvent) => emit(event) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 describe('core player', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+  it('starts the chosen track when others before it are missing', async () => {
+    const { player } = setup(); player.play(['gone', 'a', 'b', 'c'], 2); await flush(); expect(player.getSnapshot().trackId).toBe('b'); player.dispose();
+  });
+  it('after a restart keeps the queue without missing tracks and can still undo the shuffle', async () => {
+    const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+    const first = setup({ storage }).player; first.play(['a', 'b', 'c', 'd']); await flush(); first.setShuffle(true); first.dispose();
+    const saved = JSON.parse(values.get('ss_player_v2')!); saved.queue.splice(1, 0, { id: 'queue-99', trackId: 'gone' }); values.set('ss_player_v2', JSON.stringify(saved));
+    const { player } = setup({ storage }); expect(player.getSnapshot()).toMatchObject({ trackId: 'a', currentIndex: 0, shuffle: true }); expect(player.getSnapshot().queue).toHaveLength(4);
+    player.setShuffle(false); expect(player.getSnapshot().queue.map(item => item.trackId)).toEqual(['a', 'b', 'c', 'd']); player.dispose();
+  });
   it('starts, seeks and ends a trimmed track around its cuts', async () => {
     const { player, trims, sent, clocks } = setup();
     trims.set('a', [[0, 10], [40, 60], [90, 100]]);

@@ -17,17 +17,21 @@ const PLAYER_STORAGE_KEY = 'ss_player_v2', POSITION_STORAGE_KEY = 'ss_player_pos
 export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: AudioEngine, storage?: Pick<Storage, 'getItem' | 'setItem'>, diagnostics?: DiagnosticsApi, processing?: import('../audio/audio-settings').AudioSettingsApi, mixer?: import('../dj/dj').Mixer, trims?: TrimsApi, intro?: (trackId: string) => number | undefined): PlayerApi {
   let sequence = 0, generation = 0, transitionId = 0, noticeId = 0, buffering = 0, disposed = false;
   const entry = (trackId: string): QueueEntry => ({ id: `queue-${++sequence}`, trackId });
+  let originalOrder: readonly QueueEntry[] | null = null;
   let state: PlayerState = { queue: [], currentIndex: -1, trackId: null, position: 0, playing: false, shuffle: false, repeat: 'off' };
   try {
     const saved = JSON.parse(storage?.getItem(PLAYER_STORAGE_KEY) ?? 'null');
-    if (saved && Array.isArray(saved.queue) && saved.queue.length && saved.queue.every((item: QueueEntry) => typeof item.id === 'string' && library.getTrack(item.trackId)) && Number.isInteger(saved.currentIndex) && saved.queue[saved.currentIndex]?.trackId === saved.trackId && Number.isFinite(saved.position)) {
-      state = { ...state, queue: saved.queue, trackId: saved.trackId, currentIndex: saved.currentIndex, position: Math.max(0, Math.min(saved.position, library.getTrack(saved.trackId)!.duration)), shuffle: saved.shuffle === true, repeat: ['one', 'all'].includes(saved.repeat) ? saved.repeat : 'off' };
+    if (saved && Array.isArray(saved.queue) && Number.isInteger(saved.currentIndex) && saved.queue[saved.currentIndex]?.trackId === saved.trackId && library.getTrack(saved.trackId) && Number.isFinite(saved.position)) {
+      // Tracks that are gone from the library leave the queue; the rest of it stays.
+      const current = saved.queue[saved.currentIndex], queue: QueueEntry[] = saved.queue.filter((item: QueueEntry) => typeof item?.id === 'string' && library.getTrack(item.trackId));
+      if (saved.shuffle === true && Array.isArray(saved.order)) { const byId = new Map(queue.map(item => [item.id, item])); originalOrder = saved.order.flatMap((id: string) => byId.get(id) ?? []); }
+      state = { ...state, queue, trackId: saved.trackId, currentIndex: queue.indexOf(current), position: Math.max(0, Math.min(saved.position, library.getTrack(saved.trackId)!.duration)), shuffle: saved.shuffle === true, repeat: ['one', 'all'].includes(saved.repeat) ? saved.repeat : 'off' };
       sequence = Math.max(0, ...state.queue.map(item => Number(item.id.split('-').at(-1)) || 0));
       const resume = JSON.parse(storage?.getItem(POSITION_STORAGE_KEY) ?? 'null');
       if (resume && resume.trackId === state.trackId && Number.isFinite(resume.position)) state = { ...state, position: Math.max(0, Math.min(resume.position, library.getTrack(state.trackId!)!.duration)) };
     }
   } catch { /* Empty state is valid. No demo queue is injected. */ }
-  let active: AudioSlot = 'a', prepared = '', nextPrepared = '', originalOrder: readonly QueueEntry[] | null = null;
+  let active: AudioSlot = 'a', prepared = '', nextPrepared = '';
   let nextLoad: { id: string; log: Operation } | undefined;
   let nextPreparing: { id: string; slot: AudioSlot; promise: Promise<void> } | undefined;
   /** Cuts being edited; the track repeats until the editor is closed. */
@@ -58,7 +62,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       // The queue can hold thousands of entries. Rewrite it only when it changes;
       // the resume position goes to its own tiny key every few seconds (each save is a synced file write).
       const key = `${resume.trackId}|${resume.currentIndex}|${resume.shuffle}|${resume.repeat}`;
-      if (savedQueue !== resume.queue || savedKey !== key) { storage?.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ ...resume, playing: false })); savedQueue = resume.queue; savedKey = key; }
+      if (savedQueue !== resume.queue || savedKey !== key) { storage?.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ ...resume, playing: false, ...(originalOrder ? { order: originalOrder.map(item => item.id) } : {}) })); savedQueue = resume.queue; savedKey = key; }
       storage?.setItem(POSITION_STORAGE_KEY, JSON.stringify({ trackId: resume.trackId, position: resume.position }));
       lastSaved = Date.now();
     } catch { /* Playback remains usable if storage is denied. */ }
@@ -489,7 +493,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       return index === null ? undefined : state.queue[index]?.trackId;
     },
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    play(ids, index = 0) { const queue = ids.filter(id => library.getTrack(id)).map(entry); if (!queue.length) return; originalOrder = null; unplayable.clear(); queueRevision++; state = { ...state, queue, shuffle: false }; void change(Math.max(0, Math.min(queue.length - 1, index)), true); },
+    play(ids, index = 0) { const queue = ids.filter(id => library.getTrack(id)).map(entry); if (!queue.length) return; index -= ids.slice(0, index).filter(id => !library.getTrack(id)).length; originalOrder = null; unplayable.clear(); queueRevision++; state = { ...state, queue, shuffle: false }; void change(Math.max(0, Math.min(queue.length - 1, index)), true); },
     toggle() {
       if (!state.trackId) return;
       if (state.playing) { audio.pause(active); audio.pause(other(active)); publish({ ...state, playing: false }); }

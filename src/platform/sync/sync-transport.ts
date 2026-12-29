@@ -61,6 +61,7 @@ export function peerTransport(options: { host?: string; port?: number; path?: st
         connection.once('error', error => done(error instanceof Error ? error : new Error(String(error))));
       }),
       onClose: listener => { closers.push(listener); },
+      inspect: () => [{ name: `PeerJS (${options.host ?? '0.peerjs.com'})`, connected: !peer.disconnected && !peer.destroyed }],
       onConnection: listener => { peer.on('connection', connection => connection.once('open', () => listener(wrap(connection)))); },
       close: () => { clearTimeout(healTimer); try { peer.destroy(); } catch { /* Already gone. */ } },
     };

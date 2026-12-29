@@ -71,4 +71,35 @@ describe('desktop music cache', () => {
     await cache.remove({ id: 's' }); expect((await cache.snapshot()).entries).toEqual([]); expect(readdirSync(directory)).toEqual([]);
     await new Promise(resolve => setTimeout(resolve, 300)); expect(changes.length).toBeGreaterThan(0);
   });
+  /** Breaks the connection after `cut` bytes, `times` times; understands ranges like a CDN. */
+  function flaky(data: Buffer, { cut = 10_000, times = 2, silent = false, after = 206 } = {}, log: (string | null)[] = []) {
+    return async (_url: string, options?: { headers?: Record<string, string>; signal?: AbortSignal }) => {
+      const range = options?.headers?.Range ?? null, from = Number(/bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0); log.push(range);
+      if (range && after !== 206) return new Response(after === 200 ? new Uint8Array(data) : 'gone', { status: after });
+      const breaks = times-- > 0, end = breaks ? Math.min(data.length, from + cut) : data.length; let offset = from;
+      const body = new ReadableStream<Uint8Array>({ async pull(controller) { await new Promise(resolve => setTimeout(resolve, 1)); if (offset < end) { controller.enqueue(new Uint8Array(data.subarray(offset, Math.min(end, offset + 4096)))); offset = Math.min(end, offset + 4096); return; } if (!breaks) controller.close(); else if (silent) await new Promise(() => {}); else controller.error(new Error('net::ERR_NETWORK_CHANGED')); } });
+      return new Response(body, { status: range ? 206 : 200, headers: { 'content-length': String(data.length - from), 'content-type': 'audio/mpeg', ...(range ? { 'content-range': `bytes ${from}-${data.length - 1}/${data.length}` } : {}) } });
+    };
+  }
+  it.each([false, true])('goes on from the same byte after a broken connection (silent: %s)', async silent => {
+    const data = bytes(60_000), log: (string | null)[] = [], cache = createMusicCache({ directory, fetch: flaky(data, { silent }, log), pauses: [1, 1], silence: 40 });
+    const response = await cache.stream(request(), 'a', 'https://cdn/a.mp3', {}, () => { throw new Error('proxy must not be used'); });
+    expect((await read(response)).equals(data)).toBe(true); await cache.idle();
+    expect(log).toEqual([null, 'bytes=10000-', 'bytes=20000-']); expect((await cache.source('a')).available).toBe(true);
+  });
+  it.each([200, 403])('gives a copy up when it cannot be resumed (%i)', async after => {
+    const log: (string | null)[] = [], cache = createMusicCache({ directory, fetch: flaky(bytes(60_000), { times: 1, after }, log), pauses: [1, 1] });
+    await cache.note('a', 'https://cdn/a.mp3', {}); await cache.idle();
+    expect(log).toHaveLength(2); expect((await cache.source('a')).available).toBe(false); expect(readdirSync(directory)).toEqual([]);
+  });
+  it('asks for a failed HLS part again', async () => {
+    let failures = 2; const files = server({ 'https://cdn/l.m3u8': '#EXTM3U\n#EXTINF:1,\na\n#EXT-X-ENDLIST', 'https://cdn/a': bytes(500) });
+    const cache = createMusicCache({ directory, fetch: async (url: string, options?: { signal?: AbortSignal }) => { if (url.endsWith('/a') && failures-- > 0) throw new Error('net::ERR_CONNECTION_RESET'); return files(url, options); }, pauses: [1, 1] });
+    await cache.note('h', 'https://cdn/l.m3u8', {}); await cache.idle(); expect((await cache.source('h')).available).toBe(true);
+  });
+  it('downloads a track that was removed and asked for again while it was still loading', async () => {
+    const cache = createMusicCache({ directory, fetch: server({ 'https://cdn/s.mp3': bytes(200_000) }) }), options = { id: 's', uri: 'https://cdn/s.mp3', headers: undefined };
+    await cache.download(options); await new Promise(resolve => setTimeout(resolve, 15)); await cache.remove({ id: 's' }); await cache.download(options);
+    await cache.idle(); expect((await cache.snapshot()).entries).toMatchObject([{ id: 's', state: 'complete', manual: true }]);
+  });
 });

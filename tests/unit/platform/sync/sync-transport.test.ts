@@ -26,6 +26,16 @@ describe('combined sync transport', () => {
     expect((await endpoint.connect('old-phone')).peer).toBe('pc->old-phone');
     peerjs.incoming('x'); relays.incoming('y'); expect(seen).toEqual(['x', 'y']);
   });
+  it('opens a transport again after it failed or was lost', async () => {
+    vi.useFakeTimers();
+    let blocked = true, opened = 0; const lost: (() => void)[] = [];
+    const spare: OpenEndpoint = async () => { if (blocked) throw new Error('server-timeout'); opened++; return { connect: async target => connection(target), onConnection() {}, onClose: listener => { lost.push(listener); }, close() {} }; };
+    const endpoint = await combinedTransport(async () => ({ connect: async () => { throw new Error('peer-unavailable'); }, onConnection() {}, close() {} }), spare)('pc');
+    await expect(endpoint.connect('phone')).rejects.toThrow();
+    blocked = false; await vi.advanceTimersByTimeAsync(60_000); expect(opened).toBeGreaterThan(0); expect((await endpoint.connect('phone')).peer).toBe('phone');
+    const before = opened; lost.at(-1)!(); await expect(endpoint.connect('phone')).rejects.toThrow(); await vi.advanceTimersByTimeAsync(60_000); expect(opened).toBe(before + 1);
+    endpoint.close(); vi.useRealTimers();
+  });
   it('fails only when every transport failed', async () => {
     await expect(combinedTransport(fake({ fail: true }).open, fake({ fail: true }).open)('pc')).rejects.toThrow('server-timeout');
   });
@@ -64,5 +74,17 @@ describe('relay sockets', () => {
     for (let session = 0; session < 6; session++) { vi.advanceTimersByTime(120_000); sockets.at(-1)!.onclose(); vi.advanceTimersByTime(2100); expect(sockets).toHaveLength(session + 2); }
     hangsUp = true; vi.advanceTimersByTime(120_000); const before = sockets.length; sockets.at(-1)!.onclose(); vi.advanceTimersByTime(600_000);
     expect(sockets.length - before).toBeLessThanOrEqual(15); endpoint.close();
+  });
+  it('replaces a socket that looks open but no longer answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    type Socket = { onopen(): void; onmessage(event: { data: string }): void; dead: boolean }; const sockets: Socket[] = [];
+    vi.stubGlobal('RTCPeerConnection', class {}); vi.stubGlobal('WebSocket', class { dead = false; onopen() {} onmessage(_event: { data: string }) {} close() {} constructor() { sockets.push(this); setTimeout(() => this.onopen(), 1); }
+      send(text: string) { const [type, id] = JSON.parse(text); if (type === 'REQ' && !this.dead) setTimeout(() => this.onmessage({ data: JSON.stringify(['EOSE', id]) }), 5); } });
+    const opening = relayTransport(['wss://relay.test'])('me');
+    await vi.waitFor(() => { vi.advanceTimersByTime(10); expect(sockets).toHaveLength(1); }); const endpoint = await opening;
+    vi.advanceTimersByTime(600_000); expect(sockets).toHaveLength(1); expect(endpoint.inspect!()).toMatchObject([{ name: 'relay.test', connected: true }]);
+    sockets[0]!.dead = true; vi.advanceTimersByTime(30_000); endpoint.check!(); vi.advanceTimersByTime(11_000);
+    expect(sockets).toHaveLength(2); expect(endpoint.inspect!()[0]!.connected).toBe(true); endpoint.close();
+    vi.advanceTimersByTime(600_000); expect(sockets).toHaveLength(2);
   });
 });

@@ -5,6 +5,8 @@ import { net } from 'electron';
  * 6 MB response limit, timeouts like on Android.
  */
 const MAX = 6_000_000;
+/** The connection broke under the request (VPN switched, socket reused after sleep): asking again on a new one works. */
+const BROKEN = /ERR_(NETWORK_CHANGED|NETWORK_IO_SUSPENDED|CONNECTION_(RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED|HTTP2_(PROTOCOL_ERROR|PING_FAILED|SERVER_REFUSED_STREAM)|QUIC_PROTOCOL_ERROR)\b/;
 export function createHttp() {
   const active = new Map();
   return {
@@ -17,7 +19,11 @@ export function createHttp() {
       try {
         const sent = new Headers({ Accept: '*/*' });
         for (const [key, value] of Object.entries(headers ?? {})) if (typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(key) && !/^(host|cookie|content-length)$/i.test(key)) sent.set(key, value);
-        const response = await net.fetch(target.href, { method, headers: sent, body: method !== 'GET' ? String(body ?? '') : undefined, credentials: 'omit', signal: controller.signal });
+        const send = () => net.fetch(target.href, { method, headers: sent, body: method !== 'GET' ? String(body ?? '') : undefined, credentials: 'omit', signal: controller.signal });
+        const response = await send().catch(async error => {
+          if (method !== 'GET' || controller.signal.aborted || !BROKEN.test(String(error?.message))) throw error;
+          await new Promise(resolve => setTimeout(resolve, 300)); controller.signal.throwIfAborted(); return send();
+        });
         const length = Number(response.headers.get('content-length'));
         if (length > MAX) throw new Error('Metadata response is too large');
         const text = await response.text();

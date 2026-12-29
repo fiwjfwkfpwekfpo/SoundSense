@@ -1,4 +1,4 @@
-import type { OpenEndpoint, SyncConnection, SyncEndpoint } from '../../core/sync/engine';
+import type { OpenEndpoint, SignalServer, SyncConnection, SyncEndpoint } from '../../core/sync/engine';
 /*
  * WebRTC transport for device sync with public Nostr relays as the meeting point.
  * The relays only pass two short, encrypted notes per connection (offer and answer); the data
@@ -14,7 +14,7 @@ export const ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.nextcloud.com:443' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
-const KIND = 29233, CHUNK = 16_000, GATHER = 4_000, ANSWER = 15_000, OPEN = 20_000, STABLE = 60_000, MAX_PARTS = 4096, BUFFER = 1024 * 1024;
+const KIND = 29233, CHUNK = 16_000, GATHER = 4_000, ANSWER = 15_000, OPEN = 20_000, STABLE = 60_000, PROBE = 60_000, PROBE_HIDDEN = 5 * 60_000, PROBE_ANSWER = 10_000, FRESH = 20_000, REOPEN = 30_000, REOPEN_MAX = 10 * 60_000, MAX_PARTS = 4096, BUFFER = 1024 * 1024;
 type Note = { type: 'offer' | 'answer'; from: string; cid: string; sdp: string };
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
@@ -50,15 +50,16 @@ async function signer() {
 
 /** A set of relay sockets that reconnect by themselves and keep one subscription. */
 function relays(urls: readonly string[], tag: string, onEvent: (event: { id: string; content: string }) => void) {
-  const sockets = new Map<string, WebSocket>(), seen = new Set<string>(), ready = new Set<string>();
+  const sockets = new Map<string, WebSocket>(), seen = new Set<string>(), ready = new Set<string>(), heard = new Map<string, number>(), asking = new Set<string>();
   let closed = false; const waiters: (() => void)[] = [];
   const connect = (url: string, delay = 0) => setTimeout(() => {
     if (closed) return;
     let socket: WebSocket; try { socket = new WebSocket(url); } catch { connect(url, Math.min(60_000, (delay || 2000) * 2)); return; }
     let opened = 0;
     sockets.set(url, socket);
-    socket.onopen = () => { opened = Date.now(); socket.send(JSON.stringify(['REQ', 'ss', { kinds: [KIND], '#t': [tag], since: Math.floor(Date.now() / 1000) - 30 }])); ready.add(url); for (const done of waiters.splice(0)) done(); };
+    socket.onopen = () => { opened = Date.now(); socket.send(JSON.stringify(['REQ', 'ss', { kinds: [KIND], '#t': [tag], since: Math.floor(Date.now() / 1000) - 30 }])); ready.add(url); heard.set(url, opened); for (const done of waiters.splice(0)) done(); };
     socket.onmessage = message => {
+      heard.set(url, Date.now());
       try {
         const data = JSON.parse(String(message.data));
         if (data[0] === 'EVENT' && data[2]?.kind === KIND && typeof data[2].content === 'string' && !seen.has(data[2].id)) { seen.add(data[2].id); if (seen.size > 500) seen.delete(seen.values().next().value!); onEvent(data[2]); }
@@ -70,11 +71,33 @@ function relays(urls: readonly string[], tag: string, onEvent: (event: { id: str
     socket.onerror = () => { try { socket.close(); } catch { /* Closing anyway. */ } };
   }, delay);
   for (const url of urls) connect(url);
+  /*
+   * After a VPN switch or sleep a socket can stay "open" with nothing behind it, and a listener never notices.
+   * A question that every relay answers shows it; a silent one is replaced.
+   */
+  function probe(age: number) {
+    for (const url of [...ready]) {
+      const socket = sockets.get(url), asked = Date.now(); if (!socket || asking.has(url) || asked - (heard.get(url) ?? 0) < age) continue;
+      asking.add(url);
+      try { socket.send(JSON.stringify(['REQ', 'alive', { kinds: [KIND], '#t': [`${tag}-alive`], limit: 1 }])); } catch { /* Judged below. */ }
+      setTimeout(() => {
+        asking.delete(url);
+        if (closed || sockets.get(url) !== socket) return;
+        if ((heard.get(url) ?? 0) >= asked) { try { socket.send(JSON.stringify(['CLOSE', 'alive'])); } catch { /* Closing. */ } return; }
+        socket.onclose = socket.onmessage = socket.onerror = null; ready.delete(url); sockets.delete(url);
+        try { socket.close(); } catch { /* Gone. */ }
+        connect(url);
+      }, PROBE_ANSWER);
+    }
+  }
+  const prober = setInterval(() => probe(typeof document !== 'undefined' && document.hidden ? PROBE_HIDDEN : PROBE), PROBE);
   return {
     /** Resolves once any relay listens; rejects when none answered in time. */
     ready: (ms: number) => new Promise<void>((resolve, reject) => { if (ready.size) { resolve(); return; } const timer = setTimeout(() => reject(new Error('server-timeout')), ms); waiters.push(() => { clearTimeout(timer); resolve(); }); }),
     publish(event: unknown) { const text = JSON.stringify(['EVENT', event]); for (const url of ready) try { sockets.get(url)?.send(text); } catch { /* Next relay. */ } },
-    close() { closed = true; for (const socket of sockets.values()) try { socket.close(); } catch { /* Gone. */ } sockets.clear(); },
+    check: () => probe(FRESH),
+    inspect: (): SignalServer[] => urls.map(url => ({ name: new URL(url).host, connected: ready.has(url), ...(heard.has(url) ? { seen: heard.get(url)! } : {}) })),
+    close() { closed = true; clearInterval(prober); for (const socket of sockets.values()) try { socket.close(); } catch { /* Gone. */ } sockets.clear(); },
   };
 }
 
@@ -156,6 +179,7 @@ export function relayTransport(urls: readonly string[] = DEFAULT_RELAYS, iceServ
         void (async () => { await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); if (!finished) await note(target, { type: 'offer', from: id, cid, sdp: pc.localDescription!.sdp }); })().catch(error => done(error instanceof Error ? error : new Error(String(error))));
       }),
       onConnection(listener) { incoming.push(listener); for (const connection of pending.splice(0)) listener(connection); },
+      check: () => hub.check(), inspect: () => hub.inspect(),
       close() { hub.close(); },
     };
     return endpoint;
@@ -164,14 +188,14 @@ export function relayTransport(urls: readonly string[] = DEFAULT_RELAYS, iceServ
 
 /**
  * Several transports at once (relays first, PeerJS as the spare). The identity is ready as soon
- * as any of them opens; a slower one joins later. Incoming connections arrive from all of them,
+ * as any of them opens; a slower one joins later, one that failed or was lost is opened again. Incoming connections arrive from all of them,
  * and a dial tries each in order.
  */
 export function combinedTransport(...transports: OpenEndpoint[]): OpenEndpoint {
   return id => new Promise<SyncEndpoint>((resolve, reject) => {
     const slots: (SyncEndpoint | undefined)[] = transports.map(() => undefined), alive = new Set<SyncEndpoint>();
     const incoming: ((connection: SyncConnection) => void)[] = [], closers: (() => void)[] = [];
-    let failures = 0, settled = false, closed = false, firstError: unknown;
+    let settled = false, closed = false, firstError: unknown;
     const combined: SyncEndpoint = {
       async connect(target) {
         let last: unknown = new Error('peer-unavailable');
@@ -180,19 +204,31 @@ export function combinedTransport(...transports: OpenEndpoint[]): OpenEndpoint {
       },
       onConnection(listener) { incoming.push(listener); for (const endpoint of alive) endpoint.onConnection(listener); },
       onClose(listener) { closers.push(listener); },
-      close() { closed = true; for (const endpoint of alive) endpoint.close(); alive.clear(); },
+      check() { for (const endpoint of alive) endpoint.check?.(); },
+      inspect: () => [...alive].flatMap(endpoint => endpoint.inspect?.() ?? []),
+      close() { closed = true; for (const timer of reopening.values()) clearTimeout(timer); for (const endpoint of alive) endpoint.close(); alive.clear(); },
     };
-    transports.forEach((transport, index) => {
+    const reopening = new Map<number, ReturnType<typeof setTimeout>>(), tries = new Map<number, number>();
+    const reopen = (index: number) => {
+      if (closed || reopening.has(index)) return;
+      const count = tries.get(index) ?? 0; tries.set(index, count + 1);
+      reopening.set(index, setTimeout(() => { reopening.delete(index); if (!closed) begin(index); }, Math.min(REOPEN_MAX, REOPEN * 2 ** count)));
+    };
+    const failed: number[] = [];
+    function begin(index: number) {
+      const transport = transports[index]!;
       transport(id).then(endpoint => {
         if (closed) { endpoint.close(); return; }
-        slots[index] = endpoint; alive.add(endpoint);
+        slots[index] = endpoint; alive.add(endpoint); tries.delete(index);
         for (const listener of incoming) endpoint.onConnection(listener);
-        endpoint.onClose?.(() => { alive.delete(endpoint); if (!alive.size && !closed) for (const listener of closers) listener(); });
-        if (!settled) { settled = true; resolve(combined); }
+        endpoint.onClose?.(() => { alive.delete(endpoint); if (closed) return; if (alive.size) reopen(index); else for (const listener of closers) listener(); });
+        if (!settled) { settled = true; resolve(combined); failed.forEach(reopen); }
       }, error => {
-        firstError ??= error;
-        if (++failures === transports.length && !settled) { settled = true; reject(firstError); }
+        if (settled) { reopen(index); return; }
+        firstError ??= error; failed.push(index);
+        if (failed.length === transports.length) { settled = closed = true; reject(firstError); }
       });
-    });
+    }
+    transports.forEach((_, index) => begin(index));
   });
 }
