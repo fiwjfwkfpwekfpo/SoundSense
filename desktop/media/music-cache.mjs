@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { badStatus, continues, createRequests, Refused } from '../system/requests.mjs';
 /*
  * Listened and downloaded tracks on the computer (SPEC §8), the desktop counterpart of
  * android/…/MusicCache.java. A track is downloaded once, while it plays:
@@ -16,15 +17,11 @@ import { Readable } from 'node:stream';
  * liked tracks last. Everything lives in <cache>/tracks and may be deleted at any time.
  */
 const MAX_BYTES = 512 * 1024 * 1024, NEAR = 512 * 1024, MAX_PARTS = 4000, KEEP_IDLE = 2, EXPLICIT = 2;
-/** A dropped connection is picked up from the same byte after these pauses; a silent one counts as dropped. */
-const PAUSES = [500, 2000, 5000, 10_000], SILENCE = 25_000;
 const HLS = /\.m3u8(?:\?|$)/i, CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range' };
 const clean = headers => { const sent = {}; for (const [key, value] of Object.entries(headers ?? {})) if (typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(key) && !/^(host|cookie|content-length|range)$/i.test(key)) sent[key] = value; return sent; };
 
-class Refused extends Error {}
-const refusal = status => status >= 400 && status < 500 && status !== 408 && status !== 429;
-
-export function createMusicCache({ directory, fetch, onChange = _snapshot => {}, pauses = PAUSES, silence = SILENCE }) {
+/** @param {{ directory: string, fetch: Function, onChange?: (snapshot: any) => void, pauses?: number[], silence?: number }} options */
+export function createMusicCache({ directory, fetch, onChange = _snapshot => {}, pauses, silence }) {
   const entries = new Map(), names = new Map(), jobs = new Map(), queue = [];
   let limit = 4 * 1024 * 1024 * 1024, automatic = true, preferred = new Set(), loaded, timer, explicit = 0;
   const name = id => createHash('sha256').update(String(id)).digest('hex').slice(0, 40);
@@ -68,31 +65,10 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
       progress: () => job.kind === 'hls' ? (job.count ? job.parts.length / job.count : 0) : job.total ? job.received / job.total : 0,
       wait: () => new Promise(resolve => waiters.add(resolve)) };
     const wake = () => { for (const resolve of waiters) resolve(); waiters.clear(); };
-    /** One request that gives up when the server falls silent; `take` reads the answer. */
-    async function request(target, extra, take) {
-      const attempt = new AbortController(), stop = () => attempt.abort(controller.signal.reason);
-      controller.signal.throwIfAborted(); controller.signal.addEventListener('abort', stop, { once: true });
-      let quiet, fail; const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => attempt.abort(new Error('No data')), silence); };
-      const ended = new Promise((_, reject) => { fail = () => reject(attempt.signal.reason ?? new Error('Aborted')); attempt.signal.addEventListener('abort', fail, { once: true }); });
-      ended.catch(() => {}); alive();
-      try { const response = await Promise.race([fetch(target, { headers: { ...clean(headers), ...extra }, credentials: 'omit', signal: attempt.signal }), ended]); alive(); return await take(response, promise => Promise.race([promise, ended]), alive); }
-      finally { clearTimeout(quiet); controller.signal.removeEventListener('abort', stop); if (!attempt.signal.aborted) attempt.abort(new Error('Done')); }
-    }
-    /** Repeats `task` after a broken connection; progress gives the full patience back. */
-    async function patiently(task) {
-      for (let tries = 0, before = job.received;; tries++) {
-        try { return await task(); }
-        catch (error) {
-          if (controller.signal.aborted || error instanceof Refused) throw error;
-          // A listener is waiting for the first byte: the direct stream takes over at once.
-          if (job.kind === 'file' && !job.total && !job.explicit) throw error;
-          if (job.received > before) { tries = 0; before = job.received; }
-          if (tries >= pauses.length) throw error;
-          await new Promise(resolve => { const timer = setTimeout(done, pauses[tries]); function done() { clearTimeout(timer); controller.signal.removeEventListener('abort', done); resolve(undefined); } controller.signal.addEventListener('abort', done, { once: true }); });
-          controller.signal.throwIfAborted();
-        }
-      }
-    }
+    const { request, patiently, drain } = createRequests({ fetch, signal: controller.signal, pauses, silence, received: () => job.received,
+      // A listener is waiting for the first byte: the direct stream takes over at once.
+      hopeless: () => job.kind === 'file' && !job.total && !job.explicit });
+    const sent = clean(headers);
     const settle = state => { job.state = state; if (jobs.get(id) === job) jobs.delete(id); wake(); changed(); pump(); };
     jobs.set(id, job); changed();
     // Tracks the listener skipped away from stop downloading; explicit downloads always finish.
@@ -104,26 +80,19 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
         let size = 0, opened, refused; const first = new Promise((resolve, reject) => { opened = resolve; refused = reject; });
         const running = (async () => {
           let handle;
-          const take = async (response, guard, alive) => {
-            for (const reader = response.body.getReader();;) {
-              const { done, value } = await guard(reader.read()); if (done) return; alive();
-              if (job.received + value.length > size) throw new Refused('More data than announced');
-              await handle.write(value, 0, value.length, job.received); job.received += value.length; wake();
-            }
-          };
           try {
-            await patiently(() => request(url, job.received ? { Range: `bytes=${job.received}-` } : {}, async (response, guard, alive) => {
+            await patiently(() => request(url, { ...sent, ...(job.received ? { Range: `bytes=${job.received}-` } : {}) }, async (response, guard, alive) => {
               if (!size) {
                 size = Number(response.headers.get('content-length'));
                 if (response.status !== 200 || !response.body || !(size > 0) || size > MAX_BYTES || response.headers.get('content-encoding')) throw new Refused(`Not cacheable (${response.status})`);
                 job.total = size; job.type = response.headers.get('content-type') ?? 'application/octet-stream';
                 handle = await open(job.path, 'w'); opened();
-              } else if (job.received) {
-                if (refusal(response.status) || response.status === 200) throw new Refused(`Cannot resume (${response.status})`);
-                if (response.status !== 206 || !response.body) throw new Error(`HTTP ${response.status}`);
-                if (response.headers.get('content-range') !== `bytes ${job.received}-${size - 1}/${size}`) throw new Refused('The file has changed');
-              } else if (response.status !== 200 || !response.body) throw refusal(response.status) ? new Refused(`HTTP ${response.status}`) : new Error(`HTTP ${response.status}`);
-              await take(response, guard, alive);
+              } else if (job.received) continues(response, job.received, size);
+              else if (response.status !== 200 || !response.body) throw badStatus(response.status);
+              await drain(response, guard, alive, async value => {
+                if (job.received + value.length > size) throw new Refused('More data than announced');
+                await handle.write(value, 0, value.length, job.received); job.received += value.length; wake();
+              });
               if (job.received !== size) throw new Error('Incomplete download');
             }));
           } finally { await handle?.close(); }
@@ -133,7 +102,7 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
         })();
         running.catch(refused); job.done = running; await first;
       } else {
-        const read = (target, body) => patiently(() => request(target, {}, async (response, guard) => { if (!response.ok) throw refusal(response.status) ? new Refused(`HTTP ${response.status}`) : new Error(`HTTP ${response.status}`); return guard(body(response)); }));
+        const read = (target, body) => patiently(() => request(target, sent, async (response, guard) => { if (!response.ok) throw badStatus(response.status); return guard(body(response)); }));
         const text = await read(url, response => response.text());
         // Only a finished, unencrypted media playlist with whole-file segments can be replayed from disk.
         if (/#EXT-X-STREAM-INF/.test(text) || /#EXT-X-KEY:(?![^\n]*METHOD=NONE)/.test(text) || /BYTERANGE/.test(text) || !/#EXT-X-ENDLIST/.test(text)) throw new Error('Playlist is not cacheable');

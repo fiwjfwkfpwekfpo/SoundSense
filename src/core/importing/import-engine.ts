@@ -51,7 +51,8 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
           ?? candidates.find(candidate => candidate.duration > 0 && track.duration > 0 && Math.abs(candidate.duration - track.duration) <= 1);
         if (same) {
           const sources = [...new Map([...same.sources, ...track.sources].map(source => [`${source.kind}:${source.externalId}`, source])).values()];
-          track = { ...same, sources };
+          // The listener has chosen another version: the original is not added back to it.
+          track = same.replacedAt ? same : { ...same, sources };
         }
         matched.set(original.id, track);
         if (key && !track.sources.some(source => source.kind === 'local')) identities.set(key, [...candidates.filter(candidate => candidate.id !== track.id), track]);

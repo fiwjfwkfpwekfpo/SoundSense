@@ -54,6 +54,17 @@ describe('desktop updater', () => {
     expect(readdirSync(join(cache, 'updates'))).toEqual([]);
   });
 
+  it('goes on from the same byte when the connection breaks', async () => {
+    const next = image('n', 9000), ranges: (string | undefined)[] = [];
+    const fetch = async (_url: string, options: { headers: Record<string, string> }) => {
+      const range = options.headers.Range, from = Number(/=(\d+)/.exec(range ?? '')?.[1] ?? 0); ranges.push(range); let sent = false;
+      const body = new ReadableStream<Uint8Array>({ pull(controller) { if (!sent) { sent = true; controller.enqueue(new Uint8Array(next.subarray(from, from + 4000))); } else if (from + 4000 >= next.length) controller.close(); else controller.error(new Error('net::ERR_NETWORK_CHANGED')); } });
+      return new Response(body, { status: range ? 206 : 200, headers: range ? { 'content-range': `bytes ${from}-${next.length - 1}/${next.length}` } : {} });
+    };
+    const updater = createUpdater({ cache, appImage: installed, fetch: fetch as never, pauses: [1, 1] }); await updater.download('a', artifact(next));
+    expect(ranges).toEqual([undefined, 'bytes=4000-', 'bytes=8000-']); expect(readFileSync(join(cache, 'updates', 'SoundSense-1.5.0-stable-x86_64.AppImage')).equals(next)).toBe(true);
+  });
+
   it('falls back to the next address', async () => {
     const next = image('n'); const calls: string[] = [];
     const fetch = vi.fn(async (url: string) => { calls.push(url); return url.includes('bad') ? reply(Buffer.alloc(0), 404) : reply(next); });

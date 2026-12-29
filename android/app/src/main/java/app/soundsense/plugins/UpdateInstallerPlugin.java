@@ -53,7 +53,7 @@ public class UpdateInstallerPlugin extends Plugin {
                     boolean complete = false; Exception last = null;
                     for (int index = 0; index < urls.length() && !cancelled.get(); index++) {
                         try {
-                            fetch(urls.getString(index), partial, size, id, cancelled);
+                            partial.delete(); fetchPatiently(urls.getString(index), partial, size, cancelled, PAUSES, bytes -> { JSObject value = new JSObject(); value.put("id", id); value.put("bytes", bytes); notifyListeners("progress", value); });
                             if (!validHash(partial, size, hash)) throw new SecurityException("Update hash mismatch");
                             verifyPackage(partial, version);
                             if (!partial.renameTo(file)) throw new java.io.IOException("Cannot commit update");
@@ -72,26 +72,44 @@ public class UpdateInstallerPlugin extends Plugin {
             finally { partial.delete(); jobs.remove(id, cancelled); }
         });
     }
-    private void fetch(String input, File destination, long expected, String id, AtomicBoolean cancelled) throws Exception {
-        URL url = new URL(input); HttpURLConnection connection = null;
+    private static final long[] PAUSES = { 1000, 3000, 8000, 15000 };
+    /** A lost connection is picked up from the same byte; progress gives the full patience back. */
+    static void fetchPatiently(String url, File destination, long expected, AtomicBoolean cancelled, long[] pauses, java.util.function.LongConsumer progress) throws Exception {
+        long before = 0;
+        for (int tries = 0; ; tries++) {
+            try { fetch(url, destination, expected, cancelled, progress); return; }
+            catch (java.io.FileNotFoundException error) { throw error; }
+            catch (java.io.IOException error) {
+                long received = destination.length(); if (received > before) { tries = 0; before = received; }
+                if (tries >= pauses.length) throw error;
+                for (long until = SystemClock.elapsedRealtime() + pauses[tries]; SystemClock.elapsedRealtime() < until; SystemClock.sleep(Math.min(200, pauses[tries]))) if (cancelled.get()) throw new InterruptedException("Update cancelled");
+            }
+        }
+    }
+    private static void fetch(String input, File destination, long expected, AtomicBoolean cancelled, java.util.function.LongConsumer progress) throws Exception {
+        URL url = new URL(input); HttpURLConnection connection = null; long from = destination.length();
         try {
             for (int redirect = 0; redirect <= 5; redirect++) {
                 if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null) throw new SecurityException("Updates require HTTPS");
                 connection = (HttpURLConnection)url.openConnection(); connection.setInstanceFollowRedirects(false); connection.setConnectTimeout(12000); connection.setReadTimeout(20000); connection.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream");
+                if (from > 0) { connection.setRequestProperty("Range", "bytes=" + from + "-"); connection.setRequestProperty("Accept-Encoding", "identity"); }
                 int status = connection.getResponseCode();
                 if (status >= 300 && status < 400) { String location = connection.getHeaderField("Location"); if (location == null) throw new java.io.IOException("Missing redirect"); url = new URL(url, location); connection.disconnect(); connection = null; continue; }
-                if (status != 200) throw new java.io.IOException("Update HTTP " + status);
-                String length = connection.getHeaderField("Content-Length"); long reported = length == null ? -1 : Long.parseLong(length); if (reported > 0 && reported != expected) throw new SecurityException("Unexpected update size");
-                long total = 0, last = 0; byte[] buffer = new byte[64 * 1024];
-                try (InputStream source = connection.getInputStream(); FileOutputStream output = new FileOutputStream(destination)) {
+                if (status >= 400 && status < 500 && status != 408 && status != 429) throw new java.io.FileNotFoundException("Update HTTP " + status);
+                if (from > 0 && status == 200) from = 0;
+                else if (status != (from > 0 ? 206 : 200)) throw new java.io.IOException("Update HTTP " + status);
+                if (from > 0 && !("bytes " + from + "-" + (expected - 1) + "/" + expected).equals(connection.getHeaderField("Content-Range"))) throw new SecurityException("The update has changed");
+                String length = connection.getHeaderField("Content-Length"); long reported = length == null ? -1 : Long.parseLong(length); if (reported > 0 && reported != expected - from) throw new SecurityException("Unexpected update size");
+                long total = from, last = 0; byte[] buffer = new byte[64 * 1024];
+                try (InputStream source = connection.getInputStream(); FileOutputStream output = new FileOutputStream(destination, from > 0)) {
                     int count;
                     while ((count = source.read(buffer)) >= 0) {
                         if (cancelled.get() || Thread.currentThread().isInterrupted()) throw new InterruptedException("Update cancelled");
                         total += count; if (total > expected) throw new SecurityException("Update exceeds signed size"); output.write(buffer, 0, count);
-                        long now = SystemClock.elapsedRealtime(); if (now - last >= 150 || total == expected) { JSObject value = new JSObject(); value.put("id", id); value.put("bytes", total); notifyListeners("progress", value); last = now; }
+                        long now = SystemClock.elapsedRealtime(); if (now - last >= 150 || total == expected) { progress.accept(total); last = now; }
                     }
                 }
-                if (total != expected) throw new SecurityException("Incomplete update");
+                if (total != expected) throw new java.io.IOException("Incomplete update");
                 return;
             }
             throw new java.io.IOException("Too many update redirects");

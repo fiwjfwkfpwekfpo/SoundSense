@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { chmod, copyFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { badStatus, continues, createRequests, Refused } from './requests.mjs';
 /*
  * Self-update of the desktop app: the Linux AppImage replaces itself; the installed Windows
  * app runs the new signed-manifest installer silently (the portable build cannot update itself).
@@ -9,7 +10,7 @@ import { dirname, join } from 'node:path';
  * AppImage. The window has already verified the signed manifest (Ed25519);
  * this process downloads the file named in it, checks size and SHA-256, and replaces the running
  * AppImage:
- *   1. download to <cache>/updates/<name>.part, hash while writing, rename to <name> when it matches
+ *   1. download to <cache>/updates/<name>.part (a broken connection is resumed), hash while writing, rename to <name> when it matches
  *   2. copy next to the installed AppImage, mark executable, rename over it (atomic; the running
  *      instance keeps working from the old inode)
  *   3. start the new file once this process has exited, then quit
@@ -62,9 +63,9 @@ export function cleanEnv(env) {
 /**
  * `windowsInstall`: running from an installed (not portable) Windows build.
  * @param {{ cache: string, appImage?: string, windowsInstall?: boolean, fetch: typeof fetch, onProgress?: (value: { id: string, bytes: number }) => void,
- *           quit?: () => void, spawnFile?: typeof spawn, pid?: number, env?: Record<string, string | undefined> }} options
+ *           quit?: () => void, spawnFile?: typeof spawn, pid?: number, env?: Record<string, string | undefined>, pauses?: number[] }} options
  */
-export function createUpdater({ cache, appImage, windowsInstall = false, fetch: doFetch, onProgress = () => {}, quit = () => {}, spawnFile = spawn, pid = process.pid, env = process.env }) {
+export function createUpdater({ cache, appImage, windowsInstall = false, fetch: doFetch, onProgress = () => {}, quit = () => {}, spawnFile = spawn, pid = process.pid, env = process.env, pauses = undefined }) {
   const folder = join(cache, 'updates'), jobs = new Map(), ready = new Map();
   const kind = appImage ? 'appimage' : windowsInstall ? 'windows' : undefined;
   const available = () => !!kind;
@@ -73,18 +74,19 @@ export function createUpdater({ cache, appImage, windowsInstall = false, fetch: 
     for (const name of names) if (name !== keep) await rm(join(folder, name), { force: true }).catch(() => {});
   }
   async function fetchTo(url, part, artifact, id, signal) {
-    const response = await doFetch(url, { signal, credentials: 'omit', redirect: 'follow' });
-    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
     const hash = createHash('sha256'), handle = await open(part, 'w', 0o600);
     let bytes = 0, last = 0;
+    const { request, patiently, drain } = createRequests({ fetch: (address, options) => doFetch(address, { ...options, redirect: 'follow' }), signal, received: () => bytes, pauses });
     try {
-      const reader = response.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read(); if (done) break;
-        bytes += value.length; if (bytes > artifact.size) throw new Error('Update is larger than announced');
-        hash.update(value); await handle.write(value);
-        if (Date.now() - last >= PROGRESS_EVERY) { last = Date.now(); onProgress({ id, bytes }); }
-      }
+      await patiently(() => request(url, bytes ? { Range: `bytes=${bytes}-` } : {}, async (response, guard, alive) => {
+        if (bytes) continues(response, bytes, artifact.size); else if (response.status !== 200 || !response.body) throw badStatus(response.status);
+        await drain(response, guard, alive, async value => {
+          if (bytes + value.length > artifact.size) throw new Refused('Update is larger than announced');
+          hash.update(value); await handle.write(value); bytes += value.length;
+          if (Date.now() - last >= PROGRESS_EVERY) { last = Date.now(); onProgress({ id, bytes }); }
+        });
+        if (bytes < artifact.size) throw new Error('Update size does not match');
+      }));
     } finally { await handle.close(); }
     onProgress({ id, bytes });
     if (bytes !== artifact.size) throw new Error('Update size does not match');
