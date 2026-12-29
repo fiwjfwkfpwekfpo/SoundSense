@@ -1,5 +1,15 @@
 # Изменения SoundSense для ПК
 
+## 1.9.1 — 29 декабря 2026
+
+- Добавлен пропуск вступления: трек начинается с первой строчки текста, включается в настройках. <!-- en: Added skipping intros: a track starts at the first line of its lyrics, can be turned on in settings. -->
+- Добавлен отсчёт до первой строчки текста, в конце он рассыпается на частицы. <!-- en: Added a countdown to the first line of the lyrics that bursts into sparks. -->
+- Добавлены отметки нагрузки у тяжёлых настроек. <!-- en: Added load marks to demanding settings. -->
+- Обновлена обрезка: бегунок двигается протяжкой по волне. <!-- en: Updated trimming: drag across the waveform to move the playhead. -->
+- Обновлены режим диджея и новые треки среди лайков: больше не бета. <!-- en: Updated DJ mode and new tracks among likes: no longer beta. -->
+- Исправлен текст песни у обрезанных треков. <!-- en: Fixed the lyrics of trimmed tracks. -->
+- Исправлен повтор обрезанных треков: вырезанное начало больше не играет. <!-- en: Fixed repeating trimmed tracks: the removed beginning is no longer played. -->
+
 ## 1.9.0 — 29 декабря 2026
 
 - Добавлена обрезка трека: можно убрать начало, конец или кусок из середины. <!-- en: Added track trimming: remove the beginning, the end or a part in the middle. -->

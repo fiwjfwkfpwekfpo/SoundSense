@@ -1,6 +1,29 @@
 {
   "android": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-29",
+      "beta": false,
+      "ru": [
+        "Добавлен пропуск вступления: трек начинается с первой строчки текста, включается в настройках.",
+        "Добавлен отсчёт до первой строчки текста, в конце он рассыпается на частицы.",
+        "Добавлены отметки нагрузки у тяжёлых настроек.",
+        "Обновлена обрезка: бегунок двигается протяжкой по волне.",
+        "Обновлены новые треки среди лайков: больше не бета.",
+        "Исправлен текст песни у обрезанных треков.",
+        "Исправлен повтор обрезанных треков: вырезанное начало больше не играет."
+      ],
+      "en": [
+        "Added skipping intros: a track starts at the first line of its lyrics, can be turned on in settings.",
+        "Added a countdown to the first line of the lyrics that bursts into sparks.",
+        "Added load marks to demanding settings.",
+        "Updated trimming: drag across the waveform to move the playhead.",
+        "Updated new tracks among likes: no longer beta.",
+        "Fixed the lyrics of trimmed tracks.",
+        "Fixed repeating trimmed tracks: the removed beginning is no longer played."
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-29",
       "beta": false,
@@ -911,6 +934,29 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.9.1",
+      "date": "2026-12-29",
+      "beta": false,
+      "ru": [
+        "Добавлен пропуск вступления: трек начинается с первой строчки текста, включается в настройках.",
+        "Добавлен отсчёт до первой строчки текста, в конце он рассыпается на частицы.",
+        "Добавлены отметки нагрузки у тяжёлых настроек.",
+        "Обновлена обрезка: бегунок двигается протяжкой по волне.",
+        "Обновлены режим диджея и новые треки среди лайков: больше не бета.",
+        "Исправлен текст песни у обрезанных треков.",
+        "Исправлен повтор обрезанных треков: вырезанное начало больше не играет."
+      ],
+      "en": [
+        "Added skipping intros: a track starts at the first line of its lyrics, can be turned on in settings.",
+        "Added a countdown to the first line of the lyrics that bursts into sparks.",
+        "Added load marks to demanding settings.",
+        "Updated trimming: drag across the waveform to move the playhead.",
+        "Updated DJ mode and new tracks among likes: no longer beta.",
+        "Fixed the lyrics of trimmed tracks.",
+        "Fixed repeating trimmed tracks: the removed beginning is no longer played."
+      ]
+    },
     {
       "version": "1.9.0",
       "date": "2026-12-29",
