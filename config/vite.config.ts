@@ -21,6 +21,8 @@ export default defineConfig({
   },
   // The light build plays the same streams; it leaves out subtitles, DRM and alternate audio tracks.
   resolve: { alias: { 'hls.js': 'hls.js/light' } },
+  // Marks a build that is not a release, such as an alpha (npm run desktop:install).
+  define: { __BUILD_LABEL__: JSON.stringify(process.env.SS_LABEL ? `-${process.env.SS_LABEL}` : '') },
   worker: { format: 'es' },
   optimizeDeps: { entries: ['index.html'], include: ['music-metadata'] },
   build: { target: 'es2022', manifest: true },

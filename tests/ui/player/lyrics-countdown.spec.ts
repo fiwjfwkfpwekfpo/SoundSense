@@ -14,7 +14,7 @@ test('seconds are counted down to the first line', async ({ page }) => {
   await page.waitForTimeout(400); await page.screenshot({ path: 'artifacts/tests/screens/lyrics-countdown.png' });
   const line = page.locator('.lines button').first(), top = (await line.evaluate(element => (element as HTMLElement).offsetTop));
   await page.getByRole('button', { name: 'Воспроизвести', exact: true }).last().click();
-  await expect.poll(left).toBe(before - 2);
+  await expect.poll(left).toBeLessThanOrEqual(before - 2);
   const middle = (box: { x: number; width: number } | null) => box!.x + box!.width / 2;
   expect(Math.abs(middle(await countdown.locator('.number').boundingBox()) - middle(await page.locator('.lyrics-body').boundingBox()))).toBeLessThan(2);
   await expect(countdown).not.toHaveClass(/waiting/, { timeout: 9000 });

@@ -8,8 +8,8 @@ import manifest from '../../package.json' with { type: 'json' };
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const [command = 'apk', ...args] = process.argv.slice(2);
 const compileOnly = args.includes('--compile-only');
-const buildType = args.includes('--debug') || command === 'run' ? 'debug' : 'release';
-if (!['apk', 'run'].includes(command) || (command === 'run' && compileOnly) || args.some(arg => !['--debug', '--compile-only'].includes(arg))) throw new Error('Usage: node scripts/build/android.mjs apk|run [--debug] [--compile-only]');
+const buildType = args.includes('--debug') || command !== 'apk' ? 'debug' : 'release';
+if (!['apk', 'run', 'test'].includes(command) || (command !== 'apk' && compileOnly) || args.some(arg => !['--debug', '--compile-only'].includes(arg))) throw new Error('Usage: node scripts/build/android.mjs apk|run|test [--debug] [--compile-only]');
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || resolve(root, '.toolchain/android-sdk');
 const jdk = process.env.JAVA_HOME || resolve(root, '.toolchain/jdk-21');
 if (!existsSync(sdk) || !existsSync(jdk)) throw new Error('Run npm run android:setup, or set ANDROID_HOME and JAVA_HOME.');
@@ -29,7 +29,9 @@ if (!existsSync(resolve(root, 'android'))) run('npx', ['cap', 'add', 'android'])
 writeFileSync(resolve(root, 'android/local.properties'), `sdk.dir=${sdk.replaceAll('\\', '\\\\')}\n`);
 run('npx', ['cap', 'sync', 'android']);
 const variant = buildType === 'release' ? 'Release' : 'Debug';
-if (compileOnly) {
+if (command === 'test') {
+  run('./gradlew', [':app:testDebugUnitTest', '--console=plain'], resolve(root, 'android'));
+} else if (compileOnly) {
   run('./gradlew', [`:app:compile${variant}JavaWithJavac`, `:app:prepare${variant}WebAssets`, '--console=plain'], resolve(root, 'android'));
 } else {
   run('./gradlew', [`:app:assemble${variant}`, '--console=plain'], resolve(root, 'android'));

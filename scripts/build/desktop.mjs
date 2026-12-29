@@ -1,20 +1,26 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { access, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 /*
  * Desktop (Electron) builds. Everything stays inside the project folder:
  *   npm run desktop               Vite dev server + Electron window
  *   npm run desktop:app           build web + desktop process, run it unpacked (artifacts/desktop/app)
  *   npm run desktop:appimage      the same, packed as AppImage in artifacts/desktop/
+ *   npm run desktop:install       an alpha AppImage put in place of the installed one (SS_INSTALL_PATH, ~/.local/bin by default)
  * Electron and electron-builder caches live in .toolchain/, not in ~/.cache.
  */
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const [command = 'dev', ...args] = process.argv.slice(2);
-if (!['dev', 'app', 'appimage', 'win'].includes(command) || args.length) throw new Error('Usage: node scripts/build/desktop.mjs dev|app|appimage|win');
+const [command = 'dev', ...options] = process.argv.slice(2), args = options.filter(option => option !== '--if-needed');
+// For the tests: the unpacked app without a start, unless it has just been built.
+if (options.includes('--if-needed')) { if (process.env.SS_APP_READY) process.exit(0); process.env.SS_NO_LAUNCH = '1'; }
+if (!['dev', 'app', 'appimage', 'install', 'win'].includes(command) || args.length) throw new Error('Usage: node scripts/build/desktop.mjs dev|app|appimage|install|win');
+if (command === 'install') process.env.SS_LABEL ||= 'alpha';
 const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+if (process.env.SS_LABEL) manifest.version += `-${process.env.SS_LABEL}`;
 const toolchain = resolve(root, '.toolchain');
-const target = command === 'win' ? 'win32' : command === 'appimage' ? 'linux' : process.platform;
+const target = command === 'win' ? 'win32' : ['appimage', 'install'].includes(command) ? 'linux' : process.platform;
 const windows = target === 'win32';
 const electronDist = target === process.platform && (!windows || process.arch === 'x64') ? resolve(root, 'node_modules/electron/dist') : resolve(toolchain, `electron-${target}-x64`);
 const electron = resolve(electronDist, windows ? 'electron.exe' : 'electron');
@@ -90,6 +96,11 @@ if (command === 'dev') {
     await rm(resolve(output, 'builder-debug.yml'), { force: true });
     // The packager leaves out node_modules folders without a word.
     await access(resolve(output, windows ? 'win-unpacked' : 'linux-unpacked', 'resources/onnx/node_modules/onnxruntime-node/package.json'));
-    console.log(`Desktop packages are in ${output}`);
+    if (command === 'install') {
+      const built = resolve(output, `SoundSense-${manifest.version}-x86_64.AppImage`), target = process.env.SS_INSTALL_PATH || resolve(homedir(), '.local/bin/SoundSense.AppImage');
+      // A running app keeps the old file open, so the new one takes its place by a rename.
+      await mkdir(dirname(target), { recursive: true }); await cp(built, `${target}.new`); await chmod(`${target}.new`, 0o755); await rename(`${target}.new`, target); await rm(built);
+      console.log(`SoundSense ${manifest.version} is installed in ${target}. Restart the app.`);
+    } else console.log(`Desktop packages are in ${output}`);
   }
 }
