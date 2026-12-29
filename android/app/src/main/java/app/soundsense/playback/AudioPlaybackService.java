@@ -98,7 +98,7 @@ public class AudioPlaybackService extends Service {
     private Slot armedFrom, armedTo; private String armedTrack = "";
     private double armAt = -1, armUntil = Double.MAX_VALUE, armDuration = 0, armFadeOut = 0, armFadeIn = 0, armPosition = 0;
     private class Slot {
-        boolean loop;
+        boolean loop, closed; int closing;
         final String id; MediaPlayer player; ExoPlayer stream; boolean ready, playing, ended, buffering; float gain = 1, fade = 1;
         String title = "", artist = "", trackId = "", artworkUri = ""; Ready pending;
         Bitmap artwork; int artworkGeneration; boolean liked, hasPrevious, hasNext;
@@ -221,17 +221,17 @@ public class AudioPlaybackService extends Service {
                 if ("https".equals(scheme)) { prepareStream(target, source); return; }
                 MediaPlayer player = new MediaPlayer(); target.player = player; player.setAudioAttributes(attributes()); player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
                 player.setOnPreparedListener(ready -> {
-                    if (target.player != ready) return; target.ready = true; target.buffering = false; applyProcessing(target); applyLoop(target); volume(target);
+                    if (target.player != ready) return; target.ready = true; target.buffering = false; applyProcessing(target); applyLoop(target); volume(target); if (cuts(target).start() > 0) seek(target, 0);
                     if (target.pending != null) { target.pending.resolve(); target.pending = null; } report(target);
                 });
-                player.setOnSeekCompleteListener(ready -> { if (target.player == ready) { target.buffering = false; report(target); if (target == current) updatePlaybackState(); } });
+                player.setOnSeekCompleteListener(ready -> { if (target.player == ready) { target.buffering = false; open(target); report(target); if (target == current) updatePlaybackState(); } });
                 player.setOnErrorListener((failed, what, extra) -> {
                     if (target.player != failed) return true; target.playing = false; target.buffering = false;
                     if (target.pending != null) { target.pending.reject("Audio decoder error " + what + "/" + extra); target.pending = null; }
                     target.failureReason = "decoder"; target.failureMessage = "MediaPlayer:" + what + "/" + extra; target.ready = false; if (inEnvelope(target)) interruptEnvelope(null); if (target == armedTo) disarm("failed"); action("error", target); report(target); return true;
                 });
                 player.setOnInfoListener((p, what, extra) -> { if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) target.buffering = true; else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) target.buffering = false; return false; });
-                player.setOnCompletionListener(complete -> { if (target.player == complete) { target.playing = false; target.ended = true; report(target); endedHandOff(target); } });
+                player.setOnCompletionListener(complete -> { if (target.player == complete) { if (startOver(target)) return; target.playing = false; target.ended = true; report(target); endedHandOff(target); } });
                 player.setDataSource(this, source); player.prepareAsync();
                 audio.postDelayed(() -> { if (target.player == player && target.pending != null) { target.pending.reject("Audio preparation timed out"); target.pending = null; release(target); } }, 25000);
             } catch (Exception error) { if (target.pending != null) { target.pending.reject("Unable to open audio", error); target.pending = null; } release(target); }
@@ -287,6 +287,7 @@ public class AudioPlaybackService extends Service {
                 if (!buffering && target.bufferingAt > 0) { PlaybackDiagnostics.record("stream.buffer.ready", target.trackId, Long.toString(SystemClock.elapsedRealtime() - target.bufferingAt) + "ms", null, null); target.bufferingAt = 0; }
                 target.buffering = buffering;
                 if (state == Player.STATE_READY) { target.ready = true; volume(target); if (target.pending != null) { target.pending.resolve(); target.pending = null; } }
+                if (state == Player.STATE_ENDED && startOver(target)) return;
                 if (state == Player.STATE_ENDED) { target.ended = true; target.playing = false; if (!target.offline) MusicCache.get(AudioPlaybackService.this).listened(target.trackId, target.sourceUri); }
                 report(target);
                 if (state == Player.STATE_ENDED) endedHandOff(target);
@@ -325,7 +326,7 @@ public class AudioPlaybackService extends Service {
                 if (target.stream == stream) PlaybackDiagnostics.record("stream.audio.underrun", target.trackId, Long.toString(elapsedSinceLastFeedMs) + "ms", ((PowerManager)getSystemService(POWER_SERVICE)).isInteractive() ? "screen-on" : "screen-off", null);
             }
         });
-        stream.setMediaItem(MediaItem.fromUri(uri)); stream.prepare();
+        stream.setMediaItem(MediaItem.fromUri(uri)); if (cuts(target).start() > 0) stream.seekTo((long)(cuts(target).start() * 1000)); stream.prepare();
         audio.postDelayed(() -> { if (target.stream == stream && target.pending != null) { target.pending.reject("Stream preparation timed out"); target.pending = null; release(target); } }, 30000);
     }
     public void command(JSObject options) {
@@ -335,7 +336,7 @@ public class AudioPlaybackService extends Service {
             try {
                 if ("ack".equals(command)) ackedDecision = Math.max(ackedDecision, options.optInt("id", 0));
                 else if ("queue".equals(command)) setQueue(options);
-                else if ("cuts".equals(command)) { String track = options.optString("trackId"); setCuts(track, options.optJSONArray("cuts")); if (current.trackId.equals(track)) { updateMetadata(); updateNotification(); } wakePulse(); }
+                else if ("cuts".equals(command)) { String track = options.optString("trackId"); setCuts(track, options.optJSONArray("cuts")); for (Slot slot : new Slot[] { a, b }) if (slot.trackId.equals(track)) applyLoop(slot); if (current.trackId.equals(track)) { updateMetadata(); updateNotification(); } wakePulse(); }
                 else if ("start".equals(command)) { if (target == armedTo) disarm("start"); if (inEnvelope(target)) interruptEnvelope(target); start(target, options.optDouble("position", 0)); }
                 else if ("arm".equals(command)) arm(target, options);
                 else if ("disarm".equals(command)) disarm("js");
@@ -413,18 +414,36 @@ public class AudioPlaybackService extends Service {
         if (!target.offline && uri.startsWith("https://")) MusicCache.get(this).stream(id, uri);
         return true;
     }
+    /** Seconds the jump over a cut is made ahead of it: the players need a moment to react. */
+    private static final double EARLY = .015;
+    /** MediaPlayer goes on playing from the old place until a seek is done: it is silent meanwhile. */
+    private void close(Slot target) {
+        if (target.player == null) return;
+        int closing = ++target.closing; target.closed = true; volume(target);
+        audio.postDelayed(() -> { if (target.closing == closing) open(target); }, 3000);
+    }
+    private void open(Slot target) { if (!target.closed) return; target.closing++; target.closed = false; volume(target); }
+    /** The players repeat a track from the first second of the file, also when that is cut out: such a track is started over here. */
+    private boolean loopsHere(Slot target) { return target.loop && cuts(target).start() > 0; }
+    private boolean startOver(Slot target) {
+        if (!target.loop) return false;
+        seek(target, cuts(target).start());
+        if (target.stream != null) target.stream.play(); else if (target.player != null && target.ready) target.player.start();
+        target.playing = true; return true;
+    }
     /** Leaves a cut the playing track has run into; a cut up to the end finishes the track. */
     private void checkCuts(Slot target) {
         Cuts value = cuts(target);
         if (value.isEmpty() || !target.ready || !target.playing || target.ended || target.buffering) return;
-        double position = position(target), next = value.land(position);
-        if (next == position) return;
+        double position = position(target) + EARLY * target.rate, next = value.land(position);
+        // What is left of a cut after an inexact seek is not worth another one.
+        if (next - position < .05) return;
         if (next < Cuts.FOREVER) { seek(target, next); return; }
-        if (target.loop) { seek(target, value.start()); return; }
+        if (startOver(target)) return;
         pause(target); target.ended = true; report(target); updateNotification(); endedHandOff(target);
     }
     private double cutAhead(Slot target) { return target.playing && !target.buffering ? cuts(target).ahead(position(target)) / Math.max(.25, target.rate) : Double.NaN; }
-    private void seek(Slot target, double position) { position = cuts(target).land(position); if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); lastNotification = 0; wakePulse(); } }
+    private void seek(Slot target, double position) { position = cuts(target).land(position); if (target == current && !target.offline && target.sourceUri.startsWith("https://")) MusicCache.get(this).stream(target.trackId, target.sourceUri); if (target.ready) { long length = duration(target), milliseconds = Math.max(0, length > 0 ? Math.min(length, (long)(position * 1000)) : (long)(position * 1000)); target.buffering = true; if (target.stream != null) { PlaybackDiagnostics.record("seek", target.trackId, (milliseconds / 1000) + "s", null, null); target.stream.seekTo(milliseconds); target.buffering = target.stream.getPlaybackState() == Player.STATE_BUFFERING; } else if (target.player != null) { if (!cuts(target).isEmpty()) close(target); if (Build.VERSION.SDK_INT >= 26) target.player.seekTo(milliseconds, MediaPlayer.SEEK_CLOSEST); else target.player.seekTo((int)milliseconds); } target.ended = false; report(target); lastNotification = 0; wakePulse(); } }
     private void pause(Slot target) {
         // The player is asked directly: a stale flag must not leave audio running after a pause.
         try { if (target.stream != null) target.stream.pause(); else if (target.player != null && target.ready && target.player.isPlaying()) target.player.pause(); } catch (Exception ignored) { /* Released or failed player. */ }
@@ -470,7 +489,7 @@ public class AudioPlaybackService extends Service {
         from.fade = 1; volume(from);
         if (to != null) { to.fade = 1; volume(to); recordGain("gain.settled", to); }
     }
-    private float playerGain(Slot target) { return target.gain * target.fade * duck * Math.min(1, target.boost); }
+    private float playerGain(Slot target) { return target.closed ? 0 : target.gain * target.fade * duck * Math.min(1, target.boost); }
     private void volume(Slot target) {
         float gain = playerGain(target);
         if (target.stream != null) target.stream.setVolume(gain);
@@ -488,8 +507,8 @@ public class AudioPlaybackService extends Service {
     }
     private void applyLoop(Slot target) {
         try {
-            if (target.stream != null) target.stream.setRepeatMode(target.loop ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
-            else if (target.player != null && target.ready) target.player.setLooping(target.loop);
+            if (target.stream != null) target.stream.setRepeatMode(target.loop && !loopsHere(target) ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+            else if (target.player != null && target.ready) target.player.setLooping(target.loop && !loopsHere(target));
         } catch (RuntimeException ignored) { /* A released player cannot loop. */ }
     }
     private void applyProcessing(Slot target) {
@@ -522,7 +541,7 @@ public class AudioPlaybackService extends Service {
         if (inEnvelope(target)) interruptEnvelope(null);
         if (target == armedFrom || target == armedTo) disarm("release");
         if (target.pending != null) { target.pending.reject("Audio preparation superseded"); target.pending = null; }
-        target.effects.release(); target.tone = null;
+        target.effects.release(); target.tone = null; target.closed = false; target.closing++;
         if (target.player != null) { target.player.release(); target.player = null; }
         if (target.stream != null) { target.stream.release(); target.stream = null; }
         if (target.loudness != null) { target.loudness.release(); target.loudness = null; }

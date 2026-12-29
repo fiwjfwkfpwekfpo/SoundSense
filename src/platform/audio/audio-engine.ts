@@ -46,6 +46,8 @@ const DECISION_STALE_MS = 2000;
 const IDLE_MS = 10_000;
 /** A jump over a cut fades out and in for this long, so that it does not click. */
 const SPLICE = .02;
+/** The end of a kept part is scheduled this many seconds before it is heard. */
+const MUTE_AHEAD = .5;
 type Resolve = (track: Track, signal?: AbortSignal, load?: Operation) => Promise<string | AudioStream>;
 const streamValue = (value: string | AudioStream): AudioStream => typeof value === 'string' ? { uri: value } : value;
 export function createAudioEngine(resolve: Resolve, options: EngineOptions = {}): AudioEngine {
@@ -171,27 +173,37 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
     const media = new Audio(); media.preload = 'auto'; media.crossOrigin = 'anonymous';
     const source = context.createMediaElementSource(media), volume = context.createGain(), splice = context.createGain(), gain = context.createGain();
     source.connect(volume); const tone = createToneStage(context, volume, splice); splice.connect(gain); gain.connect(master); gain.gain.value = 0;
-    return { media, source, volume, splice, finished: false, cutTimer: undefined as ReturnType<typeof setTimeout> | undefined, gain, tone, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, stretch: 1, bass: undefined as MixSlot['bass'], trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
+    return { media, source, volume, splice, finished: false, loop: false, cutTimer: undefined as ReturnType<typeof setTimeout> | undefined, gain, tone, shifter: undefined as AudioWorkletNode | undefined, shift: 1, rate: 1, stretch: 1, bass: undefined as MixSlot['bass'], trackId: '', generation: 0, waiting: false, resolving: undefined as AbortController | undefined, hls: undefined as import('hls.js').default | undefined };
   };
   const slots = { a: make(), b: make() };
   const cuts = new Map<string, Cuts>(), cutsIn = (slot: AudioSlot) => cuts.get(slots[slot].trackId) ?? [];
   function level(slot: AudioSlot, value: number, seconds: number) { const gain = slots[slot].splice.gain, now = context.currentTime; gain.cancelScheduledValues(now); gain.setValueAtTime(seconds ? 1 - value : value, now); if (seconds) gain.linearRampToValueAtTime(value, now + seconds); }
+  /** Seeking again to where a track already waits would only delay it. */
+  const place = (media: HTMLMediaElement, position: number) => { if (Math.abs(media.currentTime - position) > .001) media.currentTime = position; };
   function leaveCut(slot: AudioSlot) { const target = slots[slot]; clearTimeout(target.cutTimer); target.cutTimer = undefined; target.finished = false; if (cutsIn(slot).length) level(slot, 1, 0); }
+  /** The browser starts a repeated track over from the first second of the file, also when that is cut out: such a track is started over here. */
+  function applyLoop(slot: AudioSlot) { const target = slots[slot]; target.media.loop = target.loop && !firstSecond(cutsIn(slot)); }
+  function jump(slot: AudioSlot, position: number) {
+    const target = slots[slot], { media, generation } = target; media.currentTime = position;
+    if (media.paused) void media.play().catch(() => {});
+    media.addEventListener('seeked', () => { if (generation !== target.generation || target.finished) return; level(slot, 1, SPLICE); watchCuts(slot); }, { once: true });
+  }
   /** Waits for the next cut of the playing track and jumps over it. */
   function watchCuts(slot: AudioSlot) {
     const target = slots[slot], { media } = target; clearTimeout(target.cutTimer); target.cutTimer = undefined;
     if (media.paused || target.finished || disposed) return;
-    const next = cutsIn(slot).find(cut => cut[1] > media.currentTime + .001); if (!next) return;
-    const ahead = (next[0] - SPLICE - media.currentTime) / Math.max(.25, media.playbackRate);
-    if (ahead > .002) { target.cutTimer = setTimeout(() => watchCuts(slot), Math.min(1000, ahead * 1000)); return; }
-    level(slot, 0, SPLICE);
+    const over = target.loop && !media.loop && Number.isFinite(media.duration) ? [media.duration, FOREVER] as const : undefined;
+    const next = cutsIn(slot).find(cut => cut[1] > media.currentTime + .001) ?? over; if (!next) return;
+    const ahead = (next[0] - media.currentTime) / Math.max(.25, media.playbackRate);
+    if (ahead > MUTE_AHEAD) { target.cutTimer = setTimeout(() => watchCuts(slot), Math.min(1000, (ahead - MUTE_AHEAD / 2) * 1000)); return; }
+    // The sound is closed by the audio clock, so a busy page cannot let the cut part through.
+    const gain = target.splice.gain, now = context.currentTime, close = now + Math.max(0, ahead - SPLICE);
+    gain.cancelScheduledValues(now); gain.setValueAtTime(1, now); gain.setValueAtTime(1, close); gain.linearRampToValueAtTime(0, close + SPLICE);
     target.cutTimer = setTimeout(() => {
       const end = next[1] >= FOREVER;
-      if (end && !media.loop) { target.finished = true; media.pause(); return; }
-      media.currentTime = end ? firstSecond(cutsIn(slot)) : next[1];
-      const generation = target.generation;
-      media.addEventListener('seeked', () => { if (generation !== target.generation || target.finished) return; level(slot, 1, SPLICE); watchCuts(slot); }, { once: true });
-    }, SPLICE * 1000);
+      if (end && !target.loop) { target.finished = true; media.pause(); return; }
+      jump(slot, end ? firstSecond(cutsIn(slot)) : next[1]);
+    }, Math.max(0, ahead) * 1000);
   }
   let endMix: (() => void) | undefined, mixed: AudioSlot | undefined;
   const leaveMix = (slot: AudioSlot) => { endMix?.(); endMix = undefined; setStretch(slots[slot], 1); clearBass(slots[slot], context.currentTime); };
@@ -199,6 +211,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   for (const slot of ['a', 'b'] as const) {
     const { media } = slots[slot];
     media.addEventListener('waiting', () => slots[slot].waiting = true); media.addEventListener('playing', () => slots[slot].waiting = false);
+    media.addEventListener('ended', () => { if (!slots[slot].loop || !media.ended) return; clearTimeout(slots[slot].cutTimer); level(slot, 0, 0); jump(slot, firstSecond(cutsIn(slot))); });
     media.addEventListener('error', () => { if (media.currentSrc) for (const listener of listeners) listener({ type: 'error', slot }); });
   }
   return {
@@ -212,7 +225,9 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       // Desktop: streams that need headers (User-Agent…) go through ss-media://stream, which <audio> can read.
       const url = desktop && /^https:/.test(uri) ? desktopMediaUrl(uri, headers, desktop.cache ? track.id : undefined) : await mediaUrl(uri);
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
-      leaveCut(slot); target.trackId = track.id;
+      leaveCut(slot); target.trackId = track.id; applyLoop(slot);
+      // A trimmed track waits at its first heard second, so nothing before it is loaded or played.
+      const opening = firstSecond(cutsIn(slot));
       const hlsStream = /\.m3u8(?:\?|$)/i.test(url);
       const source = { ...(load ? { run: load.run } : {}), trackId: track.id, provider: provider ?? 'unknown',
         delivery: uri.startsWith('ss-media:') ? 'cache' : uri.startsWith('file:') ? 'file' : hlsStream ? 'hls' : 'stream', outputSampleRate: context.sampleRate };
@@ -222,7 +237,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       const Hls = hlsStream && (desktop || !nativeHls) ? (await import('hls.js')).default : undefined;
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
       if (Hls?.isSupported()) {
-        const player = target.hls = new Hls({ maxBufferLength: 12, maxMaxBufferLength: 30, xhrSetup(xhr) { for (const [key, value] of Object.entries(headers ?? {})) if (!/^(user-agent|origin|referer)$/i.test(key)) xhr.setRequestHeader(key, value); } });
+        const player = target.hls = new Hls({ startPosition: opening || -1, maxBufferLength: 12, maxMaxBufferLength: 30, xhrSetup(xhr) { for (const [key, value] of Object.entries(headers ?? {})) if (!/^(user-agent|origin|referer)$/i.test(key)) xhr.setRequestHeader(key, value); } });
         if (diagnostics) {
           let bitrate: number | null = null, measured = false, audioOnly = true;
           let format: { codec: string | null; channels: number | null; sampleRate: number | null } | undefined;
@@ -262,6 +277,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
         if (target.media.readyState >= 1) finish();
       });
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
+      if (opening) target.media.currentTime = opening;
       target.waiting = false;
       if (diagnostics && hlsStream && !target.hls) diagnostics.record('audio', 'stream.format.unavailable', { ...source, reason: 'native-hls' });
       if (diagnostics && !hlsStream) {
@@ -272,11 +288,11 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       await readyOutput;
       if (token !== target.generation) throw new DOMException('Superseded', 'AbortError');
     },
-    start(slot, position) { const target = slots[slot]; clearTimeout(idleTimer); meter(slot); void context.resume(); leaveCut(slot); target.media.currentTime = landing(cutsIn(slot), position); void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); watchCuts(slot); },
+    start(slot, position) { const target = slots[slot]; clearTimeout(idleTimer); meter(slot); void context.resume(); leaveCut(slot); place(target.media, landing(cutsIn(slot), position)); void target.media.play().catch(() => { for (const listener of listeners) listener({ type: 'error', slot }); }); watchCuts(slot); },
     pause(slot) { slots[slot].media.pause(); leaveCut(slot); if (monitored === slot) meter(); idle(); }, stop(slot) { idle(); if (monitored === slot) meter(); else if (overlapping === slot) meter(monitored); const target = slots[slot]; if (mixed === slot) { endMix?.(); mixed = undefined; } target.generation++; target.resolving?.abort(); target.media.pause(); leaveCut(slot); target.hls?.destroy(); target.hls = undefined; target.media.removeAttribute('src'); target.media.load(); },
     seek(slot, position) { const media = slots[slot].media; if (media.readyState < 1) return; leaveCut(slot); media.currentTime = landing(cutsIn(slot), position); watchCuts(slot); },
-    cuts(trackId, value) { if (value.length) cuts.set(trackId, value); else cuts.delete(trackId); for (const slot of ['a', 'b'] as const) if (slots[slot].trackId === trackId) { leaveCut(slot); if (!value.length) level(slot, 1, 0); watchCuts(slot); } },
-    loop(slot, enabled) { slots[slot].media.loop = enabled; },
+    cuts(trackId, value) { if (value.length) cuts.set(trackId, value); else cuts.delete(trackId); for (const slot of ['a', 'b'] as const) if (slots[slot].trackId === trackId) { leaveCut(slot); applyLoop(slot); if (!value.length) level(slot, 1, 0); watchCuts(slot); } },
+    loop(slot, enabled) { const target = slots[slot]; if (target.loop === enabled) return; target.loop = enabled; applyLoop(slot); if (!target.finished) { leaveCut(slot); watchCuts(slot); } },
     gain(slot, value) { clearBass(slots[slot], context.currentTime); const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(Math.max(0, Math.min(1, value)), context.currentTime); },
     fadeOut(slot, seconds) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueAtTime(gain.value, context.currentTime); gain.linearRampToValueAtTime(0, context.currentTime + seconds); },
     mix(from, to, mix) {
@@ -284,7 +300,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
       endMix = startMix(context, master, slots[from], slots[to], mix, position => { this.start(to, position); meter(to, from); }, (event, detail) => diagnostics?.record('audio', event, detail));
     },
     crossfade(from, to, seconds, position, overlap = { duration: seconds, fadeOut: seconds, fadeIn: seconds }) { leaveMix(from); leaveMix(to); this.start(to, position); meter(to, from); const fromCurve = new Float32Array(256), toCurve = new Float32Array(256); for (let index = 0; index < 256; index++) { const gain = overlapGains(index / 255 * seconds, overlap); fromCurve[index] = gain.from; toCurve[index] = gain.to; } for (const [slot, curve] of [[from, fromCurve], [to, toCurve]] as const) { const gain = slots[slot].gain.gain; gain.cancelScheduledValues(context.currentTime); gain.setValueCurveAtTime(curve, context.currentTime, seconds); } },
-    clock(slot) { const target = slots[slot], media = target.media; return { position: media.currentTime, playing: !media.paused, ended: media.ended || target.finished, buffering: target.waiting || media.readyState < 3, rate: media.playbackRate }; },
+    clock(slot) { const target = slots[slot], media = target.media; return { position: media.currentTime, playing: !media.paused, ended: media.ended && !target.loop || target.finished, buffering: target.waiting || media.readyState < 3, rate: media.playbackRate }; },
     processing(slot, values) {
       const target = slots[slot], plan = playbackPlan(processingRate(values), processingPitch(values));
       target.rate = plan.rate; setStretch(target, target.stretch); target.media.preservesPitch = plan.preservesPitch;
