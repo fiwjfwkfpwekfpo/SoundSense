@@ -111,6 +111,8 @@ export class SourceRegistry extends Registry<SourceProvider> {
     if (usable.length !== candidates.length && usable.length) this.events.emit('source:resolve', { trackId: track.id, attemptId, provider: candidates.filter(provider => !usable.includes(provider)).map(provider => provider.id).join(','), outcome: 'unmatched', ms: 0, code: 'SKIPPED_REMEMBERED' });
     let failure: { reason: PlaybackFailureReason; provider: string; message?: string; status?: number; code?: string } | undefined;
     const failedFamilies = new Set<string>();
+    // An account that is not connected says nothing about the network; any answer of a service does.
+    let answered = false, offline: typeof failure;
     for (const provider of ordered) {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       if (provider.streamFamily && failedFamilies.has(provider.streamFamily)) continue;
@@ -124,6 +126,7 @@ export class SourceRegistry extends Registry<SourceProvider> {
         this.events.emit('source:resolve', { trackId: track.id, attemptId, provider: provider.id, outcome: stream ? 'selected' : 'unmatched', ms: Math.round(performance.now() - started), ...(!stream ? { code: 'NO_MATCHING_RECORDING' } : {}) });
         if (stream && log) { log.source = provider.id; log.record('ok', { source: provider.id, ms: Math.round(performance.now() - started), from: provider.id === 'local' ? 'local' : 'network', codec: log.format?.codec ?? null, bitrate: log.format?.bitrate ?? null }); }
         else log?.record('failed', { source: provider.id, ms: Math.round(performance.now() - started), code: 'NO_MATCHING_RECORDING', message: 'No matching recording' }, 'warn');
+        if (!stream) answered = true;
         if (stream) own?.record('ready', { source: provider.id, ms: own.ms() });
         if (stream) return { ...stream, ...(provider.id !== preferred ? { switchedFrom: preferred } : {}) };
       } catch (error) {
@@ -137,8 +140,10 @@ export class SourceRegistry extends Registry<SourceProvider> {
         // A preview/DRM restriction of an alternative must not overwrite the
         // actual failure of the track's original service.
         if (!failure || provider.id === preferred) failure = failed;
+        if (reason === 'network' || reason === 'timeout') offline ??= failed; else if (reason !== 'auth' || failed.status) answered = true;
       }
     }
+    if (offline && !answered) failure = offline;
     if (own) gaveUp(own, failure ?? { message: 'No playable stream' }, 'warn');
     return { source: null, ...failure };
   }

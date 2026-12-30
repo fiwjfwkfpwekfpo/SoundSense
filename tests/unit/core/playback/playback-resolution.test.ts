@@ -6,7 +6,7 @@ import { catalogueTrack } from '../../../../src/core/providers/music-service';
 import { sameRecording, samePlaybackRecording } from '../../../../src/core/importing/matching';
 import { createYandex } from '../../../../src/core/providers/services/yandex';
 import { HttpFailure } from '../../../../src/core/system/http';
-import { PlaybackFailure } from '../../../../src/core/audio/audio-engine';
+import { PlaybackFailure, playbackFailureReason } from '../../../../src/core/audio/audio-engine';
 import type { CoreEvents } from '../../../../src/core/events';
 import type { SourceProvider } from '../../../../src/core/registries';
 
@@ -24,6 +24,16 @@ it('keeps the original service error and its HTTP status instead of blaming a pr
   expect(events.map(e => e.outcome)).toEqual(['failed', 'failed', 'unmatched']);
   expect(events[0]).toMatchObject({ provider: 'ya', status: 404, message: 'HTTP 404' });
   expect(new Set(events.map(e => e.attemptId)).size).toBe(1);
+});
+it('blames the network, not the account that is not connected, when no service could be reached', async () => {
+  const lost = async () => { throw Object.assign(new Error('Unable to resolve host "api.test": No address associated with hostname'), { code: 'UnknownHostException' }); }, signedOut = async () => { throw Object.assign(new Error('auth'), { kind: 'auth' }); };
+  const reason = async (sc: SourceProvider['resolveStream'], yt: SourceProvider['resolveStream']) => { const runtime = createExtensions(); runtime.sources.register(provider('ya', signedOut)); runtime.sources.register(provider('sc', sc)); runtime.sources.register(provider('yt', yt)); return (await runtime.sources.resolve(original)).reason; };
+  expect(await reason(lost, lost)).toBe('network');
+  // One of them answered, so the connection works.
+  expect(await reason(async () => null, lost)).toBe('auth'); expect(await reason(async () => { throw new PlaybackFailure('preview', 'Preview'); }, lost)).toBe('auth');
+});
+it.each([['UnknownHostException', 'Unable to resolve host "x"'], ['IOException', 'unexpected end of stream on null'], ['', 'net::ERR_INTERNET_DISCONNECTED'], ['ECONNRESET', 'read ECONNRESET']])('takes %s %s for a network failure', (code, message) => {
+  expect(playbackFailureReason(Object.assign(new Error(message), { code }))).toBe('network');
 });
 it('does not contact metadata-only services or the local source while resolving an online track', async () => {
   const runtime = createExtensions(), resolve = vi.fn(async () => null);

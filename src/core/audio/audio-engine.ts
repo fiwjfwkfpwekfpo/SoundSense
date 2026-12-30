@@ -5,10 +5,12 @@ import type { Overlap } from './crossfade';
 export class PlaybackFailure extends Error {
   constructor(readonly reason: PlaybackFailureReason, message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'PlaybackFailure'; }
 }
+/** Codes of a request that never reached the server: Java's and Node's. */
+const OFFLINE = /^(UnknownHost|NoRouteToHost|Connect|Socket|SSL\w*)Exception$|^(ENOTFOUND|EAI_AGAIN|ECONN\w+|ENETUNREACH|EHOSTUNREACH|EPIPE)$/;
 export function playbackFailureReason(error: unknown): PlaybackFailureReason {
   if (error instanceof PlaybackFailure) return error.reason;
   const value = error && typeof error === 'object' ? error as Record<string, unknown> : {}, status = Number(value.status ?? /^HTTP_(\d+)$/.exec(String(value.code))?.[1]), message = String(value.message ?? error);
-  return value.kind === 'auth' || value.kind === 'expired' ? 'auth' : value.kind === 'region' || status === 451 ? 'region' : status === 401 || status === 403 ? 'auth' : value.kind === 'not_found' || status === 404 ? 'unavailable' : /timed?\s*out|timeout/i.test(message) ? 'timeout' : /drm|widevine|fairplay/i.test(message) ? 'protected' : /network|fetch|connection|http/i.test(message) ? 'network' : /content:|file|permission/i.test(message) ? 'file' : 'decoder';
+  return value.kind === 'auth' || value.kind === 'expired' ? 'auth' : value.kind === 'region' || status === 451 ? 'region' : status === 401 || status === 403 ? 'auth' : value.kind === 'not_found' || status === 404 ? 'unavailable' : /timed?\s*out|timeout/i.test(message) ? 'timeout' : /drm|widevine|fairplay/i.test(message) ? 'protected' : /network|fetch|connection|http|net::|socket|resolve host|end of stream/i.test(message) || OFFLINE.test(String(value.code)) ? 'network' : /content:|file|permission/i.test(message) ? 'file' : 'decoder';
 }
 export type AudioSlot = 'a' | 'b';
 export interface AudioStream { uri: string; provider?: string; headers?: Readonly<Record<string, string>> }
