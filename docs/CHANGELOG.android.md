@@ -7,6 +7,9 @@
 - Исправлено переключение треков, если очередь поменять прямо перед ним. <!-- en: Fixed track changes when the queue is edited right before them. -->
 - Исправлена кнопка «Дальше» в конце очереди: прежний трек больше не доигрывает. <!-- en: Fixed the Next button at the end of the queue: the old track no longer plays on. -->
 - Исправлено включение с наушников: играет показанный трек, а не удалённый из очереди. <!-- en: Fixed playing from the headset: the shown track plays, not one removed from the queue. -->
+- Исправлена очередь при выключенном экране: не останавливается, если трек не загрузился. <!-- en: Fixed the queue with the screen off: it no longer stops when a track cannot be loaded. -->
+- Исправлено включение с наушников сразу после запуска приложения. <!-- en: Fixed playing from the headset right after the app is opened. -->
+- Исправлено сообщение «требуется вход», когда на самом деле нет сети. <!-- en: Fixed the "sign in" message shown when there is simply no connection. -->
 - Исправлены загрузки, которые зависали после обрыва сети. <!-- en: Fixed downloads that got stuck after a lost connection. -->
 - Оптимизировано воспроизведение: меньше нагрузка на процессор. <!-- en: Optimized playback: less load on the processor. -->
 
