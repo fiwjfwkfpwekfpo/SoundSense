@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, protocol, session, shell, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, protocol, screen, session, shell, Tray, utilityProcess } from 'electron';
 import { existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { readFile } from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { appPaths } from './storage/paths.mjs';
 import { createStateStore } from './storage/state.mjs';
 import { createSecrets } from './storage/secrets.mjs';
+import { createWindowState } from './storage/window-state.mjs';
 import { createHttp } from './system/http.mjs';
 import { createFiles } from './storage/files.mjs';
 import { mediaHandler } from './media/media.mjs';
@@ -198,9 +199,17 @@ function hideToTray(labels) {
   }
   window.hide();
 }
+/** A page that crashed is opened again; one that keeps crashing is left alone. */
+let crashedAt = 0;
+function pageGone({ reason }) {
+  if (reason === 'clean-exit' || closing || quitting) return;
+  log('page gone', reason); const again = Date.now() - crashedAt < 60_000; crashedAt = Date.now();
+  if (!again) window?.webContents.reload();
+}
 function createWindow() {
+  const placement = createWindowState(paths, () => screen.getAllDisplays().map(display => display.workArea));
   window = new BrowserWindow({
-    width: 460, height: 900,
+    ...placement.bounds(),
     // Small minimums: a tiling compositor (Hyprland) ignores them, and Chromium then lays the page out
     // at the minimum size and crops it — the bottom (player bar, controls) disappears.
     minWidth: 320, minHeight: 360,
@@ -211,7 +220,8 @@ function createWindow() {
       // minimised window must keep them running at full rate.
       backgroundThrottling: false },
   });
-  window.setMenu(null);
+  window.setMenu(null); placement.follow(window);
+  window.webContents.on('render-process-gone', (_event, details) => pageGone(details));
   window.once('ready-to-show', () => window.show());
   // Navigation stays inside the app; links to the web open in the system browser.
   window.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
