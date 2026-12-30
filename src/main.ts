@@ -62,6 +62,8 @@ import { createYandex } from './core/providers/services/yandex';
 import { createYouTube } from './core/providers/services/youtube';
 import { createApple, createDeezer, createSpotify } from './core/providers/catalogues';
 import type { MusicService } from './core/providers/music-service';
+import { createLinkSearch } from './core/providers/link-search';
+import { matchTrack } from './core/importing/matching';
 
 // Finish evaluating the entry before optional chunks import its shared modules.
 async function start() {
@@ -105,7 +107,12 @@ async function start() {
       getTrack: (link, signal) => link.source === 'sc' ? sc.fromLink(link, signal) : service(link.source).getTrack(link.id, signal), getCollection: (link, signal) => extensions.imports.load(link, signal),
       inspect: (source, link, signal) => extensions.imports.inspect(source, link, signal),
       async authorize(source) { if (source !== 'ya') throw new ImportFailure('auth'); await account.api.login(); const profile = await ya.account(); await account.identify(profile.uid, profile.name); },
-      find: (original, signal) => sc.search(`${original.artist} ${original.title}`, signal),
+      async find(original, signal) {
+        const query = `${original.artist} ${original.title}`, found = await sc.search(query, signal);
+        if (matchTrack(original, found.map(track => ({ id: track.id, title: track.title, artist: track.artist.name, duration: track.duration }))).kind === 'confident') return found;
+        // Much of what labels publish is not on SoundCloud.
+        return [...found, ...await youtube.music.search!(query, signal).then(result => result.tracks, () => [])];
+      },
     }, storage);
     const unregisterCoreProviders = registerProviders(extensions, library, imports, services, http);
     if (storage) extensions.sources.remember(storage);
@@ -182,7 +189,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, trims, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, trims, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: createLinkSearch(extensions.sources, imports, extensions.imports, library), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {

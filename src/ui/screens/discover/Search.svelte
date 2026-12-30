@@ -11,6 +11,7 @@
   import Select from '../../components/common/Select.svelte';
   import YandexAccount from '../../settings/YandexAccount.svelte';
   import { primaryArtist } from '../../../core/library/artists';
+  import { extractMusicLink } from '../../../core/providers/links';
   import SkeletonRows from '../../components/common/SkeletonRows.svelte';
   import MediaCard from '../../components/library/MediaCard.svelte';
   const ui = useModel();
@@ -25,14 +26,18 @@
   let loading = $state(false); let delayed = $state(false); let failed = $state(false); let retry = $state(0);
   $effect(() => { if (!loading || results[type].length) { delayed = false; return; } const timer = setTimeout(() => delayed = true, 150); return () => clearTimeout(timer); });
   // Tracks and artists come in one answer, playlists are a separate request.
-  let requested = $derived<SearchFilters['type']>(type === 'playlists' ? 'playlists' : 'tracks');
+  let link = $derived(!!extractMusicLink(query));
+  let requested = $derived<SearchFilters['type']>(type === 'playlists' && !link ? 'playlists' : 'tracks');
   $effect(() => {
     void retry; failed = false;
     const filters = { source, type: requested };
     if (!query.trim()) { results = { tracks: [], artists: [], playlists: [] }; loading = false; return; }
     const controller = new AbortController(); loading = true; results = { tracks: [], artists: [], playlists: [] };
     const delay = setTimeout(() => { void ui.api.search.search(query, filters, controller.signal, value => { if (!controller.signal.aborted) results = value; }).then(value => {
-      if (!controller.signal.aborted) { results = value; loading = false; }
+      if (controller.signal.aborted) return;
+      results = value; loading = false;
+      // What an address leads to decides the tab.
+      if (link && !value[type].length) type = value.playlists.length ? 'playlists' : 'tracks';
     }).catch(() => { if (!controller.signal.aborted) { loading = false; failed = true; } }); }, 220);
     return () => { clearTimeout(delay); controller.abort(); };
   });
