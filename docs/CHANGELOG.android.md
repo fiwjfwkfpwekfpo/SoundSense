@@ -1,5 +1,14 @@
 # Изменения SoundSense для Android
 
+## Следующая версия
+
+- Добавлена резервная копия библиотеки: повреждённая восстанавливается сама. <!-- en: Added a backup of the library: a damaged one is restored by itself. -->
+- Исправлено самовольное включение музыки после звонка или голосового сообщения. <!-- en: Fixed music starting by itself after a call or a voice message. -->
+- Исправлены треки SoundCloud, которые автор перезалил: снова играют. <!-- en: Fixed SoundCloud tracks re-uploaded by their author: they play again. -->
+- Исправлен импорт: после ошибки сети продолжается с того же места. <!-- en: Fixed import: after a network error it goes on from the same place. -->
+- Исправлены рекомендации после обрыва сети. <!-- en: Fixed recommendations after a lost connection. -->
+- Исправлены тексты: эмодзи показываются, а сбой сети больше не считается отсутствием текста. <!-- en: Fixed lyrics: emoji are shown, and a network error no longer counts as missing lyrics. -->
+
 ## 1.10.0 — 30 декабря 2026
 
 - Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть. <!-- en: Added undo: an unliked track or one removed from a playlist or the queue can be put back. -->

@@ -1,5 +1,18 @@
 # Изменения SoundSense для ПК
 
+## Следующая версия
+
+- Добавлено управление с клавиатуры: пауза, перемотка, треки, громкость, лайк и поиск (Ctrl + F). <!-- en: Added keyboard control: pause, seeking, tracks, volume, like and search (Ctrl + F). -->
+- Добавлена резервная копия библиотеки: повреждённая восстанавливается сама. <!-- en: Added a backup of the library: a damaged one is restored by itself. -->
+- Добавлено меню трека по правому клику. <!-- en: Added the track menu on right click. -->
+- Обновлено окно: помнит свой размер. <!-- en: Updated the window: it remembers its size. -->
+- Исправлено зависание трека после долгого обрыва сети. <!-- en: Fixed a track freezing after a long loss of connection. -->
+- Исправлено пустое окно после сбоя: приложение открывается заново само. <!-- en: Fixed an empty window after a crash: the app opens again by itself. -->
+- Исправлены треки SoundCloud, которые автор перезалил: снова играют. <!-- en: Fixed SoundCloud tracks re-uploaded by their author: they play again. -->
+- Исправлен импорт: после ошибки сети продолжается с того же места. <!-- en: Fixed import: after a network error it goes on from the same place. -->
+- Исправлены рекомендации после обрыва сети. <!-- en: Fixed recommendations after a lost connection. -->
+- Исправлены тексты: эмодзи показываются, а сбой сети больше не считается отсутствием текста. <!-- en: Fixed lyrics: emoji are shown, and a network error no longer counts as missing lyrics. -->
+
 ## 1.10.0 — 30 декабря 2026
 
 - Добавлена отмена: снятый лайк или убранный из плейлиста и очереди трек можно вернуть. <!-- en: Added undo: an unliked track or one removed from a playlist or the queue can be put back. -->
