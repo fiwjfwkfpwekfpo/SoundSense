@@ -47,8 +47,10 @@ const DECISION_STALE_MS = 2000;
 const IDLE_MS = 10_000;
 /** A jump over a cut fades out and in for this long, so that it does not click. */
 const SPLICE = .02;
-/** The end of a kept part is scheduled this many seconds before it is heard. */
-const MUTE_AHEAD = .5;
+/** The end of a kept part is scheduled this many seconds before it is heard, so that a page that hangs meanwhile lets nothing through. */
+const MUTE_AHEAD = 5;
+/** From here on the jump itself is timed; until then the end is corrected every so often. */
+const JUMP_AHEAD = .5, CORRECT_MS = 400;
 type Resolve = (track: Track, signal?: AbortSignal, load?: Operation) => Promise<string | AudioStream>;
 const streamValue = (value: string | AudioStream): AudioStream => typeof value === 'string' ? { uri: value } : value;
 export function createAudioEngine(resolve: Resolve, options: EngineOptions = {}): AudioEngine {
@@ -196,10 +198,11 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
     const over = target.loop && !media.loop && Number.isFinite(media.duration) ? [media.duration, FOREVER] as const : undefined;
     const next = cutsIn(slot).find(cut => cut[1] > media.currentTime + .001) ?? over; if (!next) return;
     const ahead = (next[0] - media.currentTime) / Math.max(.25, media.playbackRate);
-    if (ahead > MUTE_AHEAD) { target.cutTimer = setTimeout(() => watchCuts(slot), Math.min(1000, (ahead - MUTE_AHEAD / 2) * 1000)); return; }
-    // The sound is closed by the audio clock, so a busy page cannot let the cut part through.
-    const gain = target.splice.gain, now = context.currentTime, close = now + Math.max(0, ahead - SPLICE);
+    if (ahead > MUTE_AHEAD) { target.cutTimer = setTimeout(() => watchCuts(slot), Math.min(1000, (ahead - MUTE_AHEAD) * 1000 + 1)); return; }
+    // The sound is closed by the audio clock, one buffer early: that clock moves a whole buffer at a time.
+    const gain = target.splice.gain, now = context.currentTime, close = now + Math.max(0, ahead - SPLICE - (context.baseLatency || 0));
     gain.cancelScheduledValues(now); gain.setValueAtTime(1, now); gain.setValueAtTime(1, close); gain.linearRampToValueAtTime(0, close + SPLICE);
+    if (ahead > JUMP_AHEAD) { target.cutTimer = setTimeout(() => watchCuts(slot), Math.min(CORRECT_MS, (ahead - JUMP_AHEAD / 2) * 1000)); return; }
     target.cutTimer = setTimeout(() => {
       const end = next[1] >= FOREVER;
       if (end && !target.loop) { target.finished = true; media.pause(); return; }
@@ -211,7 +214,7 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
   const listeners = new Set<(event: AudioEvent) => void>();
   for (const slot of ['a', 'b'] as const) {
     const { media } = slots[slot];
-    media.addEventListener('waiting', () => slots[slot].waiting = true); media.addEventListener('playing', () => slots[slot].waiting = false);
+    media.addEventListener('waiting', () => slots[slot].waiting = true); media.addEventListener('playing', () => { slots[slot].waiting = false; if (!media.seeking) watchCuts(slot); });
     media.addEventListener('ended', () => { if (!slots[slot].loop || !media.ended) return; clearTimeout(slots[slot].cutTimer); level(slot, 0, 0); jump(slot, firstSecond(cutsIn(slot))); });
     media.addEventListener('error', () => { if (media.currentSrc) for (const listener of listeners) listener({ type: 'error', slot }); });
   }

@@ -7,6 +7,7 @@
 - Добавлено меню трека по правому клику. <!-- en: Added the track menu on right click. -->
 - Обновлено окно: помнит свой размер. <!-- en: Updated the window: it remembers its size. -->
 - Исправлено зависание трека после долгого обрыва сети. <!-- en: Fixed a track freezing after a long loss of connection. -->
+- Исправлен обрезанный трек: вырезанное не слышно, даже если окно подвисло. <!-- en: Fixed trimmed tracks: cut parts stay silent even when the window hangs. -->
 - Исправлено пустое окно после сбоя: приложение открывается заново само. <!-- en: Fixed an empty window after a crash: the app opens again by itself. -->
 - Исправлены треки SoundCloud, которые автор перезалил: снова играют. <!-- en: Fixed SoundCloud tracks re-uploaded by their author: they play again. -->
 - Исправлен импорт: после ошибки сети продолжается с того же места. <!-- en: Fixed import: after a network error it goes on from the same place. -->

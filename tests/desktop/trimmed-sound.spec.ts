@@ -59,8 +59,8 @@ const heard = () => page.evaluate(() => (window as unknown as { heard: [number, 
 test('cut parts are never heard: at the start, in the middle, on the next track and on repeat', async () => {
   await page.locator('[data-testid=player-bar] .art, [data-testid=mini-player] .info').first().click();
   const player = page.getByTestId('player'); await expect(player).toBeVisible();
-  // A busy page must not let anything through either.
-  await page.evaluate(() => { setInterval(() => { const until = performance.now() + 100; while (performance.now() < until); }, 400); });
+  // A busy page must not let anything through either, nor one that hangs for a moment.
+  await page.evaluate(() => { let count = 0; setInterval(() => { const until = performance.now() + (++count % 4 ? 100 : 700); while (performance.now() < until); }, 400); });
   await player.getByRole('button', { name: 'Воспроизвести', exact: true }).first().click();
   await expect.poll(playing, { timeout: 25000 }).toBe('t2');
   const first = await heard(); expect(first.kept).toBeGreaterThan(600); expect(first.cut).toBe(0);
