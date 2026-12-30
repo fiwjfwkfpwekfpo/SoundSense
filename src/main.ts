@@ -181,7 +181,10 @@ async function start() {
       if (state.trackId === lookaheadTrack || state.resolving || !state.playing) return; lookaheadTrack = state.trackId; clearTimeout(lookahead);
       // Lyrics of the playing track are looked up right away, so the lyrics screen opens filled.
       const playing = state.trackId; if (playing) setTimeout(() => { if (player.getSnapshot().trackId === playing && environment.getSnapshot().online) { intros.look(playing); const next = settings.getSnapshot().skipIntro === true ? player.adjacentTrackId?.(1) : undefined; if (next && !intros.has(next)) intros.look(next); } }, 600);
-      lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) links.prepare(track); } }, 5000);
+      lookahead = setTimeout(() => { for (const offset of [2, -1]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track) links.prepare(track); }
+        // Android may freeze this page with the screen off, and its playback service finds only SoundCloud tracks by itself.
+        if (PLATFORM === 'android') for (const offset of [3, 4, 5]) { const id = state.queue[state.currentIndex + offset]?.trackId, track = id ? library.getTrack(id) : undefined; if (track && !track.sources.some(source => source.kind === 'sc')) links.prepare(track); }
+      }, 5000);
     });
     api = { shareLinks: createShareLinks(http, services), async exportTrack(track, send) {
       if (track.playbackHint === 'protected' || track.playbackHint === 'preview') throw Error('Full track unavailable');

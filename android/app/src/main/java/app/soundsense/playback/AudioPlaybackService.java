@@ -381,7 +381,15 @@ public class AudioPlaybackService extends Service {
     }
     private void applyMetadata(org.json.JSONObject metadata) {
         if (metadata == null) return;
-        String id = metadata.optString("trackId"); Slot target = current.trackId.equals(id) ? current : a.trackId.equals(id) ? a : b.trackId.equals(id) ? b : null; if (target == null) return;
+        String id = metadata.optString("trackId"); Slot target = current.trackId.equals(id) ? current : a.trackId.equals(id) ? a : b.trackId.equals(id) ? b : null;
+        if (target == null) {
+            // Nothing has been loaded since the app was opened: the restored track is offered to the headset and the system player.
+            if (id.isEmpty() || !current.trackId.isEmpty() || current.ready || current.stream != null || current.player != null) return;
+            target = current; target.title = metadata.optString("title"); target.artist = metadata.optString("artist");
+        }
+        applyMetadata(target, id, metadata);
+    }
+    private void applyMetadata(Slot target, String id, org.json.JSONObject metadata) {
         target.liked = SessionControls.liked(likes.getString(id, null), metadata.optBoolean("liked"));
         target.hasPrevious = metadata.optBoolean("previous", target.hasPrevious); target.hasNext = metadata.optBoolean("next", target.hasNext);
         if (metadata.has("duration")) target.catalogDurationMs = Math.round(metadata.optDouble("duration") * 1000);
@@ -470,7 +478,7 @@ public class AudioPlaybackService extends Service {
         if (!audible(current) && audible(other)) { PlaybackDiagnostics.record("session.follow", other.trackId, current.trackId, null, null); current = other; updateMetadata(); changed = true; }
         if (changed) updateNotification();
     }
-    private void pauseAll() { interruptEnvelope(null); pause(a); pause(b); updateNotification(); }
+    private void pauseAll() { if (autoStarting) { autoStarting = false; autoRequest++; releaseLock(); } interruptEnvelope(null); pause(a); pause(b); updateNotification(); }
     private boolean inEnvelope(Slot target) { return target == fadingFrom || target == fadingTo; }
     private void envelope(Slot from, Slot to, double seconds) { envelope(from, to, seconds, seconds, seconds); }
     private void envelope(Slot from, Slot to, double seconds, double fadeOut, double fadeIn) {
@@ -696,6 +704,8 @@ public class AudioPlaybackService extends Service {
     private double queueCrossfade = 0; private boolean queueAuto = false, silent = false; private String scClient = "";
     private final ExecutorService resolver = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock autoLock;
+    /** Another start is on its way (a pause calls it off), and how many times in a row nothing could be loaded. */
+    private boolean autoStarting = false; private int autoRetries = 0;
     private void heard() { loadingQueueIndex = -1; if (silent) { autoRequest++; releaseLock(); silent = false; lastReport = 0; PlaybackDiagnostics.record("auto.webview", current.trackId, "awake", null, null); } }
     private void setQueue(JSObject options) {
         org.json.JSONArray items = options.optJSONArray("items"); queueItems = items == null ? new org.json.JSONArray() : items;
@@ -723,7 +733,7 @@ public class AudioPlaybackService extends Service {
         audio.postDelayed(() -> { if (ackedDecision >= id || id != decisionSeq) return; takeOver(type); }, DECISION_MS);
     }
     private void takeOver(String type) {
-        silent = true;
+        silent = true; autoRetries = 0;
         PlaybackDiagnostics.record("auto.takeover", current.trackId, type, queueAuto ? "queue=" + queueItems.length() + ",at=" + queueCursor : "off", null);
         if ("previous".equals(type)) {
             if (queueCursor > 0) follow(queueCursor - 1, true, true, 0);
@@ -737,7 +747,10 @@ public class AudioPlaybackService extends Service {
     }
     /** Prepare queue item `index` into the free slot; start it now or arm it as the next track. */
     private void follow(int index, boolean startNow, boolean manual, int failures) {
-        if (index < 0 || index >= queueItems.length() || failures >= 3) { loadingQueueIndex = -1; PlaybackDiagnostics.record(failures >= 3 ? "auto.failed" : "auto.end", current.trackId, null, null, null); releaseLock(); return; }
+        autoStarting = false;
+        if (index >= 0 && failures >= 3 || index >= queueItems.length() && failures > 0) { retryLater(startNow, manual); return; }
+        if (index < 0 || index >= queueItems.length()) { loadingQueueIndex = -1; PlaybackDiagnostics.record("auto.end", current.trackId, null, null, null); releaseLock(); return; }
+        autoStarting = startNow;
         if (manual) loadingQueueIndex = index;
         org.json.JSONObject item = queueItems.optJSONObject(index); if (item == null) { follow(index + 1, startNow, manual, failures + 1); return; }
         Slot target = current == a ? b : a; int request = ++autoRequest; String trackId = item.optString("trackId", "");
@@ -754,7 +767,7 @@ public class AudioPlaybackService extends Service {
                 // The WebView came back (or changed the queue) meanwhile: it owns the next step again.
                 if (request != autoRequest) return;
                 if (!silent) { releaseLock(); return; }
-                if (found == null) { PlaybackDiagnostics.record("auto.unavailable", trackId, problem == null ? "no-source" : problem.getClass().getSimpleName(), null, null); follow(index + 1, startNow, manual, failures + 1); return; }
+                if (found == null) { PlaybackDiagnostics.record("auto.unavailable", trackId, problem == null ? "no-source" : problem.getClass().getSimpleName(), null, null); follow(index + 1, startNow, manual, problem == null ? failures : failures + 1); return; }
                 target.processingTrack = trackId; target.nextTone = item.optJSONObject("effects");
                 target.nextRate = (float)Math.max(.25, Math.min(4, item.optDouble("rate", 1))); target.nextPitch = (float)Math.max(.25, Math.min(4, item.optDouble("pitch", 1))); target.nextBoost = (float)Math.max(0, Math.min(2, item.optDouble("volume", 1)));
                 org.json.JSONObject headers; try { headers = found[1] == null ? new org.json.JSONObject() : new org.json.JSONObject(found[1]); } catch (Exception error) { headers = new org.json.JSONObject(); }
@@ -775,10 +788,19 @@ public class AudioPlaybackService extends Service {
             });
         });
     }
+    /** The network was away for all of them: the same tracks are tried again, less and less often. */
+    private void retryLater(boolean startNow, boolean manual) {
+        loadingQueueIndex = -1;
+        if (autoRetries >= 10) { PlaybackDiagnostics.record("auto.failed", current.trackId, null, null, null); releaseLock(); return; }
+        long delay = Math.min(120_000, 10_000L << Math.min(4, autoRetries++)); int request = autoRequest; autoStarting = startNow;
+        PlaybackDiagnostics.record("auto.retry", current.trackId, delay + "ms", null, null);
+        if (autoLock != null) autoLock.acquire(delay + 5_000);
+        audio.postDelayed(() -> { if (request == autoRequest && silent) follow(queueCursor + 1, startNow, manual, 0); }, delay);
+    }
     private void ready(Slot target, int index, org.json.JSONObject item, boolean startNow, boolean manual) {
         org.json.JSONObject metadata = new org.json.JSONObject();
         try { metadata.put("trackId", item.optString("trackId")).put("title", item.optString("title")).put("artist", item.optString("artist")).put("artwork", item.optString("artwork")).put("liked", item.optBoolean("liked")).put("previous", index > 0).put("next", index + 1 < queueItems.length()); } catch (Exception ignored) {}
-        loadingQueueIndex = -1;
+        loadingQueueIndex = -1; autoStarting = false; autoRetries = 0;
         Slot from = current;
         if (startNow) {
             double seconds = manual && from.playing ? .3 : 0;
