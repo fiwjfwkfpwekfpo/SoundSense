@@ -5,12 +5,13 @@ import type { DiagnosticsApi } from '../diagnostics/diagnostics';
 import { errorDetails } from '../diagnostics/diagnostics';
 import type { Operation } from '../diagnostics/operation';
 import { gaveUp, startLoad, streamFailed } from '../diagnostics/operation';
-import { planCrossfade, remainingOverlap, waveLevels } from '../audio/crossfade';
+import { planCrossfade, remainingOverlap, waveLevels, wavePart } from '../audio/crossfade';
 import { engineCuts, firstSecond, landing, lastSecond, playedLength, shownTime } from '../audio/cuts';
 import type { Cuts } from '../audio/cuts';
 import type { TrimsApi } from '../library/trims';
 import { processingPitch, processingRate } from '../audio/audio-settings';
 import type { PlayerState, QueueEntry } from '../types';
+const NO_WAVE: readonly number[] = [];
 
 const PLAYER_STORAGE_KEY = 'ss_player_v2', POSITION_STORAGE_KEY = 'ss_player_position_v1';
 /** A real transport. Media clocks, not UI timers, determine playback position. */
@@ -122,7 +123,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   function crossfadePlan(track: import('../types').Track, next: import('../types').Track, rate: number) {
     if (repeating()) return null;
     // A trimmed ending or beginning is planned as if the file really ended or began there.
-    const seconds = Number(settings.getSnapshot().crossfade ?? 3) * rate, end = endOf(track), start = Math.max(firstSecond(cutsOf(next.id)), land(next.id, Math.max(0, opening(next.id) - seconds))), part = (id: string, from: number, to: number, duration: number) => { const wave = waves.get(id) ?? []; return from > 0 || to < duration ? wave.slice(Math.round(from / duration * wave.length), Math.round(to / duration * wave.length)) : wave; };
+    const seconds = Number(settings.getSnapshot().crossfade ?? 3) * rate, end = endOf(track), start = Math.max(firstSecond(cutsOf(next.id)), land(next.id, Math.max(0, opening(next.id) - seconds))), part = (id: string, from: number, to: number, duration: number) => wavePart(waves.get(id) ?? NO_WAVE, from, to, duration);
     const plan = planCrossfade({ from: end < track.duration ? { ...track, duration: end } : track, to: start ? { ...next, duration: Math.max(0, next.duration - start) } : next, fromWave: part(track.id, 0, end, track.duration), toWave: part(next.id, start, next.duration, next.duration), seconds, repeat: state.repeat, sameAlbumGapless: settings.getSnapshot().sameAlbumGapless !== false });
     return plan && start ? { ...plan, toStart: plan.toStart + start } : plan;
   }

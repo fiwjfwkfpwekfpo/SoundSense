@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loudRange, overlapGains, planCrossfade, playedRange, remainingOverlap, waveLevels } from '../../../../src/core/audio/crossfade';
+import { loudRange, overlapGains, planCrossfade, playedRange, remainingOverlap, waveLevels, wavePart } from '../../../../src/core/audio/crossfade';
 import type { Track } from '../../../../src/core/types';
 describe('crossfade edges', () => {
   const body = Array.from({ length: 1000 }, () => .8);
@@ -43,5 +43,12 @@ describe('crossfade plan', () => {
     const value = plan(faded, loud, 3);
     expect(remainingOverlap(value, 193, 2)).toEqual({ duration: 3.5, fadeOut: 1.5, fadeIn: .75 });
     expect(remainingOverlap(value, 199, 1)).toEqual({ duration: 1, fadeOut: 1, fadeIn: 1 });
+  });
+  it('looks through a wave once, however often a plan is asked for', () => {
+    let reads = 0; const counted = new Proxy([...faded], { get: (wave, key, self) => { if (typeof key === 'string' && /^\d+$/.test(key)) reads++; return Reflect.get(wave, key, self); } });
+    const first = plan(counted, loud, 3), before = reads; expect(before).toBeGreaterThan(0);
+    for (let tick = 0; tick < 100; tick++) expect(plan(counted, loud, 3)).toEqual(first);
+    expect(reads).toBe(before); expect(plan(counted, loud, 6)).toEqual(plan(faded, loud, 6)); expect(reads).toBe(before);
+    expect(wavePart(counted, 0, 200, 200)).toBe(counted); expect(wavePart(counted, 0, 100, 200)).toBe(wavePart(counted, 0, 100, 200)); expect(wavePart(faded, 100, 200, 200)).toHaveLength(faded.length / 2);
   });
 });
