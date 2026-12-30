@@ -1,6 +1,6 @@
 import type { LibraryApi, PlayerApi, SettingsApi } from '../api';
 import type { DiagnosticsApi } from '../diagnostics/diagnostics';
-import type { Lyrics, Unsubscribe } from '../types';
+import type { Lyrics, QueueEntry, Unsubscribe } from '../types';
 import { compatible, MAX_COST, planMix, vocalsFromLyrics } from './mix';
 import type { Mix, TrackProfile } from './mix';
 /*
@@ -88,29 +88,29 @@ export function createDj({ port, library, settings, lyrics, diagnostics, trimmed
     const found = await port.known(ids); for (const id of ids) asked.add(id);
     for (const [id, value] of Object.entries(found)) if (!profiles.has(id)) remember(id, value);
   }
-  /** Waiting tracks that may follow a track, the best first. */
+  /** Heard lately: at most half of a short queue, or a playlist would run out of tracks to choose from. */
+  const lately = () => new Set(library.getSnapshot().history.slice(0, Math.floor(player!.getSnapshot().queue.length / 2)));
+  /**
+   * Waiting tracks that may follow a track, in the order of the shuffled queue. The best one would be
+   * the same every time, and shuffling would lead through the same tracks again and again.
+   */
   function partners(id: string, rejected: ReadonlySet<string> = new Set()) {
-    const ending = profiles.get(id); if (!ending?.beat) return [];
-    return upcoming().flatMap(item => {
-      const value = profiles.get(item.trackId); if (!value || item.trackId === id || rejected.has(item.trackId) || artist(item.trackId) === artist(id) || !compatible(ending, value)) return [];
-      const mix = whole(id, item.trackId, usable(planMix(ending, value))); return mix ? [{ item, mix }] : [];
-    }).sort((a, b) => a.mix.cost - b.mix.cost);
+    const ending = profiles.get(id), found: QueueEntry[] = []; if (!ending?.beat) return found;
+    const recent = lately();
+    for (const item of upcoming()) {
+      const { trackId } = item, value = profiles.get(trackId);
+      if (!value || trackId === id || recent.has(trackId) || rejected.has(trackId) || artist(trackId) === artist(id) || !compatible(ending, value)) continue;
+      if (whole(id, trackId, usable(planMix(ending, value))) && found.push(item) === SHORTLIST) break;
+    }
+    return found;
   }
   function place(entryId: string) { key = keyOf(entryId); player!.placeNext?.(entryId); }
-  /** Nothing fits the playing track: a track that others fit goes next, so that mixing starts from there. */
-  function bridge() {
-    const next = upcoming()[0]; if (!next || next.chosen || partners(next.trackId).length) return;
-    const steady = upcoming().filter(item => profiles.get(item.trackId)?.beat);
-    for (let tries = 0; tries < 12 && steady.length; tries++) { const [item] = steady.splice(Math.floor(Math.random() * steady.length), 1); if (partners(item!.trackId).length) { place(item!.id); return; } }
-  }
 
   async function prepare(token: number) {
     const stale = () => token !== run || !player, state = player!.getSnapshot(), current = state.trackId!, values = settings.getSnapshot();
     const again = () => { if (!stale()) timer = setTimeout(() => { if (!stale()) void prepare(token); }, RETRY); };
     await recall(); if (stale()) return;
     const choose = state.shuffle && values.djShuffle !== false && !upcoming()[0]?.chosen;
-    // Unknown so far: its analysis takes a while, and the listener may skip it meanwhile.
-    if (choose && !profiles.has(current)) bridge();
     let ending = await look(current); if (stale()) return;
     // Not in the cache yet: it is being downloaded while it plays.
     if (!ending) { doing('download', current); again(); return; }
@@ -128,19 +128,18 @@ export function createDj({ port, library, settings, lyrics, diagnostics, trimmed
     if (!choose) return;
     const rejected = new Set<string>();
     for (;;) {
-      const options = partners(current, rejected).slice(0, SHORTLIST);
+      const options = partners(current, rejected);
       if (options.length) { await listen(); if (stale()) return; }
-      for (const { item } of options) {
+      for (const item of options) {
         await look(item.trackId, 'head'); if (stale()) return;
         const mix = plan(current, item.trackId);
         if (!mix) { rejected.add(item.trackId); continue; }
-        if (mix.at - position() < MARGIN) { bridge(); await stock(token); return; }
+        if (mix.at - position() < MARGIN) { await stock(token); return; }
         diagnostics?.record('dj', 'match', { from: current, to: item.trackId, chosen: true, cost: mix.cost });
         place(item.id); await stock(token); return;
       }
       if (options.length) continue;
-      bridge();
-      // Nothing fits among the known tracks: learn one more and look again.
+      // Nothing fits among the known tracks: learn one more and look again. Otherwise the shuffled order goes on.
       if (!await learn(token)) return;
     }
   }
@@ -159,7 +158,7 @@ export function createDj({ port, library, settings, lyrics, diagnostics, trimmed
   async function stock(token: number) {
     // The next track first, with what may follow it: skipping to it finds the following transition ready.
     const next = upcoming()[0]?.trackId;
-    if (next && player!.getSnapshot().shuffle) { const [first] = partners(next); if (first) { await look(next, 'tail'); if (token !== run) return; await look(first.item.trackId, 'head'); } }
+    if (next && player!.getSnapshot().shuffle) { const [first] = partners(next); if (first) { await look(next, 'tail'); if (token !== run) return; await look(first.trackId, 'head'); } }
     while (token === run && await learn(token));
   }
   const keyOf = (nextId?: string) => { const state = player!.getSnapshot(), values = settings.getSnapshot(); return [state.trackId, state.shuffle, nextId ?? state.queue[state.currentIndex + 1]?.id, state.repeat === 'one', values.dj, values.djShuffle, values.djOrdered, values.djMode, models.phase].join('|'); };

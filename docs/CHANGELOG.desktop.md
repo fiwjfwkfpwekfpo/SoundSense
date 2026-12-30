@@ -6,6 +6,7 @@
 - Добавлена резервная копия библиотеки: повреждённая восстанавливается сама. <!-- en: Added a backup of the library: a damaged one is restored by itself. -->
 - Добавлено меню трека по правому клику. <!-- en: Added the track menu on right click. -->
 - Обновлено окно: помнит свой размер. <!-- en: Updated the window: it remembers its size. -->
+- Исправлен режим «Диджей»: при перемешивании больше не ставит одни и те же треки. <!-- en: Fixed the DJ mode: on shuffle it no longer plays the same tracks over and over. -->
 - Исправлено зависание трека после долгого обрыва сети. <!-- en: Fixed a track freezing after a long loss of connection. -->
 - Исправлен обрезанный трек: вырезанное не слышно, даже если окно подвисло. <!-- en: Fixed trimmed tracks: cut parts stay silent even when the window hangs. -->
 - Исправлено пустое окно после сбоя: приложение открывается заново само. <!-- en: Fixed an empty window after a crash: the app opens again by itself. -->

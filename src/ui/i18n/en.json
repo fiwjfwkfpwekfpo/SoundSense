@@ -206,7 +206,7 @@
   "setting.dj": "DJ mode",
   "setting.djHint": "Mixes matching tracks beat to beat. Needs a one-time download of neural networks.",
   "setting.djShuffle": "Choose tracks on shuffle",
-  "setting.djShuffleHint": "The track from the queue that mixes best with the current one plays next.",
+  "setting.djShuffleHint": "The nearest track of the queue that mixes with the current one plays next. Tracks heard lately are not repeated.",
   "setting.djOrdered": "Mix in normal order",
   "setting.djOrderedHint": "The order stays the same. Neighbours that match are mixed, the rest use the crossfade.",
   "setting.djSkip": "Jump instead of skipping",
