@@ -6,6 +6,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Intent;
 import android.media.AudioManager;
+import android.os.Handler;
 import android.os.Looper;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
@@ -63,9 +64,14 @@ public final class FrozenPageTest {
         JSObject options = new JSObject(); options.put("action", "queue"); options.put("auto", true); options.put("cursor", 0); options.put("items", new JSONArray(List.of(items)));
         service.command(options); settle(200);
     }
+    /** On the thread of the service, like everything that it does itself. */
     private void end() {
-        Object current = ReflectionHelpers.getField(service, "current"); ReflectionHelpers.setField(current, "playing", false); ReflectionHelpers.setField(current, "ended", true);
-        ReflectionHelpers.callInstanceMethod(service, "takeOver", ClassParameter.from(String.class, "ended"));
+        Handler audio = ReflectionHelpers.getField(service, "audio");
+        audio.post(() -> {
+            Object current = ReflectionHelpers.getField(service, "current"); ReflectionHelpers.setField(current, "playing", false); ReflectionHelpers.setField(current, "ended", true);
+            ReflectionHelpers.callInstanceMethod(service, "takeOver", ClassParameter.from(String.class, "ended"));
+        });
+        settle(1);
     }
     private void settle(long ms) {
         for (Looper looper : ShadowLooper.getAllLoopers()) {
