@@ -499,7 +499,9 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     else if (event.type === 'pause' || event.type === 'play') {
       // The engine has already paused or resumed on its own (system controls, headset, audio focus). After the
       // WebView slept, echoing the toggle back could hit the wrong slot, so read what actually plays instead.
-      if (audio.sync && !state.resolving) requestResync();
+      // A restored track has not been loaded yet: the engine had nothing to start.
+      if (event.type === 'play' && state.trackId && !state.playing && prepared !== state.trackId) api.toggle();
+      else if (audio.sync && !state.resolving) requestResync();
       else if (event.type === 'pause' ? state.playing : !state.playing) api.toggle();
     }
   });

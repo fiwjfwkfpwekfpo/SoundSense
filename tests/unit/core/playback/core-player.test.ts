@@ -46,6 +46,12 @@ describe('core player', () => {
     player.remove(player.getSnapshot().queue[0]!.id); player.toggle(); player.seek(40); fail.clear(); await vi.advanceTimersByTimeAsync(5000);
     expect(player.getSnapshot()).toMatchObject({ currentIndex: 1, trackId: 'c', playing: false, position: 40, resolving: false }); expect([clocks.a.playing, clocks.b.playing]).toEqual([false, false]); player.dispose();
   });
+  it('"play" on the headset starts a restored track that has not been loaded yet', async () => {
+    const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
+    const first = setup({ storage }).player; first.play(['a', 'b'], 1); await flush(); first.dispose();
+    const { player, clocks, emit } = setup({ storage, sync: true }); emit({ type: 'play', slot: 'a' }); await vi.advanceTimersByTimeAsync(500);
+    expect(player.getSnapshot()).toMatchObject({ trackId: 'b', playing: true, resolving: false }); expect(clocks.a.playing || clocks.b.playing).toBe(true); player.dispose();
+  });
   it('a stream that broke off stays paused and goes on from the new place', async () => {
     const { player, clocks, emit } = setup(); player.play(['a', 'b', 'c'], 1); await flush(); const slot = clocks.a.playing ? 'a' : 'b';
     emit({ type: 'error', slot, reason: 'network' }); emit({ type: 'error', slot, reason: 'network' });
