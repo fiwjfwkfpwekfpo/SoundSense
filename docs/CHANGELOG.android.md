@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## Следующая версия
+
+- Исправлены живые обложки: после обрыва сети ищутся снова. <!-- en: Fixed live covers: they are looked up again after a lost connection. -->
+- Оптимизировано воспроизведение: меньше нагрузка на процессор. <!-- en: Optimized playback: less load on the processor. -->
+
 ## 1.10.1 — 30 декабря 2026
 
 - Добавлена резервная копия библиотеки и настроек: повреждённое восстанавливается само. <!-- en: Added a backup of the library and settings: damaged ones are restored by themselves. -->

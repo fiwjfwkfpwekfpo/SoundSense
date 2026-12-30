@@ -1,5 +1,10 @@
 # Изменения SoundSense для ПК
 
+## Следующая версия
+
+- Исправлены живые обложки: после обрыва сети ищутся снова. <!-- en: Fixed live covers: they are looked up again after a lost connection. -->
+- Оптимизировано воспроизведение: меньше нагрузка на процессор. <!-- en: Optimized playback: less load on the processor. -->
+
 ## 1.10.1 — 30 декабря 2026
 
 - Добавлено управление с клавиатуры: пауза, перемотка, треки, громкость, лайк и поиск (Ctrl + F). <!-- en: Added keyboard control: pause, seeking, tracks, volume, like and search (Ctrl + F). -->
