@@ -8,5 +8,4 @@ test('demanding settings are marked, the others are not', async ({ page }) => {
   await expect(row('beatParticles').getByTestId('load-mark')).toHaveText('Нагрузка 5/10');
   await expect(row('fontSize').getByTestId('load-mark')).toHaveCount(0);
   await expect(page.getByText('«Нагрузка» показывает')).toBeVisible();
-  await page.waitForTimeout(400); await page.screenshot({ path: 'artifacts/tests/screens/load-marks.png', fullPage: false });
 });

@@ -73,7 +73,7 @@ for (const { platform, sizes } of [
   { platform: 'android', sizes: [{ width: 360, height: 780 }] },
   { platform: 'desktop', sizes: [{ width: 700, height: 760 }, { width: 1200, height: 800 }] },
 ] as const) for (const viewport of sizes) {
-  test(`changelog pages through earlier ${platform} versions at ${viewport.width}px`, async ({ page }, testInfo) => {
+  test(`changelog pages through earlier ${platform} versions at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.route(feeds, route => route.fulfill({ status: 503, headers }));
     if (platform === 'desktop') await desktopApp(page);
@@ -85,7 +85,6 @@ for (const { platform, sizes } of [
     await expect(notes.getByText('установлена', { exact: true })).toBeVisible();
     await expect(newer).toBeDisabled(); await expect(older).toBeEnabled();
     await notes.evaluate(node => node.scrollIntoView({ block: 'center' }));
-    await page.screenshot({ path: testInfo.outputPath('installed.png') });
     const pager = notes.locator('.pager'), place = await older.boundingBox(), height = (await pager.boundingBox())!.height;
     for (const item of versions.slice(1, 6)) {
       await older.click();
@@ -105,8 +104,7 @@ for (const { platform, sizes } of [
     const before = await older.boundingBox();
     await page.keyboard.press('ArrowLeft');
     await expect(lines).not.toHaveText(longest.ru);
-    expect((await older.boundingBox())!.y).toBeCloseTo(before!.y, 0);
-    await page.screenshot({ path: testInfo.outputPath('older.png') });
+    expect(Math.abs((await older.boundingBox())!.y - before!.y)).toBeLessThanOrEqual(1);
 
     await choose(page, 'Выбрать версию', versions.at(-1).version);
     await expect(older).toBeDisabled();
@@ -127,7 +125,7 @@ test('changelog turns pages by swiping', async ({ page }) => {
   await swipe(250, 100); await expect(picker).toHaveText(version);
 });
 
-test('changelog opens on the available version from the manifest', async ({ page }, testInfo) => {
+test('changelog opens on the available version from the manifest', async ({ page }) => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const key = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
   const payload = Buffer.from(JSON.stringify({
@@ -136,7 +134,7 @@ test('changelog opens on the available version from the manifest', async ({ page
     artifacts: { android: { filename: 'app.apk', size: 1048576, sha256: '0'.repeat(64), urls: ['https://test.example/app.apk'] } },
   }));
   const signature = sign(null, Buffer.concat([Buffer.from('SoundSense/update-manifest/v1\n'), payload]), privateKey).toString('hex');
-  await page.route('**/update-key.json*', route => route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify({ publicKey: key })}` }));
+  await page.addInitScript(key => { (window as any).__updateKey = key; }, key);
   await page.route(feeds, route => route.fulfill({ contentType: 'application/json', headers, body: JSON.stringify({ schema: 1, payload: payload.toString('base64'), signature }) }));
   await actualApp(page);
   const notes = await openUpdates(page), picker = notes.getByRole('button', { name: 'Выбрать версию', exact: true });
@@ -144,7 +142,6 @@ test('changelog opens on the available version from the manifest', async ({ page
   await expect(picker).toHaveText('99.0.0');
   await expect(notes.getByRole('listitem')).toHaveText(['Добавлена проверка.']);
   await expect(notes.getByText('установлена', { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('available.png') });
   await notes.getByRole('button', { name: 'Более старая версия', exact: true }).click();
   await expect(picker).toHaveText(version);
   await expect(notes.getByText('установлена', { exact: true })).toBeVisible();

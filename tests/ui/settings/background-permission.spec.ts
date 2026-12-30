@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { ready } from '../helpers';
+import { patch, ready } from '../helpers';
 
 test('the optional battery prompt appears while the playback clock keeps ticking and requests permission only on tap', async ({ page }) => {
-  await page.route('**/src/platform/audio/playback-power.ts*', route => route.fulfill({ contentType: 'application/javascript', body: `export function createPlaybackPower() { return { async getStatus() { return { unrestricted: false, powerSave: false }; }, async request() { window.__powerRequested = true; }, subscribe() { return () => {}; } }; }` }));
+  await patch(page, `api.playbackPower = { getStatus: async () => ({ unrestricted: false, powerSave: false }), async request() { window.__powerRequested = true; }, subscribe: () => () => {} };`);
   await ready(page);
   await page.getByTestId('mini-player').getByRole('button', { name: 'Воспроизвести', exact: true }).click();
   const prompt = page.getByRole('dialog', { name: 'Воспроизведение в фоне', exact: true });

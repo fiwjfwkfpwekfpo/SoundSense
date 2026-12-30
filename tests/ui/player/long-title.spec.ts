@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { openPlayer, ready } from '../helpers';
+import { openPlayer, ready, shot } from '../helpers';
 
 const long = 'Nolove - ОБМАНУЛИ МЕНЯ (feat. Somebody Else, Another Artist) [slowed + reverb] prod. by Very Long Producer Name';
 async function renamed(page: Page, title = long) {
   await ready(page);
   await page.evaluate(async title => {
-    const module = '/src/mock/data.ts', { createData } = await import(module), track = createData().tracks.find((item: { id: string }) => item.id === 'track-1');
+    const module = '/mock/data.js', { createData } = await import(module), track = createData().tracks.find((item: { id: string }) => item.id === 'track-1');
     localStorage.setItem('ss_library_v1', JSON.stringify({ tracks: [{ ...track, title }], playlists: createData().playlists, history: [] }));
   }, title);
   await page.reload(); await page.getByTestId('mini-player').click({ trial: true }); await openPlayer(page);
@@ -18,7 +18,7 @@ test('a tap shows a long title whole, another one folds it back', async ({ page 
   await renamed(page); const player = page.getByTestId('player');
   expect(await whole(page)).toBe(false);
   await title(page).tap(); await expect.poll(() => whole(page)).toBe(true); await page.waitForTimeout(400);
-  await page.screenshot({ path: 'artifacts/tests/screens/title-expanded.png' });
+  await shot(page, 'title-expanded.png');
   // Nothing is pushed out of the screen or laid over the title.
   const heading = (await title(page).boundingBox())!, artist = (await player.locator('.artist').boundingBox())!, queue = (await player.locator('.queue-link').boundingBox())!;
   expect(heading.y + heading.height).toBeLessThanOrEqual(artist.y + 1); expect(queue.y + queue.height).toBeLessThanOrEqual(915);
@@ -43,7 +43,7 @@ test.describe('with a mouse', () => {
   test('a long title is in the tooltip and opens by a click and from the keyboard', async ({ page }) => {
     await renamed(page); await expect(title(page)).toHaveAttribute('title', long);
     await title(page).click(); await expect.poll(() => whole(page)).toBe(true); await expect(title(page)).not.toHaveAttribute('title');
-    await page.waitForTimeout(400); await page.screenshot({ path: 'artifacts/tests/screens/title-expanded-wide.png' });
+    await page.waitForTimeout(400); await shot(page, 'title-expanded-wide.png');
     await title(page).locator('[role=button]').press('Enter'); await expect.poll(() => whole(page)).toBe(false);
     await expect(title(page)).toHaveAttribute('title', long);
   });

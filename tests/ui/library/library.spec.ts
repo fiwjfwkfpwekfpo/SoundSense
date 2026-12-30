@@ -8,7 +8,6 @@ test('library island separates likes, playlists, history and offline and retains
   await expect(nav.getByRole('button', { name: 'Мне нравится', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('button', { name: 'Библиотека', exact: true })).toHaveAttribute('aria-current', 'page');
   for (const id of ['liked', 'playlists', 'history', 'downloaded']) await expect(page.getByTestId(`library-${id}`)).toBeVisible();
-  await page.screenshot({ path: '/tmp/ss-library-overview.png' });
   await page.getByTestId('library-liked').click();
   await expect(page.getByTestId('virtual-list')).toHaveAttribute('data-total', '2048');
   await page.getByRole('button', { name: 'Назад', exact: true }).click();

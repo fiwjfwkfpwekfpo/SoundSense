@@ -4,7 +4,7 @@ import { openPlayer, ready } from '../helpers';
 test('the shift moves the whole text of an ordinary track and is taken back', async ({ page }) => {
   await ready(page);
   await page.evaluate(async () => {
-    const lyrics = '/src/mock/lyrics.ts';
+    const lyrics = '/mock/lyrics.js';
     const { mockLyrics } = await import(lyrics);
     mockLyrics.getLyrics = () => Promise.resolve({ trackId: 'track-1', language: 'en', creditKey: 'lyrics.original', lines: Array.from({ length: 40 }, (_, i) => ({ time: i * 4, text: `Verse ${i}` })) });
   });

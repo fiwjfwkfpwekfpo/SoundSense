@@ -29,7 +29,7 @@ test('choice lists open right at their button', async ({ page }) => {
 test('a late word-timed version keeps the same verse and its visible position', async ({ page }) => {
   await ready(page);
   await page.evaluate(async () => {
-    const module = '/src/mock/lyrics.ts';
+    const module = '/mock/lyrics.js';
     const { mockLyrics } = await import(module);
     const lines = Array.from({ length: 24 }, (_, i) => ({ time: i * 4, text: 'Verse ' + i }));
     const first = { trackId: 'track-1', language: 'en', creditKey: 'lyrics.original', lines };

@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { ready, openPlayer, desktopWindow } from '../helpers';
+import { patch, ready, openPlayer, desktopWindow } from '../helpers';
 import { createData } from '../../../src/mock/data';
 test('swiping the mini player animates the complete card and an upward swipe opens the player', async ({ page }) => {
   await ready(page); const mini = page.getByTestId('mini-player');
   const title = await mini.locator('strong').textContent(), box = (await mini.boundingBox())!;
+  // The card that leaves is gone in a moment: it is looked at as soon as it appears.
+  const leaving = page.evaluate(() => new Promise<number>(resolve => new MutationObserver((_, observer) => { const card = document.querySelector('.mini-outgoing'); if (card) { observer.disconnect(); resolve(card.querySelectorAll('button').length); } }).observe(document.body, { childList: true, subtree: true })));
   await page.mouse.move(box.x + box.width / 2, box.y + 30); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 - 110, box.y + 30, { steps: 6 }); await page.mouse.up();
-  await expect(page.locator('.mini-outgoing')).toHaveCount(1);
-  expect(await page.locator('.mini-outgoing button').count()).toBe(4);
+  expect(await leaving).toBe(4);
   await expect(mini.locator('strong')).not.toHaveText(title!);
   await expect(page.locator('.mini-outgoing')).toHaveCount(0);
   await page.mouse.move(box.x + 85, box.y + 35); await page.mouse.down(); await page.mouse.move(box.x + 85, box.y - 40, { steps: 6 }); await page.mouse.up();
@@ -182,17 +183,7 @@ test('the cover can finish its swipe before playback publishes the track change'
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>',
     });
   });
-  await page.route('**/src/mock/player.ts*', async route => {
-    const response = await route.fetch();
-    const module = (await response.text()).replace('export function createPlayer(', 'function createPlayer(');
-    await route.fulfill({ response, body: `${module}
-      export function createPlayerWithDelayedNext(...args) {
-        const player = createPlayer(...args);
-        return { ...player, next: () => window.addEventListener('test:select-next', () => player.next(), { once: true }) };
-      }
-      export { createPlayerWithDelayedNext as createPlayer };
-    ` });
-  });
+  await patch(page, `const next = api.player.next.bind(api.player); api.player.next = () => window.addEventListener('test:select-next', () => next(), { once: true });`);
   await ready(page);
   await openPlayer(page);
   const player = page.getByTestId('player'), art = page.getByTestId('track-artwork');

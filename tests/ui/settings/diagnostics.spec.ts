@@ -34,5 +34,4 @@ test('the diagnostics screen shows which services answer and searches the journa
   await page.getByRole('button', { name: 'Проверить связь', exact: true }).click(); const panel = page.locator('[data-network]');
   await expect(panel.locator('li', { hasText: 'Genius' })).toHaveAttribute('data-state', 'refused'); await expect(panel.locator('li', { hasText: 'LRCLIB' })).toHaveAttribute('data-state', 'ok'); await expect(panel.locator('li', { hasText: 'Deezer' })).toHaveAttribute('data-state', 'silent');
   await page.getByRole('textbox', { name: 'Поиск по журналу' }).fill('needle'); await expect(page.locator('.entries article')).toHaveCount(1); await expect(page.locator('.entries article')).toContainText('offline');
-  await panel.screenshot({ path: 'artifacts/tests/screens/diagnostics-network.jpg', type: 'jpeg', quality: 70 });
 });

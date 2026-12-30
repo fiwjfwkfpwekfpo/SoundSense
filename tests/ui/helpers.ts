@@ -34,6 +34,10 @@ export async function openPlayer(page: Page) {
   await expect(page.getByTestId('player')).toBeVisible();
   await page.getByTestId('player').getByRole('button', { name: 'Свернуть плеер' }).click({ trial: true });
 }
+/** A picture for a look by eye, taken only with SS_SCREENS=1: it costs more than most checks. */
+export async function shot(page: Page, name: string) { if (process.env.SS_SCREENS) await page.screenshot({ path: `artifacts/tests/screens/${name}` }); }
+/** Runs `code` with the app's `api` before the interface starts (see config/vite.test.config.ts). */
+export const patch = (page: Page, code: string) => page.addInitScript(code => { (window as any).__patch = new Function('api', code); }, code);
 export async function ready(page: Page) {
   await page.addInitScript(() => {
     if (!localStorage.getItem('ss_settings_v1')) localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true }));

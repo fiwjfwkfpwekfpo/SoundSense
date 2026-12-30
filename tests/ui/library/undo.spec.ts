@@ -12,7 +12,6 @@ test('a track taken out of a playlist returns to its place', async ({ page }) =>
   await expect(page.locator('main [data-track-id]').first()).toBeVisible(); const before = await rows(page);
   await page.locator('main .menu').nth(1).click(); await page.getByRole('dialog').getByRole('button', { name: 'Удалить из плейлиста', exact: true }).click();
   await expect.poll(() => rows(page)).not.toContain(before[1]);
-  await page.screenshot({ path: 'artifacts/tests/screens/undo.jpg', type: 'jpeg', quality: 70 });
   await undo(page).click(); await expect.poll(async () => (await rows(page)).slice(0, before.length)).toEqual(before); await expect(undo(page)).toHaveCount(0); expect(errors).toEqual([]);
 });
 test('a cleared queue comes back', async ({ page }) => {

@@ -4,16 +4,12 @@ import { goTab, openPlayer, ready, settingsTab } from '../helpers';
 
 /** Counters live on the page: `calls` by name, `timers` with the one-second intervals that are running. */
 async function instrument(page: Page, settings: Record<string, unknown> = {}, patch = '') {
-  await page.route('**/src/main.ts*', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/\bmount\(App,/, 'window.__patch(api); mount(App,') });
-  });
   await page.addInitScript(({ settings, patch }) => {
     localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, ...settings }));
     const test = window as any, calls: Record<string, number> = test.calls = {}, timers = test.timers = new Set<number>();
     const count = test.count = (name: string) => { calls[name] = (calls[name] ?? 0) + 1; };
     const request = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = callback => { count(`frame:${callback.name}`); return request(callback); };
+    window.requestAnimationFrame = callback => { count(`frame:${callback.name.replace(/\$\d+$/, '')}`); return request(callback); };
     const every = window.setInterval.bind(window), stop = window.clearInterval.bind(window);
     window.setInterval = ((run: () => void, ms: number) => { const id = every(run, ms); if (ms === 1000) timers.add(id); return id; }) as typeof setInterval;
     window.clearInterval = ((id: number) => { timers.delete(id); stop(id); }) as typeof clearInterval;

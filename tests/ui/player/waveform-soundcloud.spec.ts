@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openPlayer, ready } from '../helpers';
+import { openPlayer, patch, ready } from '../helpers';
 
 // Manual: SS_LIVE=1 npm run test:ui -- tests/ui/player/waveform-soundcloud.spec.ts
 test.skip(!process.env.SS_LIVE, 'reads real tracks from SoundCloud');
@@ -9,10 +9,7 @@ for (const [name, address] of [['song', 'forss/flickermood'], ['set', 'platform/
   const html = await (await fetch(`https://soundcloud.com/${address}`)).text();
   const duration = Number(/"full_duration":(\d+)/.exec(html)![1]) / 1000;
   const { samples } = await (await fetch(/"waveform_url":"([^"]+)"/.exec(html)![1]!)).json() as { samples: number[] };
-  await page.route('**/src/main.ts*', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/\bmount\(App,/, `api.library.getWaveform = async () => (${JSON.stringify({ samples })}); mount(App,`) });
-  });
+  await patch(page, `api.library.getWaveform = async () => (${JSON.stringify({ samples })});`);
   await ready(page); await openPlayer(page);
   const wave = page.getByTestId('waveform');
   await expect(wave).toHaveAttribute('data-wave-samples', String(samples.length));

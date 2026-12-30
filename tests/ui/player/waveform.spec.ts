@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openPlayer, ready } from '../helpers';
+import { openPlayer, ready, shot } from '../helpers';
 
 for (const fixed of [true, false]) test(`the alternative waveform is ${fixed ? 'on by default' : 'turned off in settings'}`, async ({ page }) => {
   if (!fixed) await page.addInitScript(() => localStorage.setItem('ss_settings_v1', JSON.stringify({ onboardingDone: true, waveformFixed: false })));
@@ -13,5 +13,5 @@ for (const fixed of [true, false]) test(`the alternative waveform is ${fixed ? '
   await page.mouse.click(box.x + box.width * .75, box.y + box.height / 2);
   // A quarter of the widget is an eighth of a wave two widgets long.
   if (fixed) await expect.poll(async () => Math.abs(Number(await wave.getAttribute('aria-valuenow')) - duration / 8)).toBeLessThan(4);
-  await page.screenshot({ path: `artifacts/tests/screens/wave-${fixed}.png` });
+  await shot(page, `wave-${fixed}.png`);
 });
