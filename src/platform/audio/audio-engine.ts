@@ -18,6 +18,7 @@ import { filterClock } from '../../core/audio/clock-filter';
 import { connectOutput } from './output-limiter';
 import { clearBass, setStretch, startMix } from './mix';
 import type { MixSlot } from './mix';
+import { recoverStream } from './stream-recovery';
 import { loadPitchShifter, playbackPlan } from './pitch-shifter';
 
 interface AudioClock { position: number; playing: boolean; ended: boolean; buffering: boolean; rate?: number }
@@ -263,6 +264,8 @@ function webEngine(resolve: Resolve, diagnostics?: DiagnosticsApi): AudioEngine 
           if (!error.fatal || controller.signal.aborted || target.hls !== player || target.media.readyState >= 1) return;
           player.destroy(); target.hls = undefined; target.media.src = url; target.media.load();
         });
+        const stopRecovery = recoverStream(Hls, player, target.media, reason => { if (target.hls === player) for (const listener of listeners) listener({ type: 'error', slot, reason }); });
+        player.on(Hls.Events.DESTROYING, stopRecovery);
         player.loadSource(url); player.attachMedia(target.media);
       } else {
         if (hlsStream && !nativeHls) throw new Error('HLS is not supported');
