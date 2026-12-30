@@ -135,6 +135,8 @@ export function createDj({ port, library, settings, lyrics, diagnostics, trimmed
         const mix = plan(current, item.trackId);
         if (!mix) { rejected.add(item.trackId); continue; }
         if (mix.at - position() < MARGIN) { await stock(token); return; }
+        // The next track is loading or something was put next while this one was looked for: update() starts over.
+        const now = player!.getSnapshot(); if (now.trackId !== current || !now.shuffle || upcoming()[0]?.chosen) return;
         diagnostics?.record('dj', 'match', { from: current, to: item.trackId, chosen: true, cost: mix.cost });
         place(item.id); await stock(token); return;
       }
