@@ -16,10 +16,12 @@ class PitchShifter extends AudioWorkletProcessor {
     while (this.buffers.length < input.length) this.buffers.push(new Float32Array(this.size));
     const frames = input[0].length, size = this.size, step = (1 - ratio) / size;
     for (let channel = 0; channel < output.length; channel++) {
-      const source = input[Math.min(channel, input.length - 1)], target = output[channel], buffer = this.buffers[Math.min(channel, input.length - 1)];
+      // One channel for both ears.
+      if (channel >= input.length) { output[channel].set(output[0]); continue; }
+      const source = input[channel], target = output[channel], buffer = this.buffers[channel];
       let write = this.write, phase = this.phase;
       for (let i = 0; i < frames; i++) {
-        if (channel < input.length) buffer[write] = source[i];
+        buffer[write] = source[i];
         if (Math.abs(ratio - 1) < 1e-4) target[i] = source[i];
         else {
           const p2 = (phase + 0.5) % 1, d1 = phase * size, d2 = p2 * size;
@@ -30,7 +32,7 @@ class PitchShifter extends AudioWorkletProcessor {
         }
         write = (write + 1) % size;
       }
-      if (channel === output.length - 1) { this.write = write; this.phase = phase; }
+      if (channel === Math.min(input.length, output.length) - 1) { this.write = write; this.phase = phase; }
     }
     return true;
   }

@@ -10,7 +10,7 @@ async function worklet(): Promise<Shifter> {
 /** What comes out for a second of a tone, and how many times it crosses zero upwards. */
 async function play(ratio: number, tone = 440) {
   const shifter = await worklet(), out: number[] = [];
-  for (let at = 0; at < RATE; at += BLOCK) { const input = Float32Array.from({ length: BLOCK }, (_, i) => Math.sin((at + i) / RATE * tone * 2 * Math.PI)), target = [new Float32Array(BLOCK), new Float32Array(BLOCK)]; expect(shifter.process([[input]], [target], { ratio: [ratio] })).toBe(true); expect(target[1]!.every((value, i) => Math.abs(value - target[0]![i]!) < .06)).toBe(true); out.push(...target[0]!); }
+  for (let at = 0; at < RATE; at += BLOCK) { const input = Float32Array.from({ length: BLOCK }, (_, i) => Math.sin((at + i) / RATE * tone * 2 * Math.PI)), target = [new Float32Array(BLOCK), new Float32Array(BLOCK)]; expect(shifter.process([[input]], [target], { ratio: [ratio] })).toBe(true); expect(target[1]).toEqual(target[0]); out.push(...target[0]!); }
   const steady = out.slice(RATE / 4); return { out, frequency: steady.filter((value, i) => i > 0 && value >= 0 && steady[i - 1]! < 0).length / .75, peak: Math.max(...out.map(Math.abs)) };
 }
 it('leaves the sound untouched at the normal pitch', async () => {
