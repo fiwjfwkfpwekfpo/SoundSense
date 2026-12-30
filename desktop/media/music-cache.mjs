@@ -43,6 +43,9 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
     // Unfinished downloads and files without a record are leftovers of a killed process.
     for (const file of files) { const base = file.replace(/\.[^.]+$/, ''); if (!names.has(base) || file.endsWith('.part')) await rm(join(directory, file), { recursive: true, force: true }).catch(() => {}); }
   })().catch(() => {});
+  /** Written beside and renamed: a record cut short by a power loss would cost the track. */
+  let written = 0;
+  async function record(entry) { const target = join(directory, `${entry.name}.json`), temp = `${target}.${++written}.tmp`; await writeFile(temp, JSON.stringify(entry)); await rename(temp, target); }
   async function drop(entry) { entries.delete(entry.id); names.delete(entry.name); await rm(location(entry), { recursive: true, force: true }).catch(() => {}); await rm(join(directory, `${entry.name}.json`), { force: true }).catch(() => {}); }
   async function trim() {
     let bytes = total(); if (bytes <= limit) return;
@@ -50,8 +53,8 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
     const order = [...entries.values()].filter(entry => entry.manual === false && now - entry.at > 10 * 60_000).sort((a, b) => Number(preferred.has(a.id)) - Number(preferred.has(b.id)) || a.at - b.at);
     for (const entry of order) { await drop(entry); bytes -= entry.size; if (bytes <= limit) break; }
   }
-  async function commit(entry) { entries.set(entry.id, entry); names.set(entry.name, entry); await writeFile(join(directory, `${entry.name}.json`), JSON.stringify(entry)); await trim(); }
-  function touch(entry) { const now = Date.now(); if (now - entry.at > 10 * 60_000) { entry.at = now; void writeFile(join(directory, `${entry.name}.json`), JSON.stringify(entry)).catch(() => {}); } }
+  async function commit(entry) { entries.set(entry.id, entry); names.set(entry.name, entry); await record(entry); await trim(); }
+  function touch(entry) { const now = Date.now(); if (now - entry.at > 10 * 60_000) { entry.at = now; void record(entry).catch(() => {}); } }
   /** A complete entry whose files are still on disk (the cache folder may be cleaned by hand). */
   async function ready(id) {
     await load(); const entry = entries.get(id); if (!entry) return null;
@@ -211,7 +214,7 @@ export function createMusicCache({ directory, fetch, onChange = _snapshot => {},
       if (!entry) return false;
       if (entry.manual === false) {
         entry.manual = true;
-        await writeFile(join(directory, `${entry.name}.json`), JSON.stringify(entry));
+        await record(entry);
         changed();
       }
       return true;

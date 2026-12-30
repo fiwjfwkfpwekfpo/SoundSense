@@ -14,7 +14,7 @@ import java.util.Map;
 final class StateFiles {
     static final int LIMIT = 12 * 1024 * 1024;
     /** What cannot be downloaded again: a copy is made once a day and replaces a file that is lost or damaged. */
-    private static final String[] KEPT = { "ss_library_v2", "ss_trims_v1" };
+    private static final String[] KEPT = { "ss_library_v2", "ss_trims_v1", "ss_settings_v1" };
     private static final long DAY = 86_400_000L;
     private static final String KEY = "ss_[a-zA-Z0-9_.-]{1,100}";
     private final File state, backups;

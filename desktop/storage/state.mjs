@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const SETTINGS = 'ss_settings_v1';
 const KEY = /^ss_[A-Za-z0-9_.-]{1,120}$/;
 /** What cannot be downloaded again: a copy is made once a day and replaces a file that is lost or damaged. */
-const KEPT = ['ss_library_v2', 'ss_trims_v1'], DAY = 86_400_000;
+const KEPT = ['ss_library_v2', 'ss_trims_v1', SETTINGS], DAY = 86_400_000;
 const whole = text => /^\s*\{/.test(text) && /\}\s*$/.test(text);
 const MAX_VALUE = 64 * 1024 * 1024;
 export function createStateStore(paths) {
@@ -45,8 +45,8 @@ export function createStateStore(paths) {
         const key = name.replace(/\.json$/, '');
         if (name.endsWith('.json') && KEY.test(key)) try { values[key] = await readFile(join(state, name), 'utf8'); } catch { /* Unreadable file: skipped, the rest still loads. */ }
       }
-      await protect(values);
       try { values[SETTINGS] = await readFile(file(SETTINGS), 'utf8'); } catch { /* No settings yet. */ }
+      await protect(values);
       return values;
     },
     write(key, value) {

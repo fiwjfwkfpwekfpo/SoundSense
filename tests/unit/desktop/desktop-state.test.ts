@@ -27,3 +27,7 @@ it('does not bring back what was removed, and leaves other keys alone', async ()
   writeFileSync(file(), '{"a":1}'); writeFileSync(join(root, 'data/state/ss_player_v2.json'), '{'); const store = open(); await store.read(); await store.remove(KEY);
   expect(await open().read()).toEqual({ ss_player_v2: '{' });
 });
+it('restores damaged settings, which live in another folder', async () => {
+  const settings = join(root, 'config/settings.json'); mkdirSync(join(root, 'config')); writeFileSync(settings, '{"language":"ru"}'); await open().read();
+  writeFileSync(settings, '{"lang'); expect(await open().read()).toEqual({ ss_settings_v1: '{"language":"ru"}' }); expect(readFileSync(settings, 'utf8')).toBe('{"language":"ru"}');
+});
