@@ -46,7 +46,7 @@ function firstResult({ tracks, artists, playlists }: SearchResults): string | nu
  * can. SoundCloud DRM-only tracks cost 0.5–1 s on every start before (beta trace, Nov 2026).
  */
 const SKIP_KEY = 'ss_source_skip_v1', SKIP_LIMIT = 600;
-const SKIP_MS: Partial<Record<PlaybackFailureReason, number>> = { protected: 7 * 86_400_000, preview: 7 * 86_400_000, unavailable: 86_400_000, region: 86_400_000 };
+const SKIP_MS: Partial<Record<PlaybackFailureReason, number>> = { protected: 7 * 86_400_000, preview: 7 * 86_400_000, unavailable: 86_400_000, /** A VPN changes this at any moment. */ region: 1_800_000 };
 export class SourceRegistry extends Registry<SourceProvider> {
   private attemptSequence = 0;
   private skip = new Map<string, number>();
@@ -61,10 +61,11 @@ export class SourceRegistry extends Registry<SourceProvider> {
     const ms = SKIP_MS[reason]; if (!ms) return;
     this.skip.delete(`${provider}:${trackId}`); this.skip.set(`${provider}:${trackId}`, Date.now() + ms);
     while (this.skip.size > SKIP_LIMIT) this.skip.delete(this.skip.keys().next().value!);
-    try { this.storage?.setItem(SKIP_KEY, JSON.stringify(Object.fromEntries(this.skip))); } catch { /* Memory only. */ }
+    this.keep();
   }
+  private keep() { try { this.storage?.setItem(SKIP_KEY, JSON.stringify(Object.fromEntries(this.skip))); } catch { /* Memory only. */ } }
   /** Forget remembered failures of a track (e.g. the user retries it on purpose). */
-  forget(trackId: string) { for (const key of [...this.skip.keys()]) if (key.endsWith(`:${trackId}`)) this.skip.delete(key); }
+  forget(trackId: string) { const before = this.skip.size; for (const key of [...this.skip.keys()]) if (key.endsWith(`:${trackId}`)) this.skip.delete(key); if (this.skip.size !== before) this.keep(); }
   parseLink(text: string): MusicLink | null { for (const source of this.list()) { const link = source.parseLink(text); if (link) return link; } return null; }
   async search(query: string, filters: SearchFilters, signal?: AbortSignal, partial?: (results: SearchResults) => void): Promise<SearchResults> {
     const providers = this.list().filter(source => filters.source === 'all' || source.id === filters.source);

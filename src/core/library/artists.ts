@@ -63,24 +63,25 @@ export function createArtistProfiles(options: {
   async function find(item: DeezerTrack, artist: string, signal?: AbortSignal): Promise<Track | undefined> {
     const by = item.artist?.name || artist, title = item.title ?? '', key = JSON.stringify([by, title, item.duration]);
     const known = matches.get(key); if (known !== undefined) return known ?? undefined;
-    const found = await options.searchMusic(`${by} ${title}`, signal).catch(() => undefined);
-    if (!found) return undefined;
+    const found = await options.searchMusic(`${by} ${title}`, signal);
     const match = found.slice(0, 6).find(track => sameTitleExactly(track.title, title) && sameArtist(by, track.artist.name) && (!item.duration || !track.duration || Math.abs(item.duration - track.duration) <= 5));
     matches.set(key, match ?? null); if (matches.size > 500) matches.delete(matches.keys().next().value!);
     return match;
   }
   /** Deezer gives names only: find the same recording on YouTube Music to make it playable. */
   async function playable(items: readonly DeezerTrack[], artist: string, signal?: AbortSignal): Promise<Track[]> {
-    const results: (Track | undefined)[] = []; let next = 0;
+    const results: (Track | undefined)[] = []; let next = 0, failure: unknown;
     await Promise.all(Array.from({ length: Math.min(4, items.length) }, async () => {
       while (next < items.length) {
         const index = next++;
         signal?.throwIfAborted();
-        results[index] = await find(items[index]!, artist, signal);
+        results[index] = await find(items[index]!, artist, signal).catch(error => { failure = error; return undefined; });
       }
     }));
     signal?.throwIfAborted();
     const tracks = [...new Map(results.filter((track): track is Track => !!track).map(track => [track.id, options.library.getTrack(track.id) ?? track])).values()];
+    // Without a connection every search fails: that is not an album without tracks.
+    if (!tracks.length && failure) throw failure;
     options.library.addTracks(tracks);
     return tracks;
   }

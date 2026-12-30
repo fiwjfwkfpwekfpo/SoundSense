@@ -160,7 +160,7 @@ export function createPluginHost(deps: PluginHostDeps): PluginsApi {
       case 'player.previous': player.previous(); return true;
       case 'player.seek': { const seconds = Number(args[0]); if (!Number.isFinite(seconds)) throw new PluginError('api', 'seek needs seconds'); player.seek(seconds); return true; }
       case 'library.isLiked': return !!library.getTrack(String(args[0]))?.liked;
-      case 'library.likes': return library.getSnapshot().tracks.filter(track => track.liked).sort((a, b) => b.addedAt - a.addedAt).slice(0, Math.max(1, Math.min(1000, Number(args[0]) || 100))).map(plain);
+      case 'library.likes': return library.getSnapshot().tracks.filter(track => track.liked).sort((a, b) => (b.likedAt ?? b.addedAt) - (a.likedAt ?? a.addedAt)).slice(0, Math.max(1, Math.min(1000, Number(args[0]) || 100))).map(plain);
       case 'library.playlists': return library.getSnapshot().playlists.filter(item => item.kind === 'playlist').map(item => ({ id: item.id, title: item.title, count: item.trackIds.length }));
       case 'library.setLiked': { const trackId = String(args[0]); if (!library.getTrack(trackId)) throw new PluginError('api', 'Unknown track'); library.setLiked(trackId, !!args[1]); return true; }
       case 'net.fetch': return fetchFor(run, plugin, String(args[0]), (args[1] ?? {}) as { method?: string; headers?: Record<string, string>; body?: string });

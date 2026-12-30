@@ -31,6 +31,12 @@ describe('metadata matching', () => {
   const candidates = [{ id: '1', title: 'Polutona (Official Audio)', artist: 'Lunar Field feat. Nika', duration: 143 }];
   it('normalizes Cyrillic, brackets and feat, allowing three seconds', () => expect(matchTrack({ id: 'a', title: 'Полутона', artist: 'Lunar Field ft Nika', duration: 146 }, candidates)).toMatchObject({ kind: 'confident' }));
   it('asks for review when duration disagrees', () => expect(matchTrack({ id: 'a', title: 'Polutona', artist: 'Lunar Field Nika', duration: 155 }, candidates).kind).toBe('uncertain'));
+  it('finds songs named in other alphabets', () => {
+    const japanese = { id: 'j', title: '夜に駆ける', artist: 'YOASOBI', duration: 261 }, korean = { id: 'k', title: '봄날', artist: '방탄소년단', duration: 274 };
+    expect(matchTrack({ ...japanese, id: 'a' }, [korean, japanese])).toMatchObject({ kind: 'confident', candidate: { id: 'j' } });
+    expect(matchTrack({ ...korean, id: 'a' }, [japanese, korean])).toMatchObject({ kind: 'confident', candidate: { id: 'k' } });
+    expect(matchTrack({ ...korean, id: 'a' }, [japanese]).kind).toBe('missing');
+  });
   it('does not replace unrelated songs', () => expect(matchTrack({ id: 'a', title: 'Other song', artist: 'Someone else' }, candidates).kind).toBe('missing'));
 });
 describe('Spotify Account data', () => {

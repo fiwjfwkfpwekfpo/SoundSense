@@ -1,9 +1,9 @@
 import type { ImportTrack } from './imports';
 const transliteration: Record<string, string> = { а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya' };
 export function normalizeMetadata(value: string, preserveVersion = false): string {
-  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\b(?:feat(?:uring)?|ft)\.?\s*/g, ' ')
+  return value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/\b(?:feat(?:uring)?|ft)\.?\s*/g, ' ')
     .replace(/\((?:official|audio|video|lyrics|remaster(?:ed)?)[^)]*\)|\[(?:official|audio|video|lyrics)[^\]]*\]/g, noise => preserveVersion && /remaster/.test(noise) ? noise : ' ')
-    .replace(/[а-яё]/g, letter => transliteration[letter] ?? letter).replace(/[^a-z0-9]+/g, ' ').trim();
+    .replace(/[а-яё]/g, letter => transliteration[letter] ?? letter).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 /** Full recording identity, including version. An explicit Artist — Title can
  * identify an upload whose uploader name differs from the credited artist. */

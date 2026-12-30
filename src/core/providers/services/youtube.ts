@@ -132,7 +132,7 @@ export function createYouTube(http: HttpClient) {
     const response = JSON.parse(await http.text('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', signal, {
       method: 'POST', headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json', 'X-Youtube-Client-Name': '101', 'X-Youtube-Client-Version': '1.02', Origin: 'https://www.youtube.com', ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}) },
       body: JSON.stringify({ context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1', userAgent: USER_AGENT, osName: 'visionOS', osVersion: '26.5.23O471', hl: 'en', timeZone: 'UTC', utcOffsetMinutes: 0, visitorData: visitorData || undefined } }, videoId: source.externalId, contentCheckOk: true, racyCheckOk: true }),
-    })) as { streamingData?: { hlsManifestUrl?: string; adaptiveFormats?: readonly { url?: string; mimeType?: string; bitrate?: number; averageBitrate?: number; audioTrack?: { id?: string; audioIsDefault?: boolean }; drmFamilies?: unknown; signatureCipher?: string; cipher?: string }[] }; playabilityStatus?: { status?: string } };
+    })) as { streamingData?: { hlsManifestUrl?: string; adaptiveFormats?: readonly { url?: string; mimeType?: string; bitrate?: number; averageBitrate?: number; audioTrack?: { id?: string; audioIsDefault?: boolean }; drmFamilies?: unknown; signatureCipher?: string; cipher?: string }[] }; playabilityStatus?: { status?: string; reason?: string } };
     const master = response.streamingData?.hlsManifestUrl;
     if (master) { const origin = mediaUrl(master), manifest = await http.text(origin, signal, { headers: { 'User-Agent': USER_AGENT } }); return { uri: youtubeAudioRendition(manifest, origin), headers: { 'User-Agent': USER_AGENT }, source }; }
     const playable = response.streamingData?.adaptiveFormats?.filter(format => format.url && /^audio\//.test(format.mimeType ?? '') && !format.drmFamilies && !format.cipher && !format.signatureCipher) ?? [];
@@ -141,7 +141,8 @@ export function createYouTube(http: HttpClient) {
       .sort((a, b) => (b.averageBitrate ?? b.bitrate ?? 0) - (a.averageBitrate ?? a.bitrate ?? 0))[0];
     if (direct && load) load.format = { codec: /codecs="([^"]+)/.exec(direct.mimeType ?? '')?.[1], bitrate: direct.averageBitrate ?? direct.bitrate };
     if (direct?.url) return { uri: mediaUrl(direct.url), headers: { 'User-Agent': USER_AGENT }, source };
-    throw new PlaybackFailure(response.playabilityStatus?.status === 'LOGIN_REQUIRED' ? 'auth' : 'unavailable', 'YouTube did not provide a full public audio stream');
+    const { status, reason = '' } = response.playabilityStatus ?? {};
+    throw new PlaybackFailure(status === 'LOGIN_REQUIRED' ? 'auth' : /\bcountry\b/i.test(reason) ? 'region' : 'unavailable', 'YouTube did not provide a full public audio stream');
   }
   const service = (music = false): MusicService => ({ id: music ? 'ytm' : 'yt', getTrack: (id, signal) => getTrack(id, signal, music), search: (query, signal) => search(query, signal, music), searchPlaylists: (query, signal) => searchPlaylists(query, signal, music), collection: (link, signal) => collection(link, signal, music), stream,
     async inspect(link, signal) { if (!link) throw new ImportFailure('invalid_link'); const data = await collection(link, signal, music); return [{ id: data.id, title: data.title, count: data.tracks.length, link }]; },

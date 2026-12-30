@@ -12,17 +12,17 @@
   const ui = useModel();
   let { id, album = false, playlist }: { id: string; album?: boolean; playlist?: Playlist } = $props();
   let releaseId = $derived(album && id.startsWith('dz-release:') ? id.slice('dz-release:'.length) : '');
-  let release = $state.raw<ReleaseTracks>(), loading = $state(false);
+  let release = $state.raw<ReleaseTracks>(), loading = $state(false), failed = $state(false), retry = $state(0);
   $effect(() => {
-    const api = ui.api.artists, wanted = releaseId;
+    void retry; const api = ui.api.artists, wanted = releaseId;
     if (!api || !wanted) return;
     const controller = new AbortController(), signal = controller.signal;
-    loading = true;
-    void api.release(wanted, signal).then(value => { if (!signal.aborted) release = value; }).catch(() => {}).finally(() => { if (!signal.aborted) loading = false; });
+    loading = true; failed = false;
+    void api.release(wanted, signal).then(value => { if (!signal.aborted) release = value; }).catch(() => { if (!signal.aborted) failed = true; }).finally(() => { if (!signal.aborted) loading = false; });
     return () => controller.abort();
   });
   // A playlist found by search: the same loading as in import, nothing is saved to the library's playlists.
-  let playlistIds = $state.raw<readonly string[]>([]), failed = $state(false), retry = $state(0);
+  let playlistIds = $state.raw<readonly string[]>([]);
   $effect(() => {
     void retry; const link = playlist?.link; if (!link) return;
     const controller = new AbortController(), signal = controller.signal;
@@ -44,7 +44,7 @@
 </script>
 <section class="screen"><ScreenHeader eyebrow={ui.t(playlist ? 'common.playlist' : album ? 'common.album' : 'app.name')} />
   <div class="hero">{#if playlist}<div class="album-cover"><Cover artwork={playlist.artwork} /></div>{/if}{#if releaseId && release}<div class="album-cover"><Cover artwork={artwork(release.cover)} /></div>{:else if album && albumTracks[0]}<div class="album-cover"><Cover artwork={albumTracks.find(t => t.artwork.url)?.artwork ?? albumTracks[0].artwork} /></div>{/if}<div class="about"><h1 class="screen-title">{title}</h1>
-  {#if playlist}<p class="count">{[playlist.author, loading ? ui.t('common.loading') : failed ? '' : ui.count(tracks.length)].filter(Boolean).join(' · ')}</p>{:else if releaseId}<p class="count">{release ? `${release.artist}${release.year ? ` · ${release.year}` : ''} · ${ui.count(tracks.length)}` : ui.t(loading ? 'common.loading' : 'state.error')}</p>{:else if album && albumInfo}<p class="count">{#if albumTracks[0]}<button class="link" onclick={() => ui.nav.go({ name: 'artist', id: albumTracks[0]!.artist.id })}>{albumInfo.artist}</button>{/if}{albumInfo.year ? ` · ${albumInfo.year}` : ''} · {ui.count(tracks.length)}</p>{:else}<p class="count">{ui.count(tracks.length)}</p>{/if}
+  {#if playlist}<p class="count">{[playlist.author, loading ? ui.t('common.loading') : failed ? '' : ui.count(tracks.length)].filter(Boolean).join(' · ')}</p>{:else if releaseId}<p class="count">{release ? `${release.artist}${release.year ? ` · ${release.year}` : ''} · ${ui.count(tracks.length)}` : loading ? ui.t('common.loading') : ''}</p>{:else if album && albumInfo}<p class="count">{#if albumTracks[0]}<button class="link" onclick={() => ui.nav.go({ name: 'artist', id: albumTracks[0]!.artist.id })}>{albumInfo.artist}</button>{/if}{albumInfo.year ? ` · ${albumInfo.year}` : ''} · {ui.count(tracks.length)}</p>{:else}<p class="count">{ui.count(tracks.length)}</p>{/if}
   <Button wide disabled={!tracks.length} onclick={() => ui.play(tracks.map(t => t.id))}><Icon name="play" size="s" />{ui.t('playlist.listen')}</Button></div></div>
   <div class="tracks">{#if failed}<EmptyState title={ui.t('state.error')} description={ui.t('state.errorHint')} action={ui.t('state.retry')} onaction={() => retry++} />{:else if !tracks.length && !loading}<EmptyState title={ui.t('library.empty')} description={ui.t('library.emptySub')} action={ui.t('state.findMusic')} onaction={() => ui.nav.go({ name: 'search' }, true)} />{/if}<TrackList {tracks} /></div>
 </section>
