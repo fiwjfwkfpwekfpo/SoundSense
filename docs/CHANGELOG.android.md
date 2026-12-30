@@ -3,6 +3,10 @@
 ## Следующая версия
 
 - Исправлены живые обложки: после обрыва сети ищутся снова. <!-- en: Fixed live covers: they are looked up again after a lost connection. -->
+- Исправлена пауза во время повторной загрузки трека: музыка больше не включается сама. <!-- en: Fixed pausing while a track is being loaded again: the music no longer starts by itself. -->
+- Исправлено переключение треков, если очередь поменять прямо перед ним. <!-- en: Fixed track changes when the queue is edited right before them. -->
+- Исправлена кнопка «Дальше» в конце очереди: прежний трек больше не доигрывает. <!-- en: Fixed the Next button at the end of the queue: the old track no longer plays on. -->
+- Исправлены загрузки, которые зависали после обрыва сети. <!-- en: Fixed downloads that got stuck after a lost connection. -->
 - Оптимизировано воспроизведение: меньше нагрузка на процессор. <!-- en: Optimized playback: less load on the processor. -->
 
 ## 1.10.1 — 30 декабря 2026
