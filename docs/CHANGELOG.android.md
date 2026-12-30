@@ -2,12 +2,18 @@
 
 ## Следующая версия
 
-- Добавлена резервная копия библиотеки: повреждённая восстанавливается сама. <!-- en: Added a backup of the library: a damaged one is restored by itself. -->
+- Добавлена резервная копия библиотеки и настроек: повреждённое восстанавливается само. <!-- en: Added a backup of the library and settings: damaged ones are restored by themselves. -->
+- Добавлен поиск по ссылке на трек, плейлист или альбом. <!-- en: Added search by a link to a track, a playlist or an album. -->
+- Обновлён сдвиг текста: поправка в двух местах песни подбирает и скорость. <!-- en: Updated the lyrics shift: corrections in two places of a song set the speed too. -->
 - Исправлено самовольное включение музыки после звонка или голосового сообщения. <!-- en: Fixed music starting by itself after a call or a voice message. -->
 - Исправлены треки SoundCloud, которые автор перезалил: снова играют. <!-- en: Fixed SoundCloud tracks re-uploaded by their author: they play again. -->
 - Исправлен импорт: после ошибки сети продолжается с того же места. <!-- en: Fixed import: after a network error it goes on from the same place. -->
+- Исправлен импорт треков с японскими, корейскими и другими названиями: теперь находятся. <!-- en: Fixed importing tracks with Japanese, Korean and other names: they are found now. -->
+- Исправлена синхронизация: эмодзи в названиях больше не превращаются в вопросительные знаки. <!-- en: Fixed sync: emoji in titles no longer turn into question marks. -->
+- Исправлены треки, недоступные в стране: после включения VPN играют без долгого ожидания. <!-- en: Fixed tracks blocked in a country: once a VPN is on, they play without a long wait. -->
 - Исправлены рекомендации после обрыва сети. <!-- en: Fixed recommendations after a lost connection. -->
 - Исправлены тексты: эмодзи показываются, а сбой сети больше не считается отсутствием текста. <!-- en: Fixed lyrics: emoji are shown, and a network error no longer counts as missing lyrics. -->
+- Исправлены тайминги текста у ускоренных и замедленных треков: не разъезжаются к концу. <!-- en: Fixed lyrics timing of sped up and slowed tracks: it no longer drifts towards the end. -->
 
 ## 1.10.0 — 30 декабря 2026
 

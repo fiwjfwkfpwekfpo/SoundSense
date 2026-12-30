@@ -3,8 +3,10 @@
 ## Следующая версия
 
 - Добавлено управление с клавиатуры: пауза, перемотка, треки, громкость, лайк и поиск (Ctrl + F). <!-- en: Added keyboard control: pause, seeking, tracks, volume, like and search (Ctrl + F). -->
-- Добавлена резервная копия библиотеки: повреждённая восстанавливается сама. <!-- en: Added a backup of the library: a damaged one is restored by itself. -->
+- Добавлена резервная копия библиотеки и настроек: повреждённое восстанавливается само. <!-- en: Added a backup of the library and settings: damaged ones are restored by themselves. -->
 - Добавлено меню трека по правому клику. <!-- en: Added the track menu on right click. -->
+- Добавлен поиск по ссылке на трек, плейлист или альбом. <!-- en: Added search by a link to a track, a playlist or an album. -->
+- Обновлён сдвиг текста: поправка в двух местах песни подбирает и скорость. <!-- en: Updated the lyrics shift: corrections in two places of a song set the speed too. -->
 - Обновлено окно: помнит свой размер. <!-- en: Updated the window: it remembers its size. -->
 - Исправлен режим «Диджей»: при перемешивании больше не ставит одни и те же треки. <!-- en: Fixed the DJ mode: on shuffle it no longer plays the same tracks over and over. -->
 - Исправлено зависание трека после долгого обрыва сети. <!-- en: Fixed a track freezing after a long loss of connection. -->
@@ -12,8 +14,14 @@
 - Исправлено пустое окно после сбоя: приложение открывается заново само. <!-- en: Fixed an empty window after a crash: the app opens again by itself. -->
 - Исправлены треки SoundCloud, которые автор перезалил: снова играют. <!-- en: Fixed SoundCloud tracks re-uploaded by their author: they play again. -->
 - Исправлен импорт: после ошибки сети продолжается с того же места. <!-- en: Fixed import: after a network error it goes on from the same place. -->
+- Исправлен импорт треков с японскими, корейскими и другими названиями: теперь находятся. <!-- en: Fixed importing tracks with Japanese, Korean and other names: they are found now. -->
+- Исправлена синхронизация: эмодзи в названиях больше не превращаются в вопросительные знаки. <!-- en: Fixed sync: emoji in titles no longer turn into question marks. -->
+- Исправлены треки, недоступные в стране: после включения VPN играют без долгого ожидания. <!-- en: Fixed tracks blocked in a country: once a VPN is on, they play without a long wait. -->
 - Исправлены рекомендации после обрыва сети. <!-- en: Fixed recommendations after a lost connection. -->
+- Исправлена потеря скачанного трека при внезапном выключении компьютера. <!-- en: Fixed losing a downloaded track when the computer suddenly turns off. -->
+- Исправлено сохранение трека в файл, если у него длинное русское название. <!-- en: Fixed saving a track to a file when its Cyrillic title is long. -->
 - Исправлены тексты: эмодзи показываются, а сбой сети больше не считается отсутствием текста. <!-- en: Fixed lyrics: emoji are shown, and a network error no longer counts as missing lyrics. -->
+- Исправлены тайминги текста у ускоренных и замедленных треков: не разъезжаются к концу. <!-- en: Fixed lyrics timing of sped up and slowed tracks: it no longer drifts towards the end. -->
 
 ## 1.10.0 — 30 декабря 2026
 
