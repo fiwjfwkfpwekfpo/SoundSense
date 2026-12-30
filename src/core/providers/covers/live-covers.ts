@@ -55,10 +55,9 @@ export function createLiveCovers(http: HttpClient, options: { storage?: Pick<Sto
       const key = track.id;
       let pending = found.get(key);
       if (!pending) {
-        pending = lookup(track, signal).catch(() => undefined);
-        found.set(key, pending);
-        // Failures (network, cancelled) are retried next time; "no live cover" is remembered.
-        void pending.then(value => { if (value === undefined && signal?.aborted) found.delete(key); });
+        // "No live cover" is remembered; a failure (network, cancelled) is tried again next time.
+        const attempt: Promise<string | undefined> = lookup(track, signal).catch(() => { if (found.get(key) === attempt) found.delete(key); return undefined; });
+        found.set(key, pending = attempt);
         if (found.size > 300) found.delete(found.keys().next().value!);
       }
       return pending;
