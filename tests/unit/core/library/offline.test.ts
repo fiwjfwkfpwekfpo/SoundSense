@@ -56,6 +56,12 @@ describe('verified offline library', () => {
       const second = fixture({ values: first.values }); await vi.advanceTimersByTimeAsync(11_000); expect(second.port.download).toHaveBeenCalledTimes(1);
       await second.offline.remove(second.track.id); second.state([]); await vi.advanceTimersByTimeAsync(3_600_000); expect(second.port.download).toHaveBeenCalledTimes(1); second.offline.dispose();
     });
+    it('notices a download that broke off before its request was answered', async () => {
+      const { offline, port, track, state } = fixture(); await vi.advanceTimersByTimeAsync(0);
+      vi.mocked(port.download).mockImplementationOnce(async () => { state([{ id: track.id, state: 'partial', progress: 0, bytes: 0, error: 'network' }]); });
+      await offline.download(track); await vi.advanceTimersByTimeAsync(41_000); expect(port.download).toHaveBeenCalledTimes(2);
+      state([{ id: track.id, state: 'downloading', progress: .5, bytes: 5 }]); await vi.advanceTimersByTimeAsync(3_600_000); expect(port.download).toHaveBeenCalledTimes(2); offline.dispose();
+    });
     it('does not insist on a track that cannot be downloaded', async () => {
       const { offline, track, resolve, values } = fixture({ resolve: async () => { throw new PlaybackFailure('protected', 'DRM'); } });
       await expect(offline.download(track)).rejects.toThrow('DRM'); await vi.advanceTimersByTimeAsync(7_200_000); expect(resolve).toHaveBeenCalledTimes(1); expect(values.get('ss_downloads_v1')).toBe('[]'); offline.dispose();

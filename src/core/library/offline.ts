@@ -64,6 +64,8 @@ export function createOffline(library: LibraryApi, settings: SettingsApi, port: 
       if (HOPELESS.has(reason)) { forget(id); throw error; }
       later(id);
     } finally { item.busy = false; }
+    // A download that broke off before its request was answered has told so already and stays silent.
+    if (wanted.get(id) === item && item.started && !disposed) item.timer = setTimeout(() => follow(state), START);
   }
   /** What the storage says about the tracks still wanted. */
   function follow(value: OfflineState) {
