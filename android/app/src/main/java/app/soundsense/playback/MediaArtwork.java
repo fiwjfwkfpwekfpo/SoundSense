@@ -26,7 +26,11 @@ public final class MediaArtwork {
         if (uri.startsWith("content://") || uri.startsWith("file://")) { try (InputStream stream = context.getContentResolver().openInputStream(Uri.parse(uri))) { if (stream == null) return null; return decode(bytes(stream)); } }
         URL url = new URL(uri); if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null) return null;
         File directory = new File(context.getCacheDir(), "media-art"); directory.mkdirs(); StringBuilder hash = new StringBuilder(); for (byte value : MessageDigest.getInstance("SHA-256").digest(uri.getBytes(StandardCharsets.UTF_8))) hash.append(String.format("%02x", value)); File cached = new File(directory, hash + ".img");
-        if (cached.exists()) { try (InputStream stream = new FileInputStream(cached)) { return decode(bytes(stream)); } }
+        if (cached.exists()) {
+            Bitmap known; try (InputStream stream = new FileInputStream(cached)) { known = decode(bytes(stream)); }
+            // A copy cut short by a full disk or a killed app is loaded again.
+            if (known != null) return known; cached.delete();
+        }
         for (int redirects = 0; redirects < 4; redirects++) {
             HttpURLConnection connection = (HttpURLConnection)url.openConnection(); connection.setConnectTimeout(10000); connection.setReadTimeout(10000); connection.setInstanceFollowRedirects(false);
             try {

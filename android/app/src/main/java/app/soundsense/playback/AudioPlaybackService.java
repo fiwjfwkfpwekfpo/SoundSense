@@ -407,6 +407,8 @@ public class AudioPlaybackService extends Service {
         }
         int granted = Build.VERSION.SDK_INT >= 26 ? manager.requestAudioFocus(focus) : manager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { action("pause", target); return false; }
+        // Started by hand after an interruption: its end must not start playback once more.
+        resumeAfterFocus = false;
         current = target; seek(target, position); volume(target); if (target.stream != null) target.stream.play(); else target.player.start(); target.playing = true; target.ended = false;
         ContextCompat.startForegroundService(this, new Intent(this, AudioPlaybackService.class)); updateMetadata(); report(target); updateNotification();
         recordGain("gain.start", target); wakePulse();
