@@ -116,7 +116,8 @@ export function createSync(options: Options): SyncApi {
   if (!saved?.device?.id) saved = { device: { id: hex(8), ...options.device }, members: {}, meta: {} };
   saved.device = { ...saved.device, kind: options.device.kind };
   let persistTimer: ReturnType<typeof setTimeout> | undefined;
-  const persist = () => { clearTimeout(persistTimer); persistTimer = setTimeout(() => { try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Kept in memory. */ } }, 500); };
+  const write = () => { clearTimeout(persistTimer); persistTimer = undefined; try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Kept in memory. */ } };
+  const persist = () => { clearTimeout(persistTimer); persistTimer = setTimeout(write, 500); };
   const listeners = new Set<(state: SyncState) => void>();
   const peers = new Map<string, { connection: SyncConnection; authed: boolean; nonce: string; remote?: string; outgoing: boolean; seen: number; since: number; pinged: number; answered: number; ping?: number }>();
   /** Per device: how many dials failed in a row and when the next one is allowed. */
@@ -173,6 +174,25 @@ export function createSync(options: Options): SyncApi {
     options.diagnostics?.record('sync', 'likes.restored', { count: restore.length }, 'warn');
     if (!applying && options.library.applyRemote) queueMicrotask(() => { if (!disposed) options.library.applyRemote?.({ liked: { add: restore, remove: [] } }); });
   }
+  /**
+   * Only the user gives and removes likes. A like that merely looks different (its time was settled with another
+   * device, an update writes it down differently) keeps its old stamp: a new one would beat a removal made
+   * elsewhere meanwhile. At startup the library may also be older than the stamps: a like from before its removal is dropped.
+   */
+  function stampLikes(before: Meta, current: ReadonlyMap<string, unknown>, time: number, startup: boolean): Record<string, Stamp> {
+    const next = stamp(before, current, time), stale: string[] = [];
+    for (const [key, value] of current) {
+      const old = before[key], made = typeof value === 'number' ? value : 1;
+      if (old && !isGone(old)) next[key] = [old[0], next[key]![1]];
+      else if (startup && !old) next[key] = [Math.min(time, made), next[key]![1]];
+      else if (startup && old && old[1] === USER_REMOVAL && made <= old[0]) { next[key] = old; stale.push(key); }
+    }
+    if (stale.length && options.library.applyRemote) {
+      log('likes.stale', { count: stale.length }, 'warn');
+      queueMicrotask(() => { if (!disposed) options.library.applyRemote?.({ liked: { add: [], remove: stale } }); });
+    }
+    return next;
+  }
   /** What a collection is made of: while it stays the same, there is nothing to fingerprint. */
   function sources(collection: Collection): readonly unknown[] {
     if (collection === 'stats') return [options.stats?.syncValues(saved.device.id)];
@@ -222,7 +242,7 @@ export function createSync(options: Options): SyncApi {
       } else {
         // A setting that came with an update holds its default: it must not win over a choice made elsewhere.
         if (collection === 'settings' && before) before = { ...Object.fromEntries([...current].filter(([key]) => !before![key]).map(([key, value]) => [key, [1, fingerprint(value)] as const])), ...before };
-        next = prune(stamp(before, current, time), time, KEEP_TOMBSTONES);
+        next = prune(collection === 'likes' && before ? stampLikes(before, current, time, startup) : stamp(before, current, time), time, KEEP_TOMBSTONES);
       }
       if (collection === 'playlists') keepBase(before, next, current);
       if (collection === 'likes' && before) guardLikes(before, next, time);
@@ -334,6 +354,8 @@ export function createSync(options: Options): SyncApi {
     if (collection === 'likes' && (add.length || remove.length)) changes.liked = { add: add.sort((a, b) => (meta[b]?.[0] ?? 0) - (meta[a]?.[0] ?? 0)), remove, at: Object.fromEntries(add.flatMap(key => likeTimes[key] ? [[key, likeTimes[key]]] : (meta[key]?.[0] ?? 0) > 1 ? [[key, meta[key]![0]]] : [])) };
     if (collection === 'playlists' && (upsert.length || removed.length)) changes.playlists = { upsert, remove: removed };
     if (collection === 'history') changes.history = Object.entries(meta).filter(([key, value]) => !isGone(value) && known(key)).sort((a, b) => b[1][0] - a[1][0]).map(([key]) => key).slice(0, 100);
+    // The library writes a removed like at once: the reason has to be on the disk before it, or it looks like a loss.
+    if (remove.length) write();
     applying = true;
     try {
       if (collection === 'settings') { if (Object.keys(settings).length) options.settings.setMany(settings); }
@@ -381,6 +403,8 @@ export function createSync(options: Options): SyncApi {
     if (!peer.authed) return;
     if (message.t === 'ping') { peer.connection.send({ t: 'pong' }); return; }
     if (message.t === 'pong') { peer.answered = now(); peer.ping = peer.answered - peer.pinged; return; }
+    // An edit made a moment ago is noted first: otherwise what arrives would be taken for newer.
+    if (changeTimer && ['digest', 'meta', 'items'].includes(message.t)) note();
     if (message.t === 'digest') {
       mergeMembers(message.members);
       const theirs = (message.hashes ?? {}) as Record<string, string>, differs = COLLECTIONS.filter(collection => active(collection) && theirs[collection] !== undefined && theirs[collection] !== digest(saved.meta[collection] ?? {}));
@@ -476,8 +500,13 @@ export function createSync(options: Options): SyncApi {
   const changed = () => {
     if (applying || !saved.group) return;
     clearTimeout(changeTimer);
-    changeTimer = setTimeout(() => { const keys = restamp(); const connections = authed().map(peer => peer.connection); if (!connections.length) return; for (const [collection, list] of Object.entries(keys)) sendItems(connections, collection as Collection, list!); }, 400);
+    changeTimer = setTimeout(note, 400);
   };
+  function note() {
+    clearTimeout(changeTimer); changeTimer = undefined;
+    const keys = restamp(), connections = authed().map(peer => peer.connection); if (!connections.length) return;
+    for (const [collection, list] of Object.entries(keys)) sendItems(connections, collection as Collection, list!);
+  }
   const subscriptions = [options.library.subscribe(changed), options.settings.subscribe(changed), ...(options.stats ? [options.stats.subscribe(changed)] : []), ...(options.trims ? [options.trims.subscribe(changed)] : [])];
   let nowTimer: ReturnType<typeof setTimeout> | undefined, told: { key: string; position: number; playing: boolean; at: number } | undefined;
   if (options.subscribePlayer) subscriptions.push(options.subscribePlayer(() => {
@@ -610,6 +639,6 @@ export function createSync(options: Options): SyncApi {
         items: Object.fromEntries(COLLECTIONS.filter(active).map(collection => [collection, Object.values(saved.meta[collection] ?? {}).filter(value => !isGone(value)).length])),
       };
     },
-    dispose() { disposed = true; if (typeof globalThis.removeEventListener === 'function') { globalThis.removeEventListener('online', wake); globalThis.removeEventListener('focus', wake); } if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake); clearTimeout(changeTimer); clearTimeout(nowTimer); this.stopCode(); stop(); subscriptions.forEach(dispose => dispose()); if (persistTimer) { clearTimeout(persistTimer); try { options.storage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* Closing. */ } } listeners.clear(); },
+    dispose() { disposed = true; if (typeof globalThis.removeEventListener === 'function') { globalThis.removeEventListener('online', wake); globalThis.removeEventListener('focus', wake); } if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake); clearTimeout(changeTimer); clearTimeout(nowTimer); this.stopCode(); stop(); subscriptions.forEach(dispose => dispose()); if (persistTimer) write(); listeners.clear(); },
   };
 }

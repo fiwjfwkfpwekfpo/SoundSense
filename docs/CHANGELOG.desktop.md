@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## Следующая версия
+
+- Исправлена синхронизация: снятые на другом устройстве лайки больше не возвращаются. <!-- en: Fixed sync: likes removed on another device no longer come back. -->
+
 ## 1.10.2 — 30 декабря 2026
 
 - Исправлены живые обложки: после обрыва сети ищутся снова. <!-- en: Fixed live covers: they are looked up again after a lost connection. -->

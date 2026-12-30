@@ -24,8 +24,8 @@ function network() {
   };
   return { open, setOnline(id: string, online: boolean) { if (online) offline.delete(id); else { offline.add(id); for (const link of links) if (link.ends.includes(id)) link.close(); } } };
 }
-// HMAC runs on real threads, outside the fake time.
-const settle = async (ms: number, step = 100) => { for (let spent = 0; spent < ms; spent += step) { await vi.advanceTimersByTimeAsync(step); for (let turn = 0; turn < 12; turn++) await new Promise(resolve => setImmediate(resolve)); } };
+// HMAC runs on real threads, outside the fake time: a small job queued after it tells that it is done.
+const settle = async (ms: number, step = 100) => { for (let spent = 0; spent < ms; spent += step) { await vi.advanceTimersByTimeAsync(step); for (let turn = 0; turn < 6; turn++) { await crypto.subtle.digest('SHA-256', new Uint8Array(1)); await new Promise(resolve => setImmediate(resolve)); } } };
 
 async function run(seed: number) {
   const random = numbers(seed), pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)]!, net = network(), done: string[] = [];
@@ -65,3 +65,32 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'se
 afterEach(() => { vi.useRealTimers(); });
 const seeds = process.env.SS_SEED ? [Number(process.env.SS_SEED)] : Array.from({ length: Number(process.env.SS_RUNS ?? 6) }, (_, i) => i + 1);
 it('three devices that edit everything, apart and together, end up the same', async () => { for (const seed of seeds) await run(seed); }, 600_000);
+
+/** Likes only, with right clocks: whatever happens to the computers in between, what the user did last is what stays. */
+async function lastWord(seed: number) {
+  const random = numbers(seed), pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)]!, net = network(), done: string[] = [], expected = new Map<string, boolean>();
+  const make = (name: string) => {
+    const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    const start = () => { const library = createLibrary(storage), settings = createSettings({ language: 'ru' }, storage); library.addTracks(ids.map(track)); return { library, sync: createSync({ library, settings, storage, syncedSettings: () => [], open: net.open, device: { name, kind: 'desktop' } }) }; };
+    const running = start(); return { name, values, ...running, id: running.sync.getSnapshot().device.id, start };
+  };
+  const devices = ['Phone', 'PC', 'Laptop'].map(make); type Device = typeof devices[number];
+  for (const joining of devices.slice(1)) { await devices[0]!.sync.showCode(); await settle(200); const joined = joining.sync.join((devices[0]!.sync.getSnapshot().linking as { code: string }).code); await settle(3000); await joined; }
+  const again = (device: Device, change = () => {}) => { device.library.flush(); device.sync.dispose(); device.library.dispose(); change(); Object.assign(device, device.start()); };
+  const edit = (device: Device, key: string, change: (value: any) => void) => () => { const value = JSON.parse(device.values.get(key)!); change(value); device.values.set(key, JSON.stringify(value)); };
+  const like = (liked: boolean) => (device: Device) => { const id = pick(ids); if (!!device.library.getTrack(id)!.liked === liked) return; device.library.setLiked(id, liked); expected.set(id, liked); done.push(id); };
+  const actions: Record<string, (device: Device) => void> = {
+    like: like(true), unlike: like(false), leave: device => net.setOnline(device.id, false), back: device => { net.setOnline(device.id, true); device.sync.nudge(); }, restart: device => again(device),
+    // The time of a like is written down differently, in the stamps or in the library.
+    update: device => again(device, edit(device, 'ss_sync_v1', value => { for (const item of Object.values<any>(value.meta.likes)) if (!item[2]) item[1] = 'old'; })),
+    settle: device => again(device, edit(device, 'ss_library_v2', value => { for (const item of value.tracks) if (item.liked) item.likedAt -= 1000; })),
+  };
+  for (let step = 0; step < 40; step++) { const device = pick(devices), name = pick(Object.keys(actions)); done.push(`${device.name}.${name}`); actions[name]!(device); await settle(1200, 200); if (random() < .3) vi.advanceTimersByTime(3_600_000); }
+  for (const device of devices) actions.back!(device);
+  // A device that failed to reach the server waits up to a minute; then all of them are opened once more.
+  await settle(70_000, 500); for (const device of devices) device.sync.nudge();
+  await settle(20_000, 500);
+  const wanted = [...expected].filter(([, liked]) => liked).map(([id]) => id).sort();
+  for (const device of devices) { expect(device.library.getSnapshot().tracks.filter(item => item.liked).map(item => item.id).sort(), `seed ${seed}, ${device.name}: ${done.join(', ')}`).toEqual(wanted); device.sync.dispose(); }
+}
+it('a like is what the user made of it last, whatever computers do meanwhile', async () => { for (const seed of seeds) await lastWord(seed); }, 600_000);

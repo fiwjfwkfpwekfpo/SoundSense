@@ -65,8 +65,8 @@ function device(name: string, net: ReturnType<typeof network>, tracks: Track[] =
   return { library, settings, trims, sync, played, setNow(value: typeof now) { now = value; } };
 }
 // HMAC checks run on the real crypto thread pool, outside fake time: give them real turns too.
-const realTick = () => new Promise(resolve => setImmediate(resolve));
-const settle = async (ms = 3000, step = 50) => { for (let spent = 0; spent < ms; spent += step) { await vi.advanceTimersByTimeAsync(step); for (let turn = 0; turn < 80; turn++) await realTick(); } };
+const realTick = async () => { await crypto.subtle.digest('SHA-256', new Uint8Array(1)); await new Promise(resolve => setImmediate(resolve)); };
+const settle = async (ms = 3000, step = 50) => { for (let spent = 0; spent < ms; spent += step) { await vi.advanceTimersByTimeAsync(step); for (let turn = 0; turn < 6; turn++) await realTick(); } };
 
 
 async function link(a: Pick<ReturnType<typeof device>, 'sync'>, b: Pick<ReturnType<typeof device>, 'sync'>) {
@@ -285,6 +285,52 @@ describe('sync keeps what the user has', () => {
     const id = b.library.createPlaylist('Mix'); await settle();
     a.library.addToPlaylist(id, 'x'); await settle(); expect(playlists(b)[0]?.trackIds).toEqual(['x']);
     a.sync.dispose(); b.sync.dispose();
+  });
+
+  describe('a like removed on the phone while a computer was off stays removed', () => {
+    const stored = (storage: ReturnType<typeof memory>) => JSON.parse(storage.values.get('ss_sync_v1')!) as { meta: { likes: Record<string, [number, string, 1?]> } };
+    /** Linked, both hold the like, and then the computer is turned off. */
+    async function apart() {
+      const net = network(), storage = memory(), phone = device('Phone', net, [track('x'), track('y')]), pc = device('PC', net, [], { storage });
+      phone.library.setLiked('x', true); phone.library.setLiked('y', true); await link(phone, pc); await settle(); expect(liked(pc)).toHaveLength(2);
+      const off = (value: typeof pc) => { value.library.flush(); value.sync.dispose(); value.library.dispose(); };
+      return { net, storage, phone, pc, off, on: () => device('PC', net, [], { storage }) };
+    }
+    it('after an update that changes how a like is written down', async () => {
+      const { storage, phone, pc, off, on } = await apart(); off(pc);
+      const saved = stored(storage); for (const stamp of Object.values(saved.meta.likes)) stamp[1] = fingerprint(1); storage.values.set('ss_sync_v1', JSON.stringify(saved));
+      phone.library.setLiked('x', false); vi.advanceTimersByTime(86_400_000); await settle();
+      const back = on(); await settle(20_000); expect([liked(phone), liked(back)]).toEqual([['y'], ['y']]); phone.sync.dispose(); back.sync.dispose();
+    });
+    it('when two computers agree on the time of the like before they hear from the phone', async () => {
+      const { net, storage, phone, pc, off, on } = await apart(); off(pc);
+      const library = JSON.parse(storage.values.get('ss_library_v2')!); for (const item of library.tracks) if (item.id === 'x') item.likedAt -= 5000; storage.values.set('ss_library_v2', JSON.stringify(library));
+      const laptop = device('Laptop', net); await link(phone, laptop); await settle();
+      phone.library.setLiked('x', false); phone.library.flush(); phone.sync.dispose(); vi.advanceTimersByTime(86_400_000);
+      expect(phone.library.getTrack('x')?.liked).toBe(false); laptop.sync.dispose();
+      const back = on(); await settle(20_000); const [time] = stored(storage).meta.likes.x!; expect(time).toBeLessThan(phone.library.userUnlikes!().x!); back.sync.dispose();
+    });
+    it('when the computer was turned off before it noted the removal', async () => {
+      const { storage, phone, pc, off, on } = await apart(), before = storage.values.get('ss_sync_v1')!;
+      phone.library.setLiked('x', false); await settle(); expect(liked(pc)).toEqual(['y']); off(pc); storage.values.set('ss_sync_v1', before); vi.advanceTimersByTime(86_400_000);
+      const back = on(); await settle(20_000); expect([liked(phone), liked(back)]).toEqual([['y'], ['y']]); phone.sync.dispose(); back.sync.dispose();
+    });
+    it('when the library of the computer comes back from an older copy', async () => {
+      const { storage, phone, pc, off, on } = await apart(); pc.library.flush(); const before = storage.values.get('ss_library_v2')!, meta = storage.values.get('ss_library_meta_v1')!;
+      phone.library.setLiked('x', false); await settle(); off(pc); storage.values.set('ss_library_v2', before); storage.values.set('ss_library_meta_v1', meta); vi.advanceTimersByTime(86_400_000);
+      const back = on(); await settle(20_000); expect([liked(phone), liked(back)]).toEqual([['y'], ['y']]); phone.sync.dispose(); back.sync.dispose();
+    });
+    it('when it is removed the very moment the computer sends its own version', async () => {
+      const net = network(), phone = device('Phone', net, [track('x')]), pc = device('PC', net); phone.library.setLiked('x', true); await link(phone, pc); await settle(); expect(liked(pc)).toEqual(['x']);
+      // Of two versions with one stamp the larger fingerprint wins.
+      const now = phone.library.getTrack('x')!.likedAt!; let at = now - 5000; while (fingerprint(at) < fingerprint(now)) at--; pc.library.applyRemote!({ liked: { add: ['x'], remove: [], at: { x: at } } }); await settle(300);
+      phone.library.setLiked('x', false); await settle(); expect([liked(phone), liked(pc)]).toEqual([[], []]); phone.sync.dispose(); pc.sync.dispose();
+    });
+    it('but a like given again on the computer afterwards wins', async () => {
+      const { phone, pc, off, on } = await apart(); off(pc); phone.library.setLiked('x', false); vi.advanceTimersByTime(60_000); await settle();
+      const back = on(); await settle(20_000); expect(liked(back)).toEqual(['y']); back.library.setLiked('x', true); await settle(); expect(liked(phone)).toContain('x');
+      off(back); const again = on(); await settle(20_000); expect([liked(phone), liked(again)].map(list => list.length)).toEqual([2, 2]); phone.sync.dispose(); again.sync.dispose();
+    });
   });
 
   it('asks for a playlist again when the app was killed before the library reached the disk', async () => {
