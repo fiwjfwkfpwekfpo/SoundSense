@@ -33,7 +33,7 @@
   let section = $state<HTMLElement>(), list = $state<HTMLElement>();
   // The list never gets shorter while paging, so the page does not scroll away from the arrows.
   let listHeight = $state(0);
-  function show(version: string | undefined) { if (!version) return; listHeight = list?.offsetHeight ?? 0; selected = version; }
+  function show(version: string | undefined) { if (!version) return; listHeight = list?.getBoundingClientRect().height ?? 0; selected = version; }
   const older = () => show(versions[index + 1]?.version), newer = () => show(versions[index - 1]?.version);
   function key(event: KeyboardEvent) {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target !== document.body && !section?.contains(event.target as Node)) return;
