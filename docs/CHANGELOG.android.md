@@ -1,6 +1,6 @@
 # Изменения SoundSense для Android
 
-## Следующая версия
+## 1.10.1 — 30 декабря 2026
 
 - Добавлена резервная копия библиотеки и настроек: повреждённое восстанавливается само. <!-- en: Added a backup of the library and settings: damaged ones are restored by themselves. -->
 - Добавлен поиск по ссылке на трек, плейлист или альбом. <!-- en: Added search by a link to a track, a playlist or an album. -->

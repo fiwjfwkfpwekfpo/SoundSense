@@ -1,6 +1,6 @@
 # Изменения SoundSense для ПК
 
-## Следующая версия
+## 1.10.1 — 30 декабря 2026
 
 - Добавлено управление с клавиатуры: пауза, перемотка, треки, громкость, лайк и поиск (Ctrl + F). <!-- en: Added keyboard control: pause, seeking, tracks, volume, like and search (Ctrl + F). -->
 - Добавлена резервная копия библиотеки и настроек: повреждённое восстанавливается само. <!-- en: Added a backup of the library and settings: damaged ones are restored by themselves. -->
