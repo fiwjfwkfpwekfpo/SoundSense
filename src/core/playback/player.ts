@@ -446,7 +446,12 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     // Forward from the current entry first (the engine only moves forward), then anywhere.
     const length = state.queue.length; let index = now.trackId === state.trackId ? state.currentIndex : -1;
     for (let step = 1; step <= length && index < 0; step++) { const at = (state.currentIndex + step) % length; if (state.queue[at]?.trackId === now.trackId) index = at; }
-    if (index < 0) { diagnostics?.record('player', 'resync.unknown', { trackId: now.trackId }, 'warn'); return; }
+    if (index < 0) {
+      diagnostics?.record('player', 'resync.unknown', { trackId: now.trackId }, 'warn');
+      // "Play" on the headset started a track that has left the queue: the one that is shown was meant.
+      if (now.playing && state.trackId) void change(state.currentIndex, true, false, 1, state.position, false, 'resume');
+      return;
+    }
     diagnostics?.record('player', 'resync', { from: state.trackId, to: now.trackId, index, playing: now.playing });
     generation++; buffering++; armedKey = ''; armOverdue = 0; overlapEnd = 0;
     active = slot; prepared = now.trackId; nextPreparing = undefined; skipped = 0;

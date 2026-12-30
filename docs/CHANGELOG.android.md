@@ -6,6 +6,7 @@
 - Исправлена пауза во время повторной загрузки трека: музыка больше не включается сама. <!-- en: Fixed pausing while a track is being loaded again: the music no longer starts by itself. -->
 - Исправлено переключение треков, если очередь поменять прямо перед ним. <!-- en: Fixed track changes when the queue is edited right before them. -->
 - Исправлена кнопка «Дальше» в конце очереди: прежний трек больше не доигрывает. <!-- en: Fixed the Next button at the end of the queue: the old track no longer plays on. -->
+- Исправлено включение с наушников: играет показанный трек, а не удалённый из очереди. <!-- en: Fixed playing from the headset: the shown track plays, not one removed from the queue. -->
 - Исправлены загрузки, которые зависали после обрыва сети. <!-- en: Fixed downloads that got stuck after a lost connection. -->
 - Оптимизировано воспроизведение: меньше нагрузка на процессор. <!-- en: Optimized playback: less load on the processor. -->
 

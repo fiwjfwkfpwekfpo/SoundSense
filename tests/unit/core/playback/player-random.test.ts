@@ -78,12 +78,14 @@ async function run(seed: number, kind: Kind) {
     if (step % 6) continue;
     // Left alone for a while, what is heard is what is shown.
     done.push('…'); await vi.advanceTimersByTimeAsync(400); for (let wait = 0; wait < 300 && (state().resolving || state().crossfade || Object.values(slots).filter(slot => slot.playing).length > 1); wait++) await vi.advanceTimersByTimeAsync(100);
-    const heard = Object.values(slots).filter(slot => slot.playing).map(slot => slot.track);
+    const audible = () => Object.values(slots).filter(slot => slot.playing).map(slot => slot.track); let heard = audible();
+    // The phone may have changed the track this very moment: its report takes a while.
+    if (kind === 'phone' && heard.join() !== (state().playing ? state().trackId : '')) { await vi.advanceTimersByTimeAsync(300); heard = audible(); }
     expect(state().resolving, about()).toBe(false); expect(heard, about()).toEqual(state().playing ? [state().trackId] : []);
   }
   stop(); player.dispose(); shuffled.mockRestore();
 }
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
-const seeds = process.env.SS_SEED ? [Number(process.env.SS_SEED)] : Array.from({ length: Number(process.env.SS_RUNS ?? 15) }, (_, i) => i + 1).concat(116, 236, 933); // The last three once found a mistake each.
+const seeds = process.env.SS_SEED ? [Number(process.env.SS_SEED)] : Array.from({ length: Number(process.env.SS_RUNS ?? 15) }, (_, i) => i + 1).concat(116, 236, 933, 1347); // The last four once found a mistake each.
 for (const kind of ['plain', 'desktop', 'phone'] as const) it(`plays what it shows after any sequence of actions (${kind})`, async () => { for (const seed of seeds) await run(seed, kind); }, 600_000);
