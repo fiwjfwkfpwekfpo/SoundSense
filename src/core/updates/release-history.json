@@ -1,6 +1,35 @@
 {
   "android": [
     {
+      "version": "1.10.2",
+      "date": "2026-12-30",
+      "beta": false,
+      "ru": [
+        "Исправлены живые обложки: после обрыва сети ищутся снова.",
+        "Исправлена пауза во время повторной загрузки трека: музыка больше не включается сама.",
+        "Исправлено переключение треков, если очередь поменять прямо перед ним.",
+        "Исправлена кнопка «Дальше» в конце очереди: прежний трек больше не доигрывает.",
+        "Исправлено включение с наушников: играет показанный трек, а не удалённый из очереди.",
+        "Исправлена очередь при выключенном экране: не останавливается, если трек не загрузился.",
+        "Исправлено включение с наушников сразу после запуска приложения.",
+        "Исправлено сообщение «требуется вход», когда на самом деле нет сети.",
+        "Исправлены загрузки, которые зависали после обрыва сети.",
+        "Оптимизировано воспроизведение: меньше нагрузка на процессор."
+      ],
+      "en": [
+        "Fixed live covers: they are looked up again after a lost connection.",
+        "Fixed pausing while a track is being loaded again: the music no longer starts by itself.",
+        "Fixed track changes when the queue is edited right before them.",
+        "Fixed the Next button at the end of the queue: the old track no longer plays on.",
+        "Fixed playing from the headset: the shown track plays, not one removed from the queue.",
+        "Fixed the queue with the screen off: it no longer stops when a track cannot be loaded.",
+        "Fixed playing from the headset right after the app is opened.",
+        "Fixed the \"sign in\" message shown when there is simply no connection.",
+        "Fixed downloads that got stuck after a lost connection.",
+        "Optimized playback: less load on the processor."
+      ]
+    },
+    {
       "version": "1.10.1",
       "date": "2026-12-30",
       "beta": false,
@@ -1004,6 +1033,31 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.10.2",
+      "date": "2026-12-30",
+      "beta": false,
+      "ru": [
+        "Исправлены живые обложки: после обрыва сети ищутся снова.",
+        "Исправлена пауза во время повторной загрузки трека: музыка больше не включается сама.",
+        "Исправлено переключение треков, если очередь поменять прямо перед ним.",
+        "Исправлена кнопка «Дальше» в конце очереди: прежний трек больше не доигрывает.",
+        "Исправлено сообщение «требуется вход», когда на самом деле нет сети.",
+        "Исправлены загрузки, которые зависали после обрыва сети.",
+        "Исправлен диджей: трек, поставленный следующим, остаётся следующим.",
+        "Оптимизировано воспроизведение: меньше нагрузка на процессор."
+      ],
+      "en": [
+        "Fixed live covers: they are looked up again after a lost connection.",
+        "Fixed pausing while a track is being loaded again: the music no longer starts by itself.",
+        "Fixed track changes when the queue is edited right before them.",
+        "Fixed the Next button at the end of the queue: the old track no longer plays on.",
+        "Fixed the \"sign in\" message shown when there is simply no connection.",
+        "Fixed downloads that got stuck after a lost connection.",
+        "Fixed the DJ: a track you put next stays next.",
+        "Optimized playback: less load on the processor."
+      ]
+    },
     {
       "version": "1.10.1",
       "date": "2026-12-30",

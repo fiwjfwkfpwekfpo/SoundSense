@@ -1,6 +1,6 @@
 # Изменения SoundSense для ПК
 
-## Следующая версия
+## 1.10.2 — 30 декабря 2026
 
 - Исправлены живые обложки: после обрыва сети ищутся снова. <!-- en: Fixed live covers: they are looked up again after a lost connection. -->
 - Исправлена пауза во время повторной загрузки трека: музыка больше не включается сама. <!-- en: Fixed pausing while a track is being loaded again: the music no longer starts by itself. -->
