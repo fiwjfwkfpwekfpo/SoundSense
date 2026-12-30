@@ -103,7 +103,8 @@
   .pager { display: flex; align-items: start; justify-content: space-between; margin-top: var(--space-3); padding: var(--space-2); background: var(--color-surface-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-m); }
   .version { display: grid; justify-items: center; gap: var(--space-1); min-width: 0; }
   .version p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-2); min-height: calc(var(--font-size-sm) * var(--font-scale) * var(--line-height-body)); margin: 0; }
-  ul { padding-left: var(--space-5); color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }
+  /* Another version's lines wrap differently: the page must not follow them. */
+  ul { overflow-anchor: none; padding-left: var(--space-5); color: var(--color-text-muted); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); }
   li { margin: var(--space-3) 0; }
   progress { width: 100%; accent-color: var(--color-accent); }
   .busy { min-height: var(--touch-size); display: grid; place-items: center; color: var(--color-text-muted); }
