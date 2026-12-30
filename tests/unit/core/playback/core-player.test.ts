@@ -36,6 +36,29 @@ describe('core player', () => {
   it('starts the chosen track when others before it are missing', async () => {
     const { player } = setup(); player.play(['gone', 'a', 'b', 'c'], 2); await flush(); expect(player.getSnapshot().trackId).toBe('b'); player.dispose();
   });
+  it('"next" at the end of the queue stops the track that is fading out as well', async () => {
+    const { player, clocks } = setup({ crossfade: 3 }); player.play(['a', 'b']); await flush(); const slot = clocks.a.playing ? 'a' : 'b';
+    clocks[slot].position = 98; await vi.advanceTimersByTimeAsync(100); expect(player.getSnapshot().crossfade).toBeTruthy();
+    player.next(); expect(player.getSnapshot().playing).toBe(false); expect([clocks.a.playing, clocks.b.playing]).toEqual([false, false]); player.dispose();
+  });
+  it('a track that is loaded again follows what was done meanwhile', async () => {
+    const fail = new Set(['c']), { player, clocks } = setup({ fail }); player.play(['a', 'b', 'c', 'd'], 2); await flush(); expect(player.getSnapshot().resolving).toBe(true);
+    player.remove(player.getSnapshot().queue[0]!.id); player.toggle(); player.seek(40); fail.clear(); await vi.advanceTimersByTimeAsync(5000);
+    expect(player.getSnapshot()).toMatchObject({ currentIndex: 1, trackId: 'c', playing: false, position: 40, resolving: false }); expect([clocks.a.playing, clocks.b.playing]).toEqual([false, false]); player.dispose();
+  });
+  it('a stream that broke off stays paused and goes on from the new place', async () => {
+    const { player, clocks, emit } = setup(); player.play(['a', 'b', 'c'], 1); await flush(); const slot = clocks.a.playing ? 'a' : 'b';
+    emit({ type: 'error', slot, reason: 'network' }); emit({ type: 'error', slot, reason: 'network' });
+    player.remove(player.getSnapshot().queue[0]!.id); player.seek(30); player.toggle(); await vi.advanceTimersByTimeAsync(5000);
+    expect(player.getSnapshot()).toMatchObject({ currentIndex: 0, trackId: 'b', playing: false, position: 30 }); expect([clocks.a.playing, clocks.b.playing]).toEqual([false, false]);
+    player.toggle(); await flush(); expect(player.getSnapshot().playing).toBe(true); expect(clocks.a.playing || clocks.b.playing).toBe(true); player.dispose();
+  });
+  it('loads the next track again when another one took its slot meanwhile', async () => {
+    const { player, calls } = setup({ fail: new Set(['c']) }); player.play(['a', 'b']); await flush();
+    player.enqueue('c', true); await flush(); player.next(); await vi.advanceTimersByTimeAsync(400); expect(player.getSnapshot().trackId).toBe('b');
+    const started = calls.filter(call => call.startsWith('start:')).at(-1)!.slice(6), before = calls.slice(0, calls.lastIndexOf(`start:${started}`));
+    expect(before.filter(call => call.startsWith(`prepare:${started}:`)).at(-1)).toBe(`prepare:${started}:b`); player.dispose();
+  });
   it('after a restart keeps the queue without missing tracks and can still undo the shuffle', async () => {
     const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) };
     const first = setup({ storage }).player; first.play(['a', 'b', 'c', 'd']); await flush(); first.setShuffle(true); first.dispose();

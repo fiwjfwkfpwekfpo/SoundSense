@@ -56,6 +56,10 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
   const CUE = .3;
   // Native hand-off (see AudioEngine.arm): the key of the plan the engine holds, and since when it is overdue.
   let armedKey = '', armOverdue = 0;
+  /** Counts what each slot was given to load, and what it held when the engine was last told to go there. */
+  const loads: Record<AudioSlot, number> = { a: 0, b: 0 };
+  let sentTo: { slot: AudioSlot; trackId: string; load: number } | undefined;
+  const loadSlot: AudioEngine['prepare'] = (slot, ...rest) => { loads[slot]++; return audio.prepare(slot, ...rest); };
   let savedQueue: unknown, savedKey = '';
   function persist() {
     const { crossfade: _crossfade, transition: _transition, notice: _notice, resolving: _resolving, sleepTimer: _sleepTimer, ...resume } = state;
@@ -143,6 +147,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (key === armedKey) return;
     if (!plan && !armedKey) return;
     armedKey = key; armOverdue = 0;
+    if (plan) sentTo = { slot: other(active), trackId: plan.track.id, load: loads[other(active)] };
     audio.arm(active, other(active), plan);
   }
   /** The engine switched to the armed next track on its own (screen off, notification "next"). */
@@ -159,6 +164,11 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (event.slot !== active) { diagnostics?.record('player', 'handoff.slot', { slot: event.slot, active }, 'warn'); requestResync(); return; }
     const from = state.trackId!, to = state.queue[index]!.trackId, seconds = event.seconds ?? 0, position = land(to, event.position ?? 0);
     diagnostics?.record('player', 'handoff.received', { trackId: to, kind: event.manual ? 'manual' : seconds > 0 ? 'crossfade' : 'end', latencyMs: latency, hidden });
+    // The queue was edited while the report was on its way, and the slot that plays was given another track to load.
+    if (sentTo?.slot === event.to && sentTo?.trackId === to && loads[sentTo.slot] !== sentTo.load) {
+      diagnostics?.record('player', 'handoff.overwritten', { trackId: to }, 'warn');
+      void change(index, state.playing, false, 1, position + latency / 1000, true, 'handoff'); return;
+    }
     active = other(active); prepared = to; nextPrepared = ''; nextPreparing = undefined; buffering++; fresh = true; syncLoop();
     const track = library.getTrack(to); if (track) audio.select?.(active, track);
     skipped = 0; fix(to, true); if (processing) audio.processing?.(active, processingFor(to), to);
@@ -228,7 +238,9 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     sendCuts(nextId);
     if (processing) audio.processing?.(other(active), processingFor(track.id), track.id);
     const load = diagnostics && startLoad(diagnostics, track, 'preload'); nextLoad = load && { id: nextId, log: load };
-    const pending = nextPreparing = { id: nextId, slot: other(active), promise: audio.prepare(other(active), track, 'preload', load) };
+    // The slot no longer holds the track that was next before.
+    nextPrepared = '';
+    const pending = nextPreparing = { id: nextId, slot: other(active), promise: loadSlot(other(active), track, 'preload', load) };
     try { await pending.promise; load?.record('ready', { source: load.source, ms: load.ms() }); if (token === buffering && !disposed) { nextPrepared = nextId; preloadFailed = 0; syncArm(); } }
     catch (error) {
       const failed = token === buffering && !disposed;
@@ -293,12 +305,14 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     window.addEventListener('online', go); setTimeout(go, Math.max(ms, 60_000));
   }
   let skipped = 0;
+  /** Where a stream broke off, until it is loaded again. */
+  let lost: { position: number } | undefined;
   function cancelOverlap() { if (state.crossfade) audio.stop(other(active)); state = { ...state, crossfade: undefined }; overlapEnd = 0; }
   const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
   async function change(index: number, playing = state.playing, manual = true, direction: 1 | -1 = 1, position = 0, automatic = false, cause = 'play', earlier?: Operation) {
     const token = ++generation, item = state.queue[index], from = state.trackId;
     if (draft && item?.trackId !== draft.trackId) { const { trackId } = draft; draft = undefined; sendCuts(trackId); }
-    fresh = position === 0;
+    fresh = position === 0; lost = undefined;
     if (item) { position = position ? land(item.trackId, position) : opening(item.trackId); sendCuts(item.trackId); }
     const reuseNext = !!item && nextPrepared === item.trackId && !state.crossfade;
     const pendingNext = item && nextPreparing?.id === item.trackId && nextPreparing.slot === other(active) && !state.crossfade ? nextPreparing.promise : undefined;
@@ -318,7 +332,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     try {
       const minimumFade = manual && playing && from ? new Promise<void>(resolve => later(resolve, 300)) : Promise.resolve();
       const selected = active;
-      await Promise.all([reuseNext ? Promise.resolve() : pendingNext ? pendingNext.catch(error => { if (token !== generation || disposed) throw error; return audio.prepare(selected, track, 'play', load); }) : audio.prepare(active, track, 'play', load), minimumFade]);
+      await Promise.all([reuseNext ? Promise.resolve() : pendingNext ? pendingNext.catch(error => { if (token !== generation || disposed) throw error; return loadSlot(selected, track, 'play', load); }) : loadSlot(active, track, 'play', load), minimumFade]);
       if (token !== generation || disposed) { load?.record('cancelled', { ms: load.ms() }); return; }
       audio.stop(old); prepared = track.id; syncLoop(); skipped = 0; if (unplayable.delete(item.id)) queueRevision++;
       if (state.playing) { if (fixed) fixed.started = true; audio.gain(active, 1); audio.start(active, state.position); }
@@ -335,7 +349,8 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
         retryLater(() => {
           if (token !== generation || disposed) { load?.record('cancelled', { ms: load.ms() }); return; }
           load?.record('start', { track: track.id, title: track.title, reason: 'retry' });
-          void change(index, playing, false, direction, position, automatic, 'retry', load);
+          // The queue, the pause button and the slider worked while it waited.
+          void change(state.currentIndex, state.playing, false, direction, state.position, automatic, 'retry', load);
         }, wait);
         return;
       }
@@ -343,7 +358,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       audio.stop(old);
       // The queue moved here by itself and this track cannot be played: go on to the next one (not when the network is down).
       const following = nextIndex();
-      if (automatic && playing && following !== null && following !== index && skipped < 3 && !['network', 'timeout'].includes(reason)) { skipped++; unplayable.add(item.id); queueRevision++; diagnostics?.record('player', 'skip.unplayable', { trackId: track.id, reason }, 'warn'); state = { ...state, notice: { id: ++noticeId, key: `player.error.${reason}` } }; void change(following, true, false, 1, 0, true); return; }
+      if (automatic && state.playing && following !== null && following !== state.currentIndex && skipped < 3 && !['network', 'timeout'].includes(reason)) { skipped++; unplayable.add(item.id); queueRevision++; diagnostics?.record('player', 'skip.unplayable', { trackId: track.id, reason }, 'warn'); state = { ...state, notice: { id: ++noticeId, key: `player.error.${reason}` } }; void change(following, true, false, 1, 0, true); return; }
       publish({ ...state, playing: false, resolving: false, notice: { id: ++noticeId, key: `player.error.${reason}` } });
     }
   }
@@ -351,7 +366,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     if (!state.queue.length) return;
     if (automatic && repeating()) { cancelOverlap(); const position = opening(state.trackId!); audio.seek(active, position); audio.start(active, position); publish({ ...state, position }); return; }
     const index = nextIndex();
-    if (index === null) { audio.pause(active); publish({ ...state, playing: false, position: library.getTrack(state.trackId ?? '')?.duration ?? 0, crossfade: undefined }); }
+    if (index === null) { cancelOverlap(); audio.pause(active); publish({ ...state, playing: false, position: library.getTrack(state.trackId ?? '')?.duration ?? 0, crossfade: undefined }); }
     else void change(index, state.playing, !automatic, 1, 0, automatic);
   }
   function ended(track: import('../types').Track) {
@@ -456,7 +471,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       if (!state.playing && !state.resolving) return;
       // A 403 from an expired CDN link is reported as "auth"; re-resolve and continue from the same place.
       const wait = id ? retry(id, reason) : 0;
-      if (id && wait) { const index = state.currentIndex, position = state.position, token = ++generation; diagnostics?.record('player', 'stream.retry', { trackId: id, reason, position }); prepared = ''; retryLater(() => { if (token === generation && !disposed && state.trackId === id) void change(index, true, false, 1, position, false, 'retry'); }, wait === 700 ? 0 : wait); return; }
+      if (id && wait) { const token = ++generation, { position } = state; diagnostics?.record('player', 'stream.retry', { trackId: id, reason, position }); prepared = ''; lost = { position }; retryLater(() => { if (token === generation && !disposed && state.trackId === id) void change(state.currentIndex, state.playing, false, 1, lost?.position ?? position, false, 'retry'); }, wait === 700 ? 0 : wait); return; }
       audio.pause(active); publish({ ...state, playing: false, resolving: false, notice: { id: ++noticeId, key: `player.error.${reason}` } });
     }
     // The engine reached the end and had nothing armed: move on now, without waiting for a (throttled) timer.
@@ -514,7 +529,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
     // Within the first 5 s: previous track; later: back to the start (also for the Android notification and headset).
     previous(restart = true) { if (!state.trackId) return; if (restart && shownTime(cutsOf(state.trackId), state.position) > 5) this.seek(0); else void change(Math.max(0, state.currentIndex - 1), state.playing, true, -1); },
     skipTo(id) { const index = state.queue.findIndex(item => item.id === id); if (index >= 0) void change(index, true); },
-    seek(seconds) { if (!state.trackId || !Number.isFinite(seconds)) return; fresh = false; cancelOverlap(); const position = land(state.trackId, Math.max(0, Math.min(library.getTrack(state.trackId)!.duration, seconds))); if (prepared === state.trackId) audio.seek(active, position); publish({ ...state, position, transition: undefined }); void prepareNext(); },
+    seek(seconds) { if (!state.trackId || !Number.isFinite(seconds)) return; fresh = false; cancelOverlap(); const position = land(state.trackId, Math.max(0, Math.min(library.getTrack(state.trackId)!.duration, seconds))); if (prepared === state.trackId) audio.seek(active, position); else if (lost) lost.position = position; publish({ ...state, position, transition: undefined }); void prepareNext(); },
     setShuffle(shuffle) {
       if (shuffle === state.shuffle) return;
       let queue = [...state.queue];
@@ -523,7 +538,7 @@ export function createPlayer(library: LibraryApi, settings: SettingsApi, audio: 
       publish({ ...state, queue, shuffle }); void prepareNext();
     },
     cycleRepeat() { publish({ ...state, repeat: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off' }); syncLoop(); void prepareNext(); },
-    enqueue(trackId, next = false) { if (!library.getTrack(trackId)) return; const queue = [...state.queue]; queue.splice(next ? state.currentIndex + 1 : queue.length, 0, next ? { ...entry(trackId), chosen: true } : entry(trackId)); publish({ ...state, queue, currentIndex: state.trackId ? state.currentIndex : 0, trackId: state.trackId ?? trackId }); void prepareNext(); },
+    enqueue(trackId, next = false) { if (!library.getTrack(trackId)) return; const queue = [...state.queue], at = next ? state.currentIndex + 1 : queue.length; queue.splice(at, 0, next ? { ...entry(trackId), chosen: true } : entry(trackId)); publish({ ...state, queue, currentIndex: state.trackId ? state.currentIndex : at, trackId: state.trackId ?? trackId }); void prepareNext(); },
     move(id, to) { const queue = [...state.queue], from = queue.findIndex(item => item.id === id), activeId = queue[state.currentIndex]?.id; if (from < 0 || !Number.isFinite(to)) return; const [item] = queue.splice(from, 1); queue.splice(Math.max(0, Math.min(to, queue.length)), 0, { ...item!, chosen: true }); publish({ ...state, queue, currentIndex: queue.findIndex(item => item.id === activeId) }); void prepareNext(); },
     placeNext(id) { const from = state.queue.findIndex(item => item.id === id), to = state.currentIndex + 1; if (from <= to) return; const queue = [...state.queue], [item] = queue.splice(from, 1); queue.splice(to, 0, item!); publish({ ...state, queue }); void prepareNext(); },
     setUpcoming(entries) { publish({ ...state, queue: [...state.queue.slice(0, state.currentIndex + 1), ...entries.map(item => 'id' in item ? item : { ...item, ...entry(item.trackId) })] }); void prepareNext(); },
