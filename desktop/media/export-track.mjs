@@ -18,6 +18,12 @@ async function materialize(uri, headers, target) {
   await pipeline(response.body, createWriteStream(target));
   return target;
 }
+/** File systems count bytes: a long Cyrillic name takes two for each letter. */
+export function exportName({ artist, title }) {
+  let name = '', bytes = 0;
+  for (const character of `${artist} - ${title}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')) { bytes += Buffer.byteLength(character); if (bytes > 200) break; name += character; }
+  return name.trim();
+}
 export async function exportTrack(options, choose, coverImage, cachedBytes) {
   const work = await mkdtemp(join(tmpdir(), 'soundsense-audio-'));
   let outputDir;
@@ -34,7 +40,7 @@ export async function exportTrack(options, choose, coverImage, cachedBytes) {
     const requested = options.format;
     if (!['original','flac','opus','mp3'].includes(requested)) throw Error('Unsupported export format');
     const extension = requested === 'original' ? original ?? 'flac' : requested;
-    const filename = String(options.tags.artist + ' - ' + options.tags.title).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 170) + '.' + extension;
+    const filename = exportName(options.tags) + '.' + extension;
     const target = await choose(filename, extension);
     if (!target) return;
     if (resolve(target) === resolve(input)) throw Error('Source and destination are identical');
