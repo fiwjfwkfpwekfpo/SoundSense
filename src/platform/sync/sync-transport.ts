@@ -17,6 +17,10 @@ export function peerTransport(options: { host?: string; port?: number; path?: st
       const timer = setTimeout(() => reject(new Error('server-timeout')), 15_000);
       peer.once('open', () => { clearTimeout(timer); resolve(); });
       peer.once('error', error => { clearTimeout(timer); reject(new Error((error as { type?: string }).type ?? String(error))); });
+    }).catch(error => {
+      // Left alone it would open later and hold the id: the next try would find it taken.
+      try { peer.destroy(); } catch { /* Already gone. */ }
+      throw error;
     });
     // Signalling may drop (sleep, network change); established data channels keep working.
     // Reconnecting is retried (3 s, 6 s … 30 s) until the server takes the identity back.
