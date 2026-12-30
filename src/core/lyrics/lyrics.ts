@@ -16,13 +16,17 @@ export interface RawLyrics { match?: LyricsMatch; musixmatchId?: string; synced?
 export const DEFAULT_LYRICS_ORDER = 'ya,lrclib,deezer,ytmusic,musixmatch,genius';
 
 // Words that mark another version of a song: the same words, but another length and timing.
-const VERSION_WORDS = 'remix|rmx|slowed|reverb|sped\\s*up|speed\\s*up|nightcore|bass\\s*boost(?:ed)?|hardstyle|ремикс|ускоренн\\p{L}*|замедленн\\p{L}*';
-const VERSION = new RegExp(`(?<![\\p{L}\\p{N}])(?:${VERSION_WORDS})(?![\\p{L}\\p{N}])`, 'iu');
+const FASTER_WORDS = 'sped(?:\\s*up)?|speed\\s*up|nightcore|спид\\s*ап|ускоренн\\p{L}*', SLOWER_WORDS = 'slowed|замедленн\\p{L}*';
+const VERSION_WORDS = `remix|rmx|reverb|bass\\s*boost(?:ed)?|hardstyle|ремикс|${FASTER_WORDS}|${SLOWER_WORDS}`;
+const marked = (words: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${words})(?![\\p{L}\\p{N}])`, 'iu');
+const VERSION = marked(VERSION_WORDS), FASTER = marked(FASTER_WORDS), SLOWER = marked(SLOWER_WORDS);
 const VERSION_TAIL = new RegExp(`\\s+(?:${VERSION_WORDS})(?:\\s*(?:\\+|&|and)\\s*(?:${VERSION_WORDS}))*(?:\\s+(?:versio|верси)\\p{L}*)?\\s*$`, 'iu');
 const NOISE = /official|audio|video|lyrics?|visuali[sz]er|clip|клип|премьера|\bhd\b|4k|remaster|\bprod\b|produced|\bfeat\b|\bft\b|\bp\.|\bp\/|unreleased|demo|snippet|leak|слив|\bmp3\b|альбом|album|on all platforms|mastered/i;
 const EMOJI = /[\p{Extended_Pictographic}\uFE0F\u200D]|<3/gu;
 const BRACKETS = /\s*[([{][^)\]}]*(?:[)\]}]|$)/g;
 export const isVersion = (title: string) => VERSION.test(title);
+/** The same recording at another speed. */
+export const isResped = (title: string) => FASTER.test(title) || SLOWER.test(title);
 export const stripVersion = (title: string) => title.replace(/\s*[([{]([^)\]}]*)(?:[)\]}]|$)/g, (all, inner: string) => VERSION.test(inner) ? ' ' : all).replace(VERSION_TAIL, '').replace(/\s*[-–—|/]+\s*$/, '').replace(/\s+/g, ' ').trim();
 export function cleanTitle(value: string): string {
   return value.replace(/\.(?:mp3|wav|flac|m4a)\s*$/i, '').replace(EMOJI, ' ')
@@ -90,12 +94,14 @@ function looser(duration: number | undefined, raw: RawLyrics): RawLyrics {
   const text = raw.plain?.trim() || (raw.lines?.length ? raw.lines : parseSynced(raw.synced ?? '')).map(line => line.text).join('\n');
   return { ...(raw.musixmatchId ? { musixmatchId: raw.musixmatchId } : {}), plain: text, match: raw.match };
 }
+/** Times that run past the end of their own recording: they were copied from another version of the song. */
+const borrowed = (lines: readonly { time: number }[], duration: number | undefined) => !!duration && !!lines.length && lines[lines.length - 1]!.time > duration + 2;
 /** Another version (remix, sped up) matched the original: the words fit, the timing does not. */
-function forVersion(title: string, duration: number | undefined, raw: RawLyrics): RawLyrics {
+function forVersion(title: string, duration: number | undefined, raw: RawLyrics, length = raw.match?.duration): RawLyrics {
   const match = raw.match;
   if (!isVersion(title) || (isVersion(match?.title ?? '') && (!match?.duration || !duration || Math.abs(match.duration - duration) <= 8)) || !match?.duration || !duration || Math.abs(match.duration - duration) <= 3 || !(raw.synced || raw.lines?.length)) return raw;
   // Sped up / slowed uploads are the original at another speed: its timings scale by the length ratio.
-  const ratio = duration / match.duration, faster = /sped\s*up|speed\s*up|nightcore|ускоренн/i.test(title), slower = /slowed|замедленн/i.test(title), remixed = /remix|rmx|ремикс|hardstyle|bass\s*boost/i.test(title);
+  const ratio = duration / (length || match.duration), faster = FASTER.test(title), slower = SLOWER.test(title), remixed = /remix|rmx|ремикс|hardstyle|bass\s*boost/i.test(title);
   if (!remixed && ((faster && ratio >= 0.6 && ratio <= 0.97) || (slower && ratio >= 1.03 && ratio <= 1.6))) {
     const lines = raw.lines?.length ? raw.lines : parseSynced(raw.synced ?? '');
     if (lines.some(line => line.text)) return { ...raw, synced: undefined, lines: lines.map(line => ({ ...line, time: line.time * ratio, ...(line.words ? { words: line.words.map(word => ({ ...word, time: word.time * ratio, ...(word.end !== undefined ? { end: word.end * ratio } : {}) })) } : {}) })), match } as RawLyrics;
@@ -248,7 +254,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   lyrics(id: string, signal?: AbortSignal): Promise<RawLyrics | null>;
   search(query: string, signal?: AbortSignal): Promise<{ tracks: readonly Track[] }>;
   signedIn(): Promise<boolean>;
-}, storage?: Pick<Storage, 'getItem' | 'setItem'>, learn?: (track: Track, source: string, match: LyricsMatch | undefined) => void) {
+}, storage?: Pick<Storage, 'getItem' | 'setItem'>, learn?: (track: Track, source: string, match: LyricsMatch | undefined) => void, uploads?: (query: string, signal?: AbortSignal) => Promise<readonly Track[]>) {
   extensions.lyrics.titleOf = id => library.getTrack(id)?.title;
   const json = async <T,>(url: string, signal?: AbortSignal, headers?: Record<string, string>) => JSON.parse(await http.text(url, signal, headers ? { headers } : undefined)) as T;
   const cache = new Map<string, Lyrics | null>();
@@ -261,7 +267,8 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
   try { for (const old of ['ss_lyrics_cache_v1', 'ss_lyrics_cache_v2', 'ss_lyrics_cache_v3']) if (storage?.getItem(old)) storage.setItem(old, ''); } catch { /* Left as is. */ }
   try { const saved = JSON.parse(storage?.getItem(STORE_KEY) ?? '{}'); if (saved && typeof saved === 'object') stored = saved; } catch { /* Start empty. */ }
   for (const [key, { v }] of Object.entries(stored)) { const track = v?.match && library.getTrack(v.trackId); if (track) learn?.(track, key.slice(0, key.indexOf(':')), v.match); }
-  const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined; return entry.v; };
+  const fromStore = (key: string): Lyrics | null | undefined => { const entry = stored[key]; if (!entry || Date.now() - entry.at > (entry.v ? FOUND_MS : NONE_MS) || (entry.v && isPaywallNotice(entry.v.lines))) return undefined;
+    return entry.v && borrowed(entry.v.lines, entry.v.match?.duration) && isVersion(library.getTrack(entry.v.trackId)?.title ?? '') ? undefined : entry.v; };
   const toStore = (key: string, value: Lyrics | null) => {
     if (!storage) return;
     delete stored[key]; stored[key] = { v: value, at: Date.now() };
@@ -280,6 +287,18 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     for (const texts = Object.keys(stored).filter(item => stored[item]!.v); saved.length > STORE_CHARS && texts.length; saved = JSON.stringify(stored)) for (const old of texts.splice(0, 10)) delete stored[old];
     try { storage?.setItem(STORE_KEY, saved); } catch { /* Memory only. */ }
   }
+  let asked: { query: string; answer: Promise<readonly Track[]> } | undefined;
+  /** Lyrics services cut lengths to whole seconds, which adds up to most of a second by the end of a stretched text: an upload of the original knows better. */
+  async function originalLength({ title, artist, duration }: LyricsMatch): Promise<number | undefined> {
+    if (!duration || !Number.isInteger(duration)) return duration;
+    if (uploads && title && artist) {
+      const query = `${artist} ${title}`;
+      if (asked?.query !== query) asked = { query, answer: uploads(query, AbortSignal.timeout(3000)).catch(() => []) };
+      const lengths = (await asked.answer).filter(item => !isVersion(item.title) && queries(item).some(query => sameSong(query.title, `${query.artist}, ${item.artist.name}`, title, artist))).map(item => item.duration).filter(length => length > duration - .6 && length < duration + 1.1);
+      if (lengths.length) return lengths.sort((a, b) => Math.abs(a - duration - .5) - Math.abs(b - duration - .5))[0];
+    }
+    return duration + .5;
+  }
   const wrap = (id: string, titleKey: string, find: (track: Lookup, signal?: AbortSignal) => Promise<RawLyrics | null>) => extensions.lyrics.register({ id, titleKey, async find(trackId, signal, options) {
     const track = library.getTrack(trackId); if (!track) return null;
     // Asked again: a service that answered "nothing" searches wider; one that failed is simply asked again.
@@ -296,7 +315,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     // A slow service must not hold up the next one in the chain.
     const timeout = AbortSignal.timeout(9000), combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const attempt = async () => { for (const [index, query] of queries(track).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw); } return null; };
+      const attempt = async () => { for (const [index, query] of queries(track).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw, raw.match && isResped(track.title) ? await originalLength(raw.match) : undefined); } return null; };
       const value = toLyrics(trackId, await Promise.race([attempt(), new Promise<never>((_, reject) => combined.addEventListener('abort', () => reject(new DOMException('Timed out', 'TimeoutError')), { once: true }))]), titleKey, track.duration);
       if (value) learn?.(track, id, value.match);
       cache.set(key, value); if (cache.size > 200) cache.delete(cache.keys().next().value!);
@@ -316,26 +335,29 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     const title = cleanTitle(track.title), artist = cleanArtist(track.artist.name), headers = { 'User-Agent': 'SoundSense (https://github.com/fiwjfwkfpwekfpo/SoundSense)' };
     type Item = { hasWordSync?: boolean; lyricsfile?: string | null; trackName?: string; artistName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
     const timed = (item: Item) => { if (!item.hasWordSync || !item.lyricsfile) return undefined; const lines = parseLyricsfile(item.lyricsfile); return lines.some(line => line.words) ? lines : undefined; };
+    /** A sped up upload often carries the times of the original; the original itself is of more use then. */
+    const usable = (raw: RawLyrics | null) => !track.version || !raw?.synced || !borrowed(parseSynced(raw.synced), raw.match?.duration);
     const pick = (item: Item | undefined): RawLyrics | null => item && !item.instrumental && (item.syncedLyrics || item.plainLyrics) ? { lines: timed(item), synced: item.syncedLyrics ?? undefined, plain: item.plainLyrics ?? undefined, match: { title: item.trackName, artist: item.artistName, duration: item.duration } } as RawLyrics : null;
     const get = async (withDuration: boolean) => { const url = new URL('https://lrclib.net/api/get'); url.searchParams.set('artist_name', artist); url.searchParams.set('track_name', title); if (withDuration && track.duration) url.searchParams.set('duration', String(Math.round(track.duration))); try { return pick(await json<Item>(url.href, signal, headers)); } catch (error) { signal?.throwIfAborted(); if ((error as { status?: number }).status === 404) return null; throw error; } };
     // The exact lookup and the search run together; the search covers uploads whose duration differs.
     if (track.byTitle) {
       const list = await json<Item[]>(`https://lrclib.net/api/search?${new URLSearchParams({ track_name: title })}`, signal, headers).catch(error => { if ((error as { status?: number }).status === 400) return [] as Item[]; throw error; });
-      const found = byTitle(track, list.filter(item => !item.instrumental).map(item => ({ item, title: item.trackName ?? '', artist: item.artistName ?? '', duration: item.duration })), 8);
+      const found = byTitle(track, list.filter(item => !item.instrumental && usable(pick(item))).map(item => ({ item, title: item.trackName ?? '', artist: item.artistName ?? '', duration: item.duration })), 8);
       const raw = found && pick(found.item);
       return raw || null;
     }
     // A failed search (429, timeout) must not be remembered as "no lyrics".
     let searchFailed: unknown;
     const searching = json<Item[]>(`https://lrclib.net/api/search?${new URLSearchParams({ q: `${artist} ${title}` })}`, signal, headers).catch(error => { searchFailed = error; return [] as Item[]; });
-    const exact = track.first ? await get(true) : null; if (exact?.lines) return exact;
+    const given = track.first ? await get(true) : null, exact = usable(given) ? given : null; if (exact?.lines) return exact;
     // Lines are already here: the search for word timings must not hold them back.
     const list = await (exact?.synced ? Promise.race([searching, new Promise<Item[]>(done => setTimeout(done, 1500, []))]) : searching);
-    const matching = list.filter(item => sameSong(track.title, track.artist.name, item.trackName ?? '', item.artistName ?? '') && (!track.duration || !item.duration || Math.abs(item.duration - track.duration) <= (track.version ? Infinity : track.deep ? 15 : 8)))
+    const similar = list.filter(item => sameSong(track.title, track.artist.name, item.trackName ?? '', item.artistName ?? '') && (!track.duration || !item.duration || Math.abs(item.duration - track.duration) <= (track.version ? Infinity : track.deep ? 15 : 8)))
       .sort((a, b) => Math.abs((a.duration ?? 0) - (track.duration ?? 0)) - Math.abs((b.duration ?? 0) - (track.duration ?? 0)));
+    const sound = similar.filter(item => usable(pick(item))), matching = sound.some(item => item.syncedLyrics) ? sound : similar;
     // Word timings are worth another upload of the same length; anything further off is not.
     const worded = matching.find(item => item.hasWordSync && item.lyricsfile && (!track.duration || !item.duration || Math.abs(item.duration - track.duration) <= 2));
-    const found = pick(worded) ?? (exact?.synced ? exact : null) ?? pick(matching.find(item => item.syncedLyrics)) ?? exact ?? pick(matching[0]);
+    const found = pick(worded) ?? (exact?.synced ? exact : null) ?? pick(matching.find(item => item.syncedLyrics)) ?? exact ?? given ?? pick(matching[0]);
     if (!found && searchFailed) throw searchFailed;
     return found;
   }));

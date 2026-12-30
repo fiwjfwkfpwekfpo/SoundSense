@@ -13,12 +13,12 @@ it('falls back after misaligned lines and caches the aligned result', async () =
   const tools = createLyricsTools({ text });
   for (let i = 0; i < 2; i++) expect(await tools.translate(lyrics, 'ru', '', new AbortController().signal)).toEqual(['один','','два']);
   expect(text).toHaveBeenCalledTimes(4);
-  tools.setOffset(lyrics, -.3);
-  expect(tools.offset(lyrics)).toBe(-.3);
-  expect(tools.offset({ ...lyrics, creditKey: 'other' })).toBe(-.3);
-  expect(tools.offset({ ...lyrics, trackId: 'other' })).toBe(0);
+  tools.correct(lyrics, 40, -.3);
+  expect(tools.fit(lyrics).shift).toBe(-.3);
+  expect(tools.fit({ ...lyrics, creditKey: 'other' }).shift).toBe(-.3);
+  expect(tools.fit({ ...lyrics, trackId: 'other' }).shift).toBe(0);
   tools.clear();
-  expect(tools.offset(lyrics)).toBe(0);
+  expect(tools.fit(lyrics).shift).toBe(0);
 });
 it('restores cached translations and offsets, expires offsets after thirty days and keeps translations', async () => {
   const values = new Map<string,string>();
@@ -32,14 +32,14 @@ it('restores cached translations and offsets, expires offsets after thirty days 
   vi.useFakeTimers();
   try {
     const first = createLyricsTools({text}, storage);
-    first.setOffset(lyrics, 0.1);
+    first.correct(lyrics, 40, .1);
     await first.translate(lyrics,'ru','google',new AbortController().signal);
     const second = createLyricsTools({text}, storage);
-    expect(second.offset(lyrics)).toBe(.1);
+    expect(second.fit(lyrics).shift).toBe(.1);
     expect(await second.translate(lyrics,'ru','google',new AbortController().signal)).toEqual(['Доброй ночи']);
     expect(text).toHaveBeenCalledTimes(1);
     vi.setSystemTime(Date.now() + 31 * 86400000);
-    expect(second.offset(lyrics)).toBe(0);
+    expect(second.fit(lyrics).shift).toBe(0);
     expect(await createLyricsTools({text}, storage).translate(lyrics,'ru','google',new AbortController().signal)).toEqual(['Доброй ночи']);
     expect(text).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }

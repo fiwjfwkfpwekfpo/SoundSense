@@ -1,6 +1,8 @@
 import type { Lyrics, LyricsLine } from '../types';
 import { landing } from '../audio/cuts';
 import type { Cuts } from '../audio/cuts';
+import { placed } from './fit';
+import type { Fit } from './fit';
 /** Words with their trailing space (the sweep runs through it) and their share of the line by letters. */
 export function words(text: string) {
   const parts = text.match(/\S+\s*/g) ?? [], total = Math.max(1, text.replace(/\s+/g, '').length);
@@ -17,8 +19,8 @@ export function timing(line: LyricsLine, next: { time: number } | undefined) {
   return parts.map(part => ({ at: part.start * length, span: Math.max(.06, part.share * length) }));
 }
 /** Whether anything of a line is still heard when parts of the track are cut out. */
-export function heard(lines: Lyrics['lines'], index: number, offset: number, cuts: Cuts): boolean {
-  const line = lines[index]!, start = line.time + offset, left = landing(cuts, start); if (left === start) return true;
+export function heard(lines: Lyrics['lines'], index: number, fit: Fit, cuts: Cuts): boolean {
+  const line = lines[index]!, start = placed(fit, line.time), left = landing(cuts, start); if (left === start) return true;
   const last = timing(line, lines[index + 1]).at(-1);
-  return !!last && start + last.at + last.span > left + .3;
+  return !!last && start + (last.at + last.span) * fit.scale > left + .3;
 }

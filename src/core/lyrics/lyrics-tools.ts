@@ -1,5 +1,8 @@
 import { getJson, type HttpClient } from '../system/http';
 import type { Lyrics } from '../types';
+import { corrected, fitOf } from './fit';
+import type { Correction, Fit } from './fit';
+import { isResped } from './lyrics';
 
 export const translationMethods = ['source', 'yandex', 'google', 'mymemory', 'lingva'] as const;
 export type TranslationMethod = typeof translationMethods[number];
@@ -14,8 +17,8 @@ export function methodsInOrder(value: unknown): TranslationMethod[] {
   return order;
 }
 
-type CacheEntry = { at: number; lines?: string[]; original?: string; offset?: number };
-export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }) {
+type CacheEntry = { at: number; lines?: string[]; original?: string; offset?: number; corrections?: Correction[] };
+export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, diagnostics?: { record(scope: string, event: string, data?: Record<string, unknown>, level?: 'info' | 'warn' | 'error'): void }, titleOf: (trackId: string) => string | undefined = () => undefined) {
   const key = 'ss_lyrics_tools_v1', translationsKey = 'ss_lyrics_translations_v1';
   let entries: Record<string, CacheEntry> = {}, translations: Record<string, CacheEntry> = {};
   try { entries = JSON.parse(storage?.getItem(key) ?? '{}') ?? {}; } catch { /* Empty cache. */ }
@@ -25,6 +28,12 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
   function read(k: string) {
     const entry = entries[k];
     if (entry && Date.now() - entry.at < 30 * 86400000) return entry;
+  }
+  const resped = (lyrics: Lyrics) => isResped(titleOf(lyrics.trackId) ?? '');
+  function corrections(lyrics: Lyrics): readonly Correction[] {
+    const entry = read(offsetId(lyrics)) ?? read(id(lyrics));
+    // A single number for the whole track, from earlier versions, is of no use at another speed.
+    return entry?.corrections ?? (entry?.offset && !resped(lyrics) ? [[0, entry.offset]] : []);
   }
   function save(k: string, value: CacheEntry) {
     delete entries[k]; entries[k] = value;
@@ -42,14 +51,16 @@ export function createLyricsTools(http: HttpClient, storage?: Pick<Storage, 'get
   }
   return {
     clear() { entries = {}; translations = {}; storage?.removeItem(key); storage?.removeItem(translationsKey); },
-    // The offset belongs to the track: a better lyrics source arriving later keeps it.
-    offset(lyrics: Lyrics) { return read(offsetId(lyrics))?.offset ?? read(id(lyrics))?.offset ?? 0; },
+    // Corrections belong to the track: a better lyrics source arriving later keeps them.
+    fit(lyrics: Lyrics): Fit { return fitOf(corrections(lyrics), resped(lyrics)); },
     forget(trackId: string) {
       let changed = false;
       for (const k of Object.keys(entries)) { try { if ((JSON.parse(k) as unknown[])[0] === trackId) { delete entries[k]; changed = true; } } catch { /* Not a track entry. */ } }
       if (changed) try { storage?.setItem(key, JSON.stringify(entries)); } catch { /* Keep in memory. */ }
     },
-    setOffset(lyrics: Lyrics, offset: number) { delete entries[id(lyrics)]; save(offsetId(lyrics), { offset, at: Date.now() }); },
+    /** At `time` of the text the lines have to move by `shift` seconds. */
+    correct(lyrics: Lyrics, time: number, shift: number) { const next = corrected(corrections(lyrics), [time, shift]); delete entries[id(lyrics)]; save(offsetId(lyrics), { corrections: next, at: Date.now() }); },
+    resetFit(lyrics: Lyrics) { delete entries[id(lyrics)]; delete entries[offsetId(lyrics)]; try { storage?.setItem(key, JSON.stringify(entries)); } catch { /* Keep in memory. */ } },
     async translate(lyrics: Lyrics, target: string, order: unknown, signal: AbortSignal) {
       signal.throwIfAborted();
       const methods = methodsInOrder(order);

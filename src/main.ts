@@ -64,6 +64,7 @@ import { createApple, createDeezer, createSpotify } from './core/providers/catal
 import type { MusicService } from './core/providers/music-service';
 import { createLinkSearch } from './core/providers/link-search';
 import { matchTrack } from './core/importing/matching';
+import { NO_FIT } from './core/lyrics/fit';
 
 // Finish evaluating the entry before optional chunks import its shared modules.
 async function start() {
@@ -117,7 +118,7 @@ async function start() {
     const unregisterCoreProviders = registerProviders(extensions, library, imports, services, http);
     if (storage) extensions.sources.remember(storage);
     const credits = createCredits(storage);
-    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, storage, credits.learn);
+    const unregisterLyrics = registerLyrics(extensions, library, http, { lyrics: ya.lyrics, search: ya.search, signedIn: async () => !!(await account.getToken().catch(() => undefined)) }, storage, credits.learn, sc.search);
     unregisterProviders = () => { unregisterLyrics(); unregisterCoreProviders(); };
     const localWaves = createWaveforms(library, diagnostics);
     let cacheLimit = 0;
@@ -163,7 +164,7 @@ async function start() {
     const audioSettings = createAudioSettings(storage);
     const trims = createTrims(library, storage);
     const dj = desktop?.dj && createDj({ port: desktop.dj, trimmed: (id, from, to) => touchesCut(trims.get(id), from, to), library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
-    const intros = createIntros({ lyrics: extensions.lyrics, enabled: () => settings.getSnapshot().skipIntro === true, offset: text => api.lyricsTools?.offset(text) ?? 0, cuts: trims.get });
+    const intros = createIntros({ lyrics: extensions.lyrics, enabled: () => settings.getSnapshot().skipIntro === true, fit: text => api.lyricsTools?.fit(text) ?? NO_FIT, cuts: trims.get });
     const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj, trims, intros.at);
     dj?.attach(player);
     const resolvedSource = new Map<string, string>();
@@ -284,7 +285,7 @@ async function start() {
   window.addEventListener('pagehide', persistBeforeBackground);
   document.addEventListener('visibilitychange', onHidden);
   const unregisterUi = registerBuiltInUi(extensions, { plugins: !!api.plugins, diagnostics: !!debug });
-  api.lyricsTools = createLyricsTools(network, storage, diagnostics);
+  api.lyricsTools = createLyricsTools(network, storage, diagnostics, id => api.library.getTrack(id)?.title);
   api.library.resolvePlayback = async id => { const track = api.library.getTrack(id); return track ? extensions.sources.resolve(track) : { source: null }; };
   api.imports.start = request => extensions.imports.run(request);
   const unbindEvents = bindCoreEvents(api, extensions);

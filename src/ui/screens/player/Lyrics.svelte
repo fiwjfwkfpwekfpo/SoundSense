@@ -8,6 +8,7 @@
   import { useModel } from '../../state/context.svelte';
   import { debugHooks } from '../../../core/diagnostics/debug-hooks';
   import { followLyricsScroll, lyricsMotion, motionTransition } from '../../appearance/motion/runtime';
+  import { NO_FIT, placed } from '../../../core/lyrics/fit';
   import { heard, timing, words } from '../../../core/lyrics/timing';
   import { firstLine, INTRO } from '../../../core/lyrics/intro';
   import { formatTime } from '../../../core/format';
@@ -59,26 +60,30 @@
     return () => { window.removeEventListener('app:appearance', refresh); reduce.removeEventListener('change', refresh); };
   });
   let smooth = $derived(ui.settings.values.lyricsSmooth !== false && motionEnabled);
-  let offset = $state(0);
-  $effect(() => { offset = lyrics ? ui.api.lyricsTools?.offset(lyrics) ?? 0 : 0; });
-  function adjust(value: number) {
+  let fit = $state.raw(NO_FIT);
+  $effect(() => { fit = lyrics ? ui.api.lyricsTools?.fit(lyrics) ?? NO_FIT : NO_FIT; });
+  /** How far a time of the text is moved. */
+  const moved = (time: number) => Math.round((placed(fit, time) - time) * 10) / 10 || 0;
+  function nudge(step: number) {
     if (!lyrics) return;
-    offset = Math.round(value * 10) / 10;
-    ui.api.lyricsTools?.setOffset(lyrics, offset);
+    const time = Math.max(0, live().position);
+    ui.api.lyricsTools?.correct(lyrics, time, Math.round((moved(time) + step) * 10) / 10);
+    fit = ui.api.lyricsTools?.fit(lyrics) ?? NO_FIT;
   }
+  function resetFit() { if (lyrics) ui.api.lyricsTools?.resetFit(lyrics); fit = NO_FIT; }
   // Tap: 0.1 s. Hold: repeats, then faster.
   let repeat: ReturnType<typeof setTimeout> | undefined;
   function hold(step: number) {
     stopHold();
     let count = 0;
-    const run = () => { adjust(offset + step); count++; repeat = setTimeout(run, count < 2 ? 400 : count < 12 ? 90 : 40); };
+    const run = () => { nudge(step); count++; repeat = setTimeout(run, count < 2 ? 400 : count < 12 ? 90 : 40); };
     run();
   }
   function stopHold() { clearTimeout(repeat); repeat = undefined; }
   $effect(() => stopHold);
   function live() {
     const clock = ui.api.player.livePosition?.() ?? { position: ui.clock.position, rate: 1, playing: ui.clock.playing };
-    return { ...clock, position: clock.position - offset };
+    return { ...clock, position: (clock.position - fit.shift) / fit.scale, rate: clock.rate / fit.scale };
   }
   /** What is shown and swept: the real sung words when the text has word timings. */
   function parts(line: LyricsLine) { return line.words?.length ? line.words.map(word => ({ text: word.text })) : words(line.text); }
@@ -89,10 +94,12 @@
     return found;
   }
   /** Lines sung in a part that is cut out are not shown. */
-  const gone = (index: number) => !heard(lyrics!.lines, index, offset, ui.cuts());
+  const gone = (index: number) => !heard(lyrics!.lines, index, fit, ui.cuts());
   let active = $state(-1);
-  let first = $derived(firstLine(lyrics, offset, ui.cuts()));
-  let start = $derived(first ? ui.shown(first.time + offset) : 0);
+  /** The correction at the line being sung. */
+  let offset = $derived(moved(lyrics?.lines[Math.max(0, active)]?.time ?? 0));
+  let first = $derived(firstLine(lyrics, fit, ui.cuts()));
+  let start = $derived(first ? ui.shown(placed(fit, first.time)) : 0);
   /** Seconds left before the singing starts. */
   let wait = $derived(start >= INTRO ? Math.max(0, Math.ceil((start - ui.position) / Math.max(.25, ui.api.player.livePosition?.().rate ?? 1))) : 0);
   let waiting = $derived(wait > 0);
@@ -124,7 +131,7 @@
   // previous line; only a real seek does.
   function seekLine(index: number, time: number) {
     held = undefined; anchor = undefined; active = index;
-    ui.api.player.seek(Math.max(0, time + offset));
+    ui.api.player.seek(Math.max(0, placed(fit, time)));
   }
   let lineTimer: ReturnType<typeof setTimeout> | undefined;
   function follow() {
@@ -153,7 +160,7 @@
     }
   }
   $effect(() => { void lyrics; untrack(follow); return () => clearTimeout(lineTimer); });
-  $effect(() => { void offset; untrack(() => { held = undefined; active = -1; follow(); }); });
+  $effect(() => { void fit; untrack(() => { held = undefined; active = -1; follow(); }); });
   // Seeks, pause/resume and rate changes re-align immediately.
   $effect(() => { void ui.clock.playing; void ui.clock.position; untrack(follow); });
   $effect(() => {
@@ -202,9 +209,9 @@
   {#if !embedded}<header><IconButton icon="chevron-left" label={ui.t('nav.back')} onclick={() => ui.nav.back()} /><div><h1>{ui.t('lyrics.title')}</h1><p>{ui.track?.title} · {ui.track?.artist.name}</p></div><IconButton icon="close" size="s" label={ui.t('nav.close')} onclick={() => ui.nav.back()} /></header>{/if}
   {#if lyrics}<div class="tools"><button aria-pressed={bilingual} disabled={lyrics.language === target} title={lyrics.language === target ? ui.t('lyrics.sameLanguage') : undefined} onclick={() => ui.settings.set('showTranslation', !ui.settings.values.showTranslation)}>{ui.t('lyrics.translate')}</button>
     {#if lyrics.synced !== false}
-      <div class="offset" class:changed={offset !== 0}>
-        {#each [-1, 1] as step}<IconButton icon={step < 0 ? 'chevron-left' : 'chevron-right'} size="s" style={`order: ${step < 0 ? 0 : 2}`} label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); hold(step * .1); } }} onpointerup={stopHold} onpointercancel={stopHold} onlostpointercapture={stopHold} oncontextmenu={event => event.preventDefault()} onclick={event => { if (!event.detail) adjust(offset + step * .1); }} />{/each}
-        <button class="value" style:order={1} title={ui.t('lyrics.reset')} aria-label={ui.t('lyrics.reset')} onclick={() => adjust(0)}><output>{offset > 0 ? '+' : ''}{offset.toFixed(1)}</output></button>
+      <div class="offset" class:changed={fit !== NO_FIT && (fit.shift !== 0 || fit.scale !== 1)}>
+        {#each [-1, 1] as step}<IconButton icon={step < 0 ? 'chevron-left' : 'chevron-right'} size="s" style={`order: ${step < 0 ? 0 : 2}`} label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onpointerdown={event => { if (event.button === 0) { event.currentTarget.setPointerCapture(event.pointerId); hold(step * .1); } }} onpointerup={stopHold} onpointercancel={stopHold} onlostpointercapture={stopHold} oncontextmenu={event => event.preventDefault()} onclick={event => { if (!event.detail) nudge(step * .1); }} />{/each}
+        <button class="value" style:order={1} title={ui.t('lyrics.reset')} aria-label={ui.t('lyrics.reset')} onclick={resetFit}><output>{offset > 0 ? '+' : ''}{offset.toFixed(1)}</output></button>
       </div>
     {/if}
     {#if bilingual && !translated.length && !translationFailed}<span role="status">{ui.t('lyrics.translating')}</span>{/if}
