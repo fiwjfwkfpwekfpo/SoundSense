@@ -116,8 +116,9 @@ export function createWaveforms(paths, emit, music) {
       });
     });
   }
-  async function slot() { if (running < 2) { running++; return; } await new Promise(resolve => waiting.push(resolve)); running++; }
-  function release() { running--; waiting.shift()?.(); }
+  async function slot() { if (running < 2) { running++; return; } await new Promise(resolve => waiting.push(resolve)); }
+  /** A finished job hands its place to the next one. */
+  function release() { const next = waiting.shift(); if (next) next(); else running--; }
   async function analyse(key, input, headers, options, local) {
     const duration = Number(options.duration); if (!(duration > 0)) throw new Error('Unknown duration');
     const previous = jobs.get(key); if (previous) { previous.value = true; previous.kill?.(); }

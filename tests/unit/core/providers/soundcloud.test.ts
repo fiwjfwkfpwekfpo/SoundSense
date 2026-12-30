@@ -29,6 +29,10 @@ describe('full SoundCloud playback', () => {
     const { sc } = fixture(original);
     expect(await sc.stream(soundCloudTrack(original)!)).toBe('https://audio.test/2.m3u8');
   });
+  it('plays a track whose file was replaced with one of another length', async () => {
+    const saved = soundCloudTrack(recording(1))!, { sc } = fixture(recording(1, { duration: 131000 }));
+    expect(await sc.stream(saved)).toBe('https://audio.test/1.m3u8');
+  });
   it('uses a full alternative only when title, artists and duration match', async () => {
     const original = recording(1, { protocol: 'ctr-encrypted-hls' }), { sc } = fixture(original, [recording(2, { artist: 'whyspurky + k1n1ch' })]);
     expect(await sc.stream(soundCloudTrack(original)!)).toBe('https://audio.test/2.m3u8');

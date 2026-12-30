@@ -206,7 +206,7 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
    */
   async function lyrics(id: string, signal?: AbortSignal): Promise<{ synced?: string; plain?: string } | null> {
     const plain = id.replace(/^ya-/, ''); if (!/^\d+$/.test(plain)) return null;
-    const result: { synced?: string; plain?: string } = {};
+    const result: { synced?: string; plain?: string } = {}; let failure: unknown;
     for (const format of ['LRC', 'TEXT'] as const) {
       try {
         const timestamp = String(Math.floor(Date.now() / 1000));
@@ -216,8 +216,12 @@ export function createYandex(http: HttpClient, token: () => Promise<string | und
         if (!data.downloadUrl || !/^https:\/\//.test(data.downloadUrl)) continue;
         const text = (await http.text(data.downloadUrl, signal)).trim(); if (!text) continue;
         if (format === 'LRC') { result.synced = text; break; } else result.plain = text;
-      } catch (error) { signal?.throwIfAborted(); if (error instanceof ImportFailure && error.kind === 'auth') return null; }
+      } catch (error) {
+        signal?.throwIfAborted(); if (error instanceof ImportFailure && error.kind === 'auth') return null;
+        if (!(error instanceof ImportFailure) && !(error instanceof HttpFailure && error.status === 404)) failure = error;
+      }
     }
+    if (failure && !result.synced && !result.plain) throw failure;
     return result.synced || result.plain ? result : null;
   }
   return { account, inspect, collection, search, searchPlaylists, getTrack, stream, lyrics,

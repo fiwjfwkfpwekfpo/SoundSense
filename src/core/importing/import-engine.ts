@@ -17,6 +17,8 @@ export interface ImportServices {
 }
 export function createImports(library: LibraryApi, environment: EnvironmentApi, services: ImportServices, storage?: Pick<Storage, 'getItem' | 'setItem'>): ImportApi {
   let job: ImportJob | null = null, controller: AbortController | undefined, disposed = false;
+  /** Answers of the search kept while one import is repeated after an error: it goes on from where it stopped. */
+  let searched: { request: ImportRequest; found: Map<string, readonly Track[]> } | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined, retries = 0;
   let destinations: Record<string, string> = {};
   try { const saved = JSON.parse(storage?.getItem('ss_import_destinations_v2') ?? '{}'); if (saved && typeof saved === 'object' && !Array.isArray(saved)) destinations = saved; } catch { /* Session-only destination hints. */ }
@@ -25,6 +27,8 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
   const metadata = (track: Track): ImportTrack => ({ id: track.id, title: track.title, artist: track.artist.name, duration: track.duration });
   async function run(request: ImportRequest) {
     clearTimeout(retryTimer);
+    if (searched?.request !== request) searched = { request, found: new Map() };
+    const { found } = searched;
     controller?.abort(); const current = controller = new AbortController(), signal = current.signal;
     job = { id: `import-${Date.now()}`, request, phase: request.source === 'local' ? 'scanning' : 'fetching', completed: 0, total: 0 }; emit();
     try {
@@ -63,8 +67,8 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
         if (original.unavailable) unavailable.push({ original, reason: original.unavailable });
         else if (original.track) accept(original, original.track);
         else {
-          const candidates = await services.find(original, signal);
-          signal.throwIfAborted();
+          const candidates = found.get(original.id) ?? await services.find(original, signal);
+          signal.throwIfAborted(); found.set(original.id, candidates);
           const match = matchTrack(original, candidates.map(metadata));
           if (!match.candidate || match.kind === 'missing') missing.push({ original });
           else {
@@ -99,6 +103,7 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
       const addedAt = Date.now();
       // One import is one insertion batch. Equal timestamps preserve the source
       // order under the default stable "added" sort, including short local files.
+      searched = undefined;
       library.addTracks([...matched.values(), ...review].map(track => ({ ...track, addedAt })));
       for (const target of targets) { if (library.addToPlaylistBatch) library.addToPlaylistBatch(target.playlistId, target.ids); else for (const id of target.ids) library.addToPlaylist(target.playlistId, id); }
       const scoped = (issues: readonly ImportIssue[]) => issues.map(issue => ({ ...issue, destinations: [...memberships.get(issue.original.id) ?? [playlistId]] }));
@@ -118,7 +123,7 @@ export function createImports(library: LibraryApi, environment: EnvironmentApi, 
   const api: ImportApi = {
     getSnapshot: () => job, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     start(request) { retries = 0; void run(request); }, retry() { retries = 0; if (job) void run(job.request); },
-    cancel() { clearTimeout(retryTimer); controller?.abort(); if (job) { job = { ...job, phase: 'cancelled' }; emit(); } },
+    cancel() { searched = undefined; clearTimeout(retryTimer); controller?.abort(); if (job) { job = { ...job, phase: 'cancelled' }; emit(); } },
     resolve(index, candidateId, kind = 'uncertain') {
       const result = job?.result, issue = result?.[kind][index];
       if (!result || !issue || issue.resolved || candidateId && !library.getTrack(candidateId)) return;

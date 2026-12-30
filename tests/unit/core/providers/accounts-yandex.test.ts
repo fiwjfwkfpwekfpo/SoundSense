@@ -125,3 +125,8 @@ it('never sends a token to a storage ticket or follows a ticket onto an untruste
   await expect(ya.stream(catalogueTrack('ya', { id: '7', title: 'Song', artist: 'Artist', duration: 180 }))).rejects.toMatchObject({ code: 'YA_MEDIA_HOST' });
   expect(calls.every(url => new URL(url).hostname === 'api.music.yandex.net')).toBe(true);
 });
+it('tells a failed lyrics request from a track without lyrics', async () => {
+  const lyrics = (status: number) => createYandex({ async text() { throw new HttpFailure(status, '{}'); } }, async () => 'token').lyrics('7');
+  await expect(lyrics(503)).rejects.toMatchObject({ status: 503 });
+  expect(await lyrics(404)).toBeNull(); expect(await lyrics(401)).toBeNull();
+});

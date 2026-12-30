@@ -96,3 +96,18 @@ it('preserves unlinked YouTube Music co-artists from the full credited column', 
   expect(youtubeTrack({ id: 'k401ptP1v6U', item_type: 'song', title: 'BALDININI', duration: { seconds: 115 }, artists: [], flex_columns: [{ title: 'BALDININI' }, { title: 'Pepel Nahudi & nkeeei • KM2: BEYOND EMPIRE • 1:55' }] }, true)?.artist.name).toBe('Pepel Nahudi & nkeeei');
   expect(youtubeTrack({ id: 'LjT1_i0BxFs', item_type: 'song', title: 'Земляк', duration: { seconds: 163 }, artists: [{ name: 'Koss' }], flex_columns: [{ title: 'Земляк' }, { title: 'Koss & ПЛУТТО • Земляк • 2:43' }] }, true)?.artist.name).toBe('Koss & ПЛУТТО');
 });
+it('goes on from the track where the search was refused', async () => {
+  vi.useFakeTimers(); const library = createLibrary(), environment = createEnvironment(), asked: string[] = []; let refused = false;
+  const originals = Array.from({ length: 5 }, (_, id) => ({ id: `s${id}`, title: `Song ${id}`, artist: 'Artist', duration: 180 }));
+  const find: ImportServices['find'] = async original => {
+    asked.push(original.id); if (original.id === 's3' && !refused) { refused = true; throw new ImportFailure('rate_limit', '', 2); }
+    return [catalogueTrack('sc', { id: original.id, title: original.title, artist: 'Artist', duration: 180 })];
+  };
+  const imports = createImports(library, environment, { resolveLink: async link => link, getTrack: async () => { throw new Error(); }, getCollection: async () => { throw new Error(); }, find });
+  const request = { source: 'spotify' as const, title: 'Likes', destination: 'liked', collections: [{ id: 'likes', title: 'Likes', tracks: originals }] };
+  try {
+    imports.start(request); await vi.advanceTimersByTimeAsync(0); expect(imports.getSnapshot()?.phase).toBe('error');
+    await vi.advanceTimersByTimeAsync(2000); expect(imports.getSnapshot()?.result?.imported).toBe(5); expect(asked).toEqual(['s0', 's1', 's2', 's3', 's3', 's4']);
+    imports.start(request); await vi.advanceTimersByTimeAsync(0); expect(asked).toHaveLength(11);
+  } finally { imports.dispose(); library.dispose(); vi.useRealTimers(); }
+});

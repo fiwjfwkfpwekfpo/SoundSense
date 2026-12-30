@@ -19,6 +19,9 @@ describe('lyrics', () => {
   it('extracts Genius lyrics containers', () => {
     expect(extractGenius('<div data-lyrics-container="true">[Verse]<br/>Line &amp; one<br><div>Two</div></div>')).toBe('Line & one\nTwo');
   });
+  it('keeps emoji written as character codes', () => {
+    expect(extractGenius('<div data-lyrics-container="true">a &#128293; b &#x1F525;</div>')).toBe('a 🔥 b 🔥');
+  });
   it('prefers a synced provider over an earlier plain one', async () => {
     const extensions = createExtensions();
     extensions.lyrics.register({ id: 'a', titleKey: 'a', find: async () => ({ trackId: 't', language: 'en', lines: [{ time: 0, text: 'p' }], creditKey: 'a', synced: false }) });

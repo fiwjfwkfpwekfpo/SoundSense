@@ -188,6 +188,7 @@ function dropExcluded(html: string): string {
     position = cursor;
   }
 }
+const character = (code: number) => code <= 0x10ffff ? String.fromCodePoint(code) : '';
 export function extractGenius(html: string): string {
   let collected = '', position = 0;
   const marker = 'data-lyrics-container="true"';
@@ -201,7 +202,7 @@ export function extractGenius(html: string): string {
     if (depth !== 0) break;
   }
   const decoded = dropExcluded(collected).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_m, code: string) => String.fromCharCode(Number(code))).replace(/&#x([0-9a-f]+);/gi, (_m, code: string) => String.fromCharCode(parseInt(code, 16)));
+    .replace(/&#(\d+);/g, (_m, code: string) => character(Number(code))).replace(/&#x([0-9a-f]+);/gi, (_m, code: string) => character(parseInt(code, 16)));
   return decoded.replace(/\[[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').split('\n').map(line => line.trim())
     .filter(line => !/^\d*\s*Contributors/i.test(line) && !(/Lyrics$/i.test(line) && line.length < 60 && !/\s{1}\S+\s{1}\S+\s/.test(line))).join('\n').trim();
 }

@@ -90,7 +90,9 @@ export function createSoundCloud(http: HttpClient, storage?: Pick<Storage, 'getI
     if (data.policy === 'SNIP') throw new PlaybackFailure('preview', 'SoundCloud only offers a preview');
     if (data.policy === 'BLOCK') throw new PlaybackFailure('region', 'SoundCloud playback is restricted');
     const transcodings = data.media?.transcodings ?? [];
-    const formats = transcodings.filter(format => !format.snipped && !format.preset.startsWith('abr') && ['hls', 'progressive'].includes(format.format?.protocol ?? '') && (!format.duration || Math.abs(format.duration / 1000 - track.duration) < 4))
+    // Compared with the current length: the author may have replaced the file since the track was saved.
+    const length = (data.full_duration || data.duration || 0) / 1000 || track.duration;
+    const formats = transcodings.filter(format => !format.snipped && !format.preset.startsWith('abr') && ['hls', 'progressive'].includes(format.format?.protocol ?? '') && (!format.duration || Math.abs(format.duration / 1000 - length) < 4))
       .sort((a, b) => nominalBitrate(b) - nominalBitrate(a));
     load?.record('variants', { source: 'sc', variants: transcodings.map(item => `${item.preset}:${item.format?.protocol}:${item.snipped ? 'preview' : 'full'}`).join(', '), usable: formats.length });
     if (!formats.length && transcodings.some(format => /encrypted/.test(format.format?.protocol ?? ''))) throw new PlaybackFailure('protected', 'SoundCloud provides only licensed DRM streams');

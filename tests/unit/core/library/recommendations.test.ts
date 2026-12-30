@@ -78,4 +78,16 @@ describe('recommendations', () => {
     expect(api.getSnapshot().phase).toBe('ready');
     expect([...library.getSnapshot().recommendations].sort()).toEqual(['sc-8', 'yt-deep', 'ytm-next']);
   });
+  it('asks Deezer about an artist again after a failed request', async () => {
+    const library = createLibrary(); library.addTracks([track('ytm-1', 'Seed', 'Song', { liked: true })]);
+    let down = true; const asked: string[] = [];
+    const http = { text: async (url: string) => {
+      if (down) throw new Error('offline'); const path = new URL(url).pathname; asked.push(path);
+      return JSON.stringify({ data: path === '/search/artist' ? [{ id: 1 }] : path === '/artist/1/radio' ? [{ title: 'Deep', duration: 200, artist: { name: 'Rel' } }] : [] });
+    } };
+    const api = createRecommendations({ http, library, searchMusic: async query => query.includes('Deep') ? [track('yt-deep', 'Rel', 'Deep')] : [] });
+    await api.refresh({ force: true }); expect(api.getSnapshot().phase).toBe('error');
+    down = false; await api.refresh({ force: true });
+    expect(asked).toContain('/search/artist'); expect(library.getSnapshot().recommendations).toEqual(['yt-deep']);
+  });
 });

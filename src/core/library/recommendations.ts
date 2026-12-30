@@ -128,7 +128,7 @@ export function createRecommendations(options: {
   type DeezerTracks = { data?: { title?: string; duration?: number; artist?: { name?: string } }[] };
   function artistId(name: string, signal: AbortSignal) {
     const key = normalizeArtist(name); let value = artistIds.get(key);
-    if (!value) { value = deezer<{ data?: { id?: number }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=1`, signal).then(data => data.data?.[0]?.id ? String(data.data[0].id) : null).catch(() => null); artistIds.set(key, value); }
+    if (!value) { value = deezer<{ data?: { id?: number }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=1`, signal).then(data => data.data?.[0]?.id ? String(data.data[0].id) : null).catch(() => { artistIds.delete(key); return null; }); artistIds.set(key, value); }
     return value;
   }
   async function deezerCandidates(seed: Seed, signal: AbortSignal): Promise<Candidate[]> {
