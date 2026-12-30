@@ -57,6 +57,11 @@ describe('sync data channel', () => {
     expect(left.bufferedAmount).toBeLessThan(2 * 1024 * 1024);
     drain(); expect(received).toEqual(Array.from({ length: 24 }, (_, n) => n));
   });
+  it('keeps an emoji whole when a message is cut in the middle of it', () => {
+    const { from, to, drain, left } = channelPair(), received: unknown[] = []; to.onMessage(message => received.push(message));
+    const send = left.send; left.send = function (text) { send.call(this, new TextDecoder().decode(new TextEncoder().encode(text))); };
+    for (const shift of ['', 'x']) { const title = shift + '🎵'.repeat(20_000); from.send({ title }); drain(); expect(received.pop()).toEqual({ title }); }
+  });
   it('ignores pieces with impossible numbers', () => {
     const { to, right } = channelPair(), received: unknown[] = []; to.onMessage(message => received.push(message));
     for (const head of ['1:0:4294967295', '2:5:2', '3:-1:1', '4:0:0', '5:a:b', '']) right.onmessage!({ data: `${head}\n{}` });

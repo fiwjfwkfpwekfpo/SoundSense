@@ -109,6 +109,16 @@ function gathered(pc: RTCPeerConnection) {
     pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); } });
   });
 }
+/** Never between the halves of an emoji: the channel would replace each half with a question mark. */
+function cut(text: string) {
+  const pieces: string[] = [];
+  for (let from = 0; from < text.length;) {
+    let to = Math.min(text.length, from + CHUNK);
+    if (to < text.length && /[\uD800-\uDBFF]/.test(text[to - 1]!)) to--;
+    pieces.push(text.slice(from, to)); from = to;
+  }
+  return pieces;
+}
 /** Messages are JSON, cut into 16 KB pieces (data channels drop large messages on some stacks). */
 export function wrapChannel(peer: string, pc: Pick<RTCPeerConnection, 'connectionState' | 'addEventListener' | 'close'>, channel: RTCDataChannel): SyncConnection {
   const early: unknown[] = [], parts = new Map<string, string[]>(); let deliver: ((message: unknown) => void) | undefined, counter = 0;
@@ -134,8 +144,8 @@ export function wrapChannel(peer: string, pc: Pick<RTCPeerConnection, 'connectio
     peer,
     send(message) {
       if (channel.readyState !== 'open') return;
-      const text = JSON.stringify(message), id = `${++counter}`, count = Math.max(1, Math.ceil(text.length / CHUNK));
-      for (let index = 0; index < count; index++) queue.push(`${id}:${index}:${count}\n${text.slice(index * CHUNK, (index + 1) * CHUNK)}`);
+      const pieces = cut(JSON.stringify(message)), id = `${++counter}`;
+      pieces.forEach((piece, index) => queue.push(`${id}:${index}:${pieces.length}\n${piece}`));
       pump();
     },
     onMessage(listener) { const previous = deliver; deliver = previous ? message => { previous(message); listener(message); } : listener; for (const message of early.splice(0)) listener(message); },
