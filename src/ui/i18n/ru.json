@@ -669,6 +669,7 @@
   "audio.pitch": "Высота тона",
   "audio.volume": "Громкость / усиление",
   "audio.volumeShort": "Громкость",
+  "audio.volumeNow": "Громкость: {percent}%",
   "audio.semitones": "пт",
   "audio.reset": "Сбросить настройки звука",
   "library.overviewHint": "Всё, что ты собрал и слушаешь.",

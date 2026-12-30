@@ -29,3 +29,9 @@ test('the playlist shuffle button shows whether this list plays shuffled', async
   expect(await button.evaluate(node => getComputedStyle(node).color)).not.toBe(off);
   await button.click(); await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
+test('the right mouse button opens the menu of a track', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, isMobile: false, hasTouch: false }), page = await context.newPage();
+  await ready(page); await goTab(page, 'Мне нравится');
+  await page.locator('main [data-track-id]').first().click({ button: 'right' });
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Убрать из любимого', exact: true })).toBeVisible(); await context.close();
+});

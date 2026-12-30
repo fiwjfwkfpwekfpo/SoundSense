@@ -31,6 +31,7 @@
   import ActionSheets from './components/sheets/ActionSheets.svelte';
   import { closeWindow } from './state/window-close';
   import { bindHorizontalScroll } from './components/common/hscroll';
+  import { bindShortcuts } from './state/shortcuts';
   let { api, debug }: { api: AppApi; debug?: DebugTools } = $props();
   const ui = untrack(() => new UiModel(api, debug)); provideModel(ui);
   const TraceHud = ui.debug?.TraceHud, DebugPanel = ui.debug?.DebugPanel;
@@ -164,6 +165,7 @@
     return () => window.removeEventListener('app:back', back);
   });
   onMount(() => bindHorizontalScroll());
+  onMount(() => bindShortcuts(ui));
   // Desktop: the close button (or the window manager) asks first, unless a choice was remembered.
   onMount(() => {
     const controls = desktop?.window;

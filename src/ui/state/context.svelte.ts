@@ -170,6 +170,13 @@ export class UiModel {
       if (at >= 0) player.setUpcoming!([...before.slice(at + 1), ...queue.slice(currentIndex + 1).filter(entry => !known.has(entry.id))]);
     });
   }
+  get volume(): number { return Math.max(0, Math.min(1, this.audioState?.global.volume ?? 1)); }
+  setVolume(value: number) { this.api.audioSettings?.set('volume', Math.round(Math.max(0, Math.min(1, value)) * 100) / 100); }
+  private audible = 1;
+  toggleMute() { if (this.volume > 0) { this.audible = this.volume; this.setVolume(0); } else this.setVolume(this.audible); this.showVolume(); }
+  changeVolume(step: number) { this.setVolume(this.volume + step); this.showVolume(); }
+  private showVolume() { if (this.api.audioSettings) this.notify('audio.volumeNow', { percent: Math.round(this.volume * 100) }, null, undefined, 1200); }
+  openSearch() { this.nav.collapse(); this.nav.go({ name: 'search' }, true); }
   play(ids: readonly string[], index = 0) {
     const track = this.api.library.getTrack(ids[index] ?? '');
     if (!track) return;

@@ -36,7 +36,7 @@
     }).catch(() => { if (!controller.signal.aborted) { loading = false; failed = true; } }); }, 220);
     return () => { clearTimeout(delay); controller.abort(); };
   });
-  onMount(async () => { if (ui.nav.searchFocus) { await tick(); input.focus(); ui.nav.searchFocus = false; } });
+  $effect(() => { if (ui.nav.searchFocus) void tick().then(() => { input?.focus(); input?.select(); ui.nav.searchFocus = false; }); });
   let artists = $derived([...new Map(results.artists.map(artist => { const name = primaryArtist(artist.name); return [name.toLowerCase(), { ...artist, name }]; })).values()]);
   function remember() { ui.api.search.remember(query); recent = ui.api.search.getRecent(); }
   function selectRecent(value: string) { query = value; remember(); input.focus(); }

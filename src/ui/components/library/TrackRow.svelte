@@ -35,10 +35,12 @@
     }
     gesture = null; offset = 0; armed = false;
   }
+  // The right mouse button; a long press on a touch screen is handled above.
+  function context(event: MouseEvent) { if (!menu || (event as PointerEvent).pointerType !== 'mouse') return; event.preventDefault(); clearTimeout(hold); ui.nav.sheet({ kind: 'track', trackId: track.id }); }
   function play(event: MouseEvent) { if (event.detail === 0 || !suppress) (onplay ?? (() => ui.play([track.id])))(); }
 
 </script>
-<div class="swipe-row" use:cascade role="group" aria-label={track.title} onpointerdown={down} onpointermove={move} onpointerup={() => finish()} onpointercancel={() => finish(true)}>
+<div class="swipe-row" use:cascade role="group" aria-label={track.title} onpointerdown={down} onpointermove={move} onpointerup={() => finish()} onpointercancel={() => finish(true)} oncontextmenu={context}>
   <div class="swipe-action" class:armed class:left={offset > 0} aria-hidden="true">{#if offset !== 0}<Icon name={offset > 0 ? 'next' : 'heart'} filled={offset < 0 && !track.liked} />{/if}</div>
 <div class="track-row" class:active data-track-id={track.id} style:transform={`translateX(${offset}px)`}>
   <button class="track-main" aria-label={`${ui.t('player.play')}: ${track.title}, ${track.artist.name}`} onclick={play}>

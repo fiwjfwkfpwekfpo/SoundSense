@@ -4,7 +4,7 @@
   import { onDestroy } from 'svelte';
   import { motionTransition } from '../../appearance/motion/runtime';
   import IconButton from '../common/IconButton.svelte';
-  import Icon from '../../icons/Icon.svelte';
+  import { shortcutKeys } from '../../state/shortcuts';
   /*
    * Desktop volume: one button that fits anywhere. Pointing at it (or focusing it) opens a
    * vertical slider above or below; the mouse wheel changes the volume; a click mutes.
@@ -12,10 +12,10 @@
    */
   let { below = false, size = 's' }: { below?: boolean; size?: 's' | 'm' } = $props();
   const ui = useModel();
-  let open = $state(false), place = $state({ x: 0, y: 0 }), last = 1;
+  let open = $state(false), place = $state({ x: 0, y: 0 });
   let root: HTMLElement, timer: ReturnType<typeof setTimeout> | undefined;
-  let volume = $derived(Math.max(0, Math.min(1, ui.audioState?.global.volume ?? 1)));
-  const set = (value: number) => ui.api.audioSettings?.set('volume', Math.round(Math.max(0, Math.min(1, value)) * 100) / 100);
+  let volume = $derived(ui.volume);
+  const set = (value: number) => ui.setVolume(value);
   function show() {
     clearTimeout(timer);
     const host = root.closest<HTMLElement>('.device') ?? document.body, box = root.getBoundingClientRect(), frame = host.getBoundingClientRect();
@@ -24,7 +24,6 @@
   }
   const hide = (wait = 280) => { clearTimeout(timer); timer = setTimeout(() => open = false, wait); };
   onDestroy(() => clearTimeout(timer));
-  function mute() { if (volume > 0) { last = volume; set(0); } else set(last || 1); }
   function wheel(event: WheelEvent) { event.preventDefault(); set(volume + (event.deltaY < 0 ? .05 : -.05)); show(); hide(1200); }
   function key(event: KeyboardEvent) { if (event.key === 'ArrowUp') { event.preventDefault(); set(volume + .05); show(); } else if (event.key === 'ArrowDown') { event.preventDefault(); set(volume - .05); show(); } else if (event.key === 'Escape' && open) { event.stopPropagation(); open = false; } }
   // The wheel must be cancellable (the page behind must not scroll).
@@ -32,7 +31,7 @@
   function portal(node: HTMLElement) { (root.closest('.device') ?? document.body).appendChild(node); return { destroy() { node.remove(); } }; }
 </script>
 <span class="volume" bind:this={root} use:wheelable onpointerenter={show} onpointerleave={() => hide()} onfocusin={show} onfocusout={() => hide()} role="group" aria-label={ui.t('audio.volumeShort')}>
-  <IconButton icon="volume" {size} label={ui.t('audio.volumeShort')} title={`${ui.t('audio.volumeShort')}: ${Math.round(volume * 100)}%`} class={volume === 0 ? 'off' : undefined} onclick={mute} onkeydown={key} />
+  <IconButton icon="volume" {size} label={ui.t('audio.volumeShort')} title={`${ui.t('audio.volumeShort')}: ${Math.round(volume * 100)}% (${shortcutKeys.mute})`} class={volume === 0 ? 'off' : undefined} onclick={() => ui.toggleMute()} onkeydown={key} />
 </span>
 {#if open}
   <div class="pop" class:below use:portal use:motionElement={{ id: 'volumePopover', parameters: ui.appearance.elements.volumePopover }} transition:motionTransition={{ group: 'general' }} use:wheelable style:left={`${place.x}px`} style:top={below ? `${place.y}px` : undefined} style:bottom={below ? undefined : `${place.y}px`} onpointerenter={() => clearTimeout(timer)} onpointerleave={() => hide()} data-testid="volume-pop" role="presentation">

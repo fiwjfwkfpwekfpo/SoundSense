@@ -2,6 +2,8 @@
   import { useModel } from '../../state/context.svelte';
   import IconButton from '../common/IconButton.svelte';
   import type { IconName } from '../../icons/Icon.svelte';
+  import { desktop } from '../../../platform/system/desktop';
+  import { shortcutKeys } from '../../state/shortcuts';
   /** A playback command with its icon, label and state. Commands the app does not know go to plugins. */
   let { command, icon, label, size = 'm', surface = false, accent = false, class: name }: {
     command: string; icon?: IconName; label?: string; size?: 's' | 'm' | 'l'; surface?: boolean; accent?: boolean; class?: string;
@@ -21,4 +23,4 @@
     }
   });
 </script>
-<IconButton icon={view.icon} label={view.label} pressed={view.pressed} filled={view.filled} {size} {surface} {accent} class={name} onclick={view.run} />
+<IconButton icon={view.icon} label={view.label} title={desktop && shortcutKeys[command] ? `${view.label} (${shortcutKeys[command]})` : undefined} pressed={view.pressed} filled={view.filled} {size} {surface} {accent} class={name} onclick={view.run} />
