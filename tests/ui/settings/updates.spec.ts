@@ -85,6 +85,8 @@ for (const { platform, sizes } of [
     await expect(notes.getByText('установлена', { exact: true })).toBeVisible();
     await expect(newer).toBeDisabled(); await expect(older).toBeEnabled();
     await notes.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    // The page is still sliding in.
+    let last = 0; await expect.poll(async () => { const { x } = (await older.boundingBox())!, still = x === last; last = x; return still; }, { intervals: [100] }).toBe(true);
     const pager = notes.locator('.pager'), place = await older.boundingBox(), height = (await pager.boundingBox())!.height;
     for (const item of versions.slice(1, 6)) {
       await older.click();
