@@ -3,8 +3,8 @@
   import type { Artwork } from '../../../core/types';
   import { motionTransition } from '../../appearance/motion/runtime';
   import Icon from '../../icons/Icon.svelte';
-  import { loadArtwork, peekArtwork, thumbnailUrl } from '../../../platform/storage/artwork';
-  let { artwork, heart = false, round = false, animate = true, full = false }: { artwork: Artwork; heart?: boolean; round?: boolean; animate?: boolean; full?: boolean } = $props();
+  import { loadArtwork, peekArtwork, peekImage, thumbnailUrl } from '../../../platform/storage/artwork';
+  let { artwork, heart = false, round = false, animate = true, full = false, onpicture }: { artwork: Artwork; heart?: boolean; round?: boolean; animate?: boolean; full?: boolean; /** The decoded picture on show, or nothing while the generated cover is. */ onpicture?: (picture?: HTMLImageElement) => void } = $props();
   let source = $derived(artwork.url ? full ? artwork.url : thumbnailUrl(artwork.url) : '');
   const uid = $props.id();
   let mounted = $state(false);
@@ -14,6 +14,7 @@
   let offset = $derived(artwork.seed % 35);
   let image = $state(untrack(() => source ? peekArtwork(source) : ''));
   let decoded = $state(!!untrack(() => image));
+  $effect.pre(() => { onpicture?.(image ? peekImage([source, artwork.url ?? ''].find(uri => peekArtwork(uri) === image) ?? '') : undefined); });
   const RETRY_DELAYS = [2000, 5000, 15000, 30000, 60000];
   let imageFailed: (() => void) | undefined;
   // The large cover and its thumbnail are separate requests, so either can fail alone.
@@ -57,7 +58,7 @@
   });
 </script>
 <div class="cover" class:round aria-hidden="true" data-artwork-key={`${artwork.seed}-${artwork.variant}-${artwork.url ?? ''}`}>
-  {#if image}<img class:decoded src={image} alt="" decoding="async" draggable="false" onerror={() => imageFailed?.()} />{:else}
+  {#if image}<img class:decoded src={image} alt="" decoding={full ? 'sync' : 'async'} draggable="false" onerror={() => imageFailed?.()} />{:else}
   {#key `${artwork.seed}-${artwork.variant}`}
   <svg data-motion-group="cover" transition:motionTransition={{ group: 'cover', enabled: mounted && animate }} viewBox="0 0 360 360" preserveAspectRatio="xMidYMid slice">
     <defs>

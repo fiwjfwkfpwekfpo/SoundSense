@@ -4,9 +4,9 @@
   import { easingToCss } from '../../appearance/motion/runtime';
   import { colorVariables } from '../../appearance/loader';
   import type { Artwork } from '../../../core/types';
-  import Cover from '../library/Cover.svelte';
+  import Backdrop from './Backdrop.svelte';
   const ui = useModel();
-  let outgoing = $state<{ artwork: Artwork; style: string }>();
+  let outgoing = $state<{ artwork: Artwork; style: string; background: string }>();
   let oldLayer = $state<HTMLDivElement>();
   let transition = $derived(ui.player?.transition);
   let lastTransitionId = -1, lastPaletteId = -1, activeTransitionId = -1, generation = 0;
@@ -27,7 +27,7 @@
     const duration = Math.min(group.duration, changedTrack ? group.duration : palette?.duration ?? 0);
     if (!from || !duration) { outgoing = undefined; return; }
     const previousColors = palette && (!changedTrack || palette.transitionId === change?.id) ? palette.from : untrack(() => ui.appearance.colors);
-    outgoing = { artwork: from.artwork, style: Object.entries(colorVariables(previousColors)).map(([key, value]) => `${key}:${value}`).join(';') };
+    outgoing = { artwork: from.artwork, background: previousColors.palette.mainBg, style: Object.entries(colorVariables(previousColors)).map(([key, value]) => `${key}:${value}`).join(';') };
     activeTransitionId = changedTrack ? change!.id : -1;
     void tick().then(() => {
       if (disposed || run !== generation || !oldLayer) return;
@@ -37,14 +37,12 @@
   });
 </script>
 <div class="background" aria-hidden="true">
-  <div class="layer"><div class="backdrop">{#if ui.track}<Cover artwork={ui.track.artwork} animate={false} />{/if}</div><div class="veil"></div></div>
-  {#if outgoing}<div class="layer outgoing color-snapshot" bind:this={oldLayer} style={outgoing.style}><div class="backdrop"><Cover artwork={outgoing.artwork} animate={false} /></div><div class="veil"></div></div>{/if}
+  <div class="layer">{#if ui.track}<Backdrop artwork={ui.track.artwork} background={ui.appearance.colors.palette.mainBg} />{/if}</div>
+  {#if outgoing}<div class="layer outgoing color-snapshot" bind:this={oldLayer} style={outgoing.style}><Backdrop artwork={outgoing.artwork} background={outgoing.background} /></div>{/if}
 </div>
 <style>
-  .background, .layer, .backdrop, .veil { position: absolute; inset: 0; pointer-events: none; }
+  .background, .layer { position: absolute; inset: 0; pointer-events: none; }
   .layer { background: var(--color-bg); contain: paint; }
-  .outgoing { will-change: opacity; }
-  .backdrop { opacity: var(--opacity-art); }
-  .backdrop :global(svg) { transform: scale(1.2); }
-  .veil { background: var(--gradient-player); }
+  /* Both layers stay on the compositor: adding one for a fade would repaint everything above it. */
+  .layer { will-change: opacity; }
 </style>

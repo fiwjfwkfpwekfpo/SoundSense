@@ -74,7 +74,7 @@ export function motionElement(node: HTMLElement | SVGElement, initial: { id: Mot
   return { update, destroy() { clear?.(); delete node.dataset.motionElement; } };
 }
 const registered = new Set<string>();
-const applied = new WeakMap<HTMLElement, string>();
+const applied = new WeakMap<HTMLElement, string>(), transitions = new WeakMap<HTMLElement, string>();
 export function registerPaletteProperties(pack: ColorPack) {
   if (typeof CSS === 'undefined' || !('registerProperty' in CSS)) return;
   for (const [name, initialValue] of Object.entries(colorVariables(pack))) {
@@ -93,33 +93,36 @@ export function applyAppearance(state: AppearanceState, fontScale = 1, target: H
   if (applied.get(target) === fingerprint) return false;
   applied.set(target, fingerprint);
   registerPaletteProperties(colors.mono!);
+  // Writing a property invalidates every descendant, even with the value it already has.
+  const set = (name: string, value: string) => { if (target.style.getPropertyValue(name) !== value) target.style.setProperty(name, value); };
   // Interpolating inherited palette properties invalidates every descendant on
   // every frame. Backgrounds crossfade as two static compositor layers instead.
   const generalEasing = easingToCss(state.groups.general.easing, state.groups.general);
-  target.style.transition = Object.values(styleTokens).filter(definition => definition.css.startsWith('--radius-') || definition.css.startsWith('--opacity-')).map(definition => `${definition.css} ${state.groups.general.duration}ms ${generalEasing}`).join(', ');
-  for (const [key, value] of Object.entries({ ...styleVariables(state.style), ...colorVariables(state.colors) })) if (target.style.getPropertyValue(key) !== value) target.style.setProperty(key, value);
+  const transition = Object.values(styleTokens).filter(definition => definition.css.startsWith('--radius-') || definition.css.startsWith('--opacity-')).map(definition => `${definition.css} ${state.groups.general.duration}ms ${generalEasing}`).join(', ');
+  if (transitions.get(target) !== transition) { transitions.set(target, transition); target.style.transition = transition; }
+  for (const [key, value] of Object.entries({ ...styleVariables(state.style), ...colorVariables(state.colors) })) set(key, value);
   for (const group of motionGroups) {
     const parameters = state.groups[group];
-    target.style.setProperty(`--motion-${group}-duration`, `${parameters.duration}ms`);
-    target.style.setProperty(`--motion-${group}-easing`, easingToCss(parameters.easing, parameters));
+    set(`--motion-${group}-duration`, `${parameters.duration}ms`);
+    set(`--motion-${group}-easing`, easingToCss(parameters.easing, parameters));
     target.setAttribute(`data-motion-${group}`, parameters.effect);
   }
   // Shared by native buttons, including controls contributed by plugins.
   const button = state.elements.button ?? state.groups.general;
   const press = button.duration === 0 || ['none', 'fade'].includes(button.effect) ? 'none'
     : button.effect === 'slide' ? 'translateY(var(--space-1))' : 'scale(var(--transform-press))';
-  target.style.setProperty('--motion-button-press', press);
-  target.style.setProperty('--motion-button-duration', `${button.duration}ms`);
-  target.style.setProperty('--motion-button-easing', easingToCss(button.easing, button));
+  set('--motion-button-press', press);
+  set('--motion-button-duration', `${button.duration}ms`);
+  set('--motion-button-easing', easingToCss(button.easing, button));
   target.setAttribute('data-motion-waveform-progress', state.groups.waveform.progress ?? 'smooth');
   target.setAttribute('data-color-scheme', state.colors.scheme); target.style.colorScheme = state.colors.scheme;
   target.setAttribute('data-style', state.selection.style); target.setAttribute('data-colors', state.selection.colors.id);
   target.setAttribute('data-motion', state.selection.motion.common.id);
-  target.style.setProperty('--font-scale', String(fontScale));
+  set('--font-scale', String(fontScale));
   // VirtualList reads this variable numerically: keep the resolved value in px.
   const tokens = state.style.tokens;
   const textHeight = (tokens.fontM * 1.25 + tokens.fontSm * 1.5) * fontScale + tokens.space1 + tokens.space2;
-  target.style.setProperty('--track-height', `${Math.ceil(Math.max(44, tokens.space4 * 3 + tokens.space2, textHeight, 68 * tokens.listDensity * fontScale))}px`);
+  set('--track-height', `${Math.ceil(Math.max(44, tokens.space4 * 3 + tokens.space2, textHeight, 68 * tokens.listDensity * fontScale))}px`);
   if (target === document.documentElement) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.colors.palette.mainBg);
     window.dispatchEvent(new CustomEvent('app:appearance', { detail: { scheme: state.colors.scheme } })); window.dispatchEvent(new Event('app:theme'));

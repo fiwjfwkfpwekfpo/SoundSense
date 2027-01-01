@@ -22,7 +22,7 @@
   let count = $derived(fixed ? Math.max(1, Math.ceil(width / pitch * FIXED_WIDTHS)) : Math.max(1, Math.min(MAX_BARS, Math.max(Math.round(duration * BARS_PER_SECOND), Math.ceil(width / pitch * 1.5)))));
   let total = $derived(count * pitch);
   let values = $derived(resampleSamples(samples, count));
-  let paint: { played: string; rest: string; cut: string; minimum: number; mirror: number; ghost: number } | undefined;
+  let paint: { played: string; rest: string; cut: string; minimum: number; mirror: number; ghost: number } | undefined, painted = '';
 
   /**
    * Motion runs on the compositor, like the Quickshell progress bar: a strip of bars a
@@ -62,7 +62,7 @@
     if (!restCanvas || !width || !height || !duration) return;
     const center = width / 2, from = Math.max(0, Math.floor((seconds * speed() - center) / pitch) - 2);
     strip = { from, seconds, left: from * pitch };
-    const look = tokensOnce();
+    const look = tokensOnce(); painted = JSON.stringify(look);
     paintStrip(restCanvas, look.rest, from, stripWidth()); paintStrip(playedCanvas, look.played, from, stripWidth());
     animate(seconds);
   }
@@ -137,11 +137,20 @@
   onMount(() => () => { motions.forEach(motion => motion.cancel()); cancelAnimationFrame(frame); });
 
   onMount(() => {
-    const tokens = () => { const style = getComputedStyle(document.documentElement); barSize = parseFloat(style.getPropertyValue('--wave-bar')) || 2; pitch = barSize + (parseFloat(style.getPropertyValue('--wave-gap')) || 2); paint = undefined; revision++; };
+    let reading = 0;
+    const tokens = () => {
+      reading = 0;
+      const style = getComputedStyle(document.documentElement);
+      barSize = parseFloat(style.getPropertyValue('--wave-bar')) || 2; pitch = barSize + (parseFloat(style.getPropertyValue('--wave-gap')) || 2);
+      paint = undefined;
+      if (JSON.stringify(tokensOnce()) !== painted) revision++;
+    };
+    // Two events come with every palette; styles are read once, when the frame needs them anyway.
+    const refresh = () => { paint = undefined; reading ||= requestAnimationFrame(tokens); };
     const observer = new ResizeObserver(entries => { const size = entries[0]?.contentRect; if (!size) return; width = size.width; height = size.height; revision++; });
     observer.observe(root); tokens();
-    window.addEventListener('app:theme', tokens); window.addEventListener('app:appearance', tokens);
-    return () => { observer.disconnect(); window.removeEventListener('app:theme', tokens); window.removeEventListener('app:appearance', tokens); };
+    window.addEventListener('app:theme', refresh); window.addEventListener('app:appearance', refresh);
+    return () => { cancelAnimationFrame(reading); observer.disconnect(); window.removeEventListener('app:theme', refresh); window.removeEventListener('app:appearance', refresh); };
   });
 
   let gesture: { id: number; x: number; from: number; moved: boolean } | null = null;

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { useModel } from '../state/context.svelte';
   const ui = useModel();
   let element: HTMLDivElement;
   $effect(() => {
     const change = ui.colorTransition;
-    if (!change?.duration || !element) return;
+    if (!change?.duration || !element || untrack(() => ui.nav.overlay)) return;
     element.style.background = change.from.palette.mainBg;
     const animation = element.animate([{ opacity: 1 }, { opacity: 0 }], { duration: change.duration, easing: 'linear', fill: 'forwards' });
     void animation.finished.then(() => element.style.background = '').catch(() => {});
