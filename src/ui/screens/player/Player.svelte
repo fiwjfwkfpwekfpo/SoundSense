@@ -55,7 +55,7 @@
   $effect.pre(() => { void currentId; expanded = false; });
   function watchTitle(node: HTMLElement) {
     const measure = () => { if (!expanded) clipped = node.scrollHeight > node.clientHeight + 1; };
-    const observer = new ResizeObserver(measure); observer.observe(node); measure();
+    const observer = new ResizeObserver(measure); observer.observe(node);
     return { destroy: () => observer.disconnect() };
   }
   const toggleTitle = () => { if (clipped) expanded = !expanded; };
@@ -73,7 +73,11 @@
   let gesture: { id: number; x: number; y: number; offsetX: number; offsetY: number; vx: ReturnType<typeof pointerSpeed>; vy: ReturnType<typeof pointerSpeed>; axis?: 'x' | 'y'; onCover: boolean; onTitle: boolean } | undefined;
   let lastTap: { time: number; x: number; y: number } | undefined;
   let split = $derived(layout.split);
+  /** The track changes right after the covers have started to move: that work must not hold their first frames. */
+  let skip: (() => void) | undefined;
+  function commitSkip() { const run = skip; skip = undefined; run?.(); }
   function down(event: PointerEvent) {
+    commitSkip();
     if (!ui.track || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('button, canvas, input, [role="slider"], .lyrics-pane')) return;
     if (event.pointerType === 'mouse') event.preventDefault();
     const held = artworkView?.grabSwipe();
@@ -121,13 +125,14 @@
       const adjacent = ui.api.player.adjacentTrackId(direction);
       const target = adjacent && ui.api.library.getTrack(adjacent);
       const swapping = target && target.id !== ui.track?.id && artworkView?.releaseSwipe(target, direction, x.value, horizontal);
-      if (direction === 1) ui.api.player.next(); else ui.api.player.previous(false);
-      if (swapping) { x.set(0); return; }
+      skip = () => { if (direction === 1) ui.api.player.next(); else ui.api.player.previous(false); };
+      if (swapping) { x.set(0); requestAnimationFrame(() => setTimeout(commitSkip)); return; }
+      commitSkip();
     }
     x.to(0, config, axis === 'x' ? horizontal : 0);
     if (released && axis === 'y' && !split && (dy < -70 || dy < -30 && vertical < -600)) ui.nav.open('lyrics');
   }
-  onDestroy(() => { x.stop(); y.stop(); });
+  onDestroy(() => { commitSkip(); x.stop(); y.stop(); });
 </script>
 <section bind:this={playerElement} class="player" use:motionElement={{id:'player', parameters:ui.appearance.elements.player}} data-motion-group="player" transition:motionTransition|global={{ group: 'player' }} aria-label={ui.t('player.title')} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} data-testid="player" data-crossfade={ui.clock.crossfade ? ui.clock.crossfade.progress.toFixed(3) : undefined}>
   {#if ui.track && ui.player}

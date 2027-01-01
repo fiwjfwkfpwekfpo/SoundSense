@@ -63,3 +63,27 @@ export function createSpring(initial: number, render: (value: number) => void) {
   }
   return { get value() { return value; }, get velocity() { return velocity; }, set, to, stop };
 }
+
+/**
+ * A spring to zero as one Web Animation per element. The compositor plays it, so it stays
+ * smooth while the page is busy with the change that follows the gesture.
+ */
+export function animateSpring(origin: number, velocity: number, config: SpringConfig, parts: readonly (readonly [Element, (value: number) => Keyframe])[], onsettled: () => void) {
+  const step = 1000 / 60, epsilon = .001 * Math.max(1, Math.abs(origin), Math.abs(velocity) * config.response), values = [origin];
+  while (values.length < 240) {
+    const state = sampleSpring(origin, velocity, 0, values.length * step / 1000, config);
+    if (Math.abs(state.value) <= epsilon && Math.abs(state.velocity) * config.response <= epsilon) break;
+    values.push(state.value);
+  }
+  values.push(0);
+  const animations = parts.map(([element, frame]) => {
+    const animation = element.animate(values.map(frame), { duration: (values.length - 1) * step, fill: 'both' });
+    // The origin is already on the screen: start from the frame after it.
+    animation.currentTime = step;
+    return animation;
+  });
+  let running = true;
+  const stop = () => { running = false; for (const animation of animations) animation.cancel(); };
+  void animations[0]!.finished.then(() => { if (running) { onsettled(); stop(); } }).catch(() => {});
+  return { get value() { return running ? sampleSpring(origin, velocity, 0, Number(animations[0]!.currentTime ?? 0) / 1000, config).value : 0; }, stop };
+}

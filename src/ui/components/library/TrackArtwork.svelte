@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { flushSync, onDestroy, tick, untrack } from 'svelte';
   import { useModel } from '../../state/context.svelte';
   import { motionElement } from '../../appearance/loader';
   import { easingToCss } from '../../appearance/motion/runtime';
-  import { createSpring } from '../../appearance/motion/spring';
+  import { animateSpring } from '../../appearance/motion/spring';
   import { gestureSpring } from '../../appearance/motion/drag';
   import Cover from './Cover.svelte';
   import MixCover from './MixCover.svelte';
@@ -22,12 +22,9 @@
   let swipe = $state.raw<{ from: Track; to: Track; span: number; offset: number; priorTransitionId?: number }>();
   let leaving = $state(false);
   const progress = $derived(leaving ? 0 : elapsed);
-  let swipeX = $state(0);
   let width = $state(0);
-  const horizontal = createSpring(0, position => {
-    swipeX = position;
-    if (swipe && position * swipe.span <= 0) leaving = false;
-  });
+  let flight: ReturnType<typeof animateSpring> | undefined;
+  function land() { flight?.stop(); flight = undefined; leaving = false; }
   const activeSwipe = $derived(swipe && (ui.track?.id === swipe.from.id || ui.track?.id === swipe.to.id) ? swipe : undefined);
   const displayed = $derived(activeSwipe && ui.track?.id === activeSwipe.from.id ? activeSwipe.to : ui.track);
   const scale = $derived(1 - Math.min(.12, Math.abs(dragY) / 1600));
@@ -42,18 +39,24 @@
     if (!width || !config.response) return false;
     const span = direction * width;
     swipe = { from, to, span, offset, priorTransitionId: transition?.id };
+    flight?.stop();
     leaving = true;
-    horizontal.set(span + offset, velocity);
-    horizontal.to(0, config, velocity);
+    flushSync();
+    if (!currentElement || !outgoingElement) { land(); return false; }
+    const origin = span + offset;
+    flight = animateSpring(origin, velocity, config, [
+      [currentElement, value => ({ transform: `translateX(${value}px)` })],
+      [outgoingElement, value => ({ transform: `translateX(${value - span}px) rotate(${offset / 24 * Math.min(1, Math.abs(value / origin))}deg)`, opacity: Math.max(0, Math.min(1, 2 - 2 * Math.abs((value - span) / span))) })],
+    ], land);
     return true;
   }
   export function grabSwipe() {
-    if (!activeSwipe || !horizontal.value) return;
-    const offset = horizontal.value;
-    horizontal.set(0);
+    if (!activeSwipe || !flight) return;
+    const offset = flight.value;
+    land();
     return offset;
   }
-  onDestroy(horizontal.stop);
+  onDestroy(() => flight?.stop());
 
   // Double tap on the cover: a heart pops over it, the cover gives a short bounce.
   let likeMotion = $derived(ui.appearance.elements.like ?? ui.appearance.groups.general);
@@ -82,7 +85,7 @@
     return () => { for (const animation of animations) animation.cancel(); };
   });
 
-  const horizontalDrag = $derived(!!dragX || !!swipeX);
+  const horizontalDrag = $derived(!!dragX || leaving);
   let direction = $derived(transition?.direction ?? 1);
   $effect(() => {
     const current = transition, active = activeSwipe;
@@ -91,7 +94,7 @@
       elapsed = 1;
       return;
     }
-    if (untrack(() => swipe)) { horizontal.set(0); swipe = undefined; }
+    if (untrack(() => swipe)) { land(); swipe = undefined; }
     const group = untrack(() => coverMotion);
     // A mix has a cover animation of its own (MixCover).
     if (!current || !group.duration || group.effect === 'none' || untrack(() => ui.player?.crossfade?.beats)) { elapsed = 1; return; }
@@ -125,17 +128,15 @@
 </script>
 {#if displayed}
 <div class="art-stack" use:motionElement={{id:'cover',parameters:ui.appearance.elements.cover}} bind:clientWidth={width} data-testid="track-artwork" data-effect={coverEffect} data-transition-progress={progress.toFixed(3)}>
-  {#if coverEffect === 'stack' && next && !horizontalDrag && !dragY}<div class="stack-back"><Cover artwork={old ? displayed.artwork : next.artwork} animate={false} full /></div>{/if}
-  <div class="current" bind:this={currentElement} style:transform={old ? transformFor(0, coverEffect, direction) : `translate(${dragX + swipeX}px, ${dragY}px) rotate(${dragX / 24}deg) scale(${scale}, ${scale - Math.min(.05, Math.abs(dragY) / 3200)})`} style:filter={old && coverEffect === 'goo' ? `url(#${uid}-goo)` : undefined}>
+  {#if coverEffect === 'stack' && next}<div class="stack-back" class:away={horizontalDrag || !!dragY}><Cover artwork={old ? displayed.artwork : next.artwork} animate={false} full /></div>{/if}
+  <div class="current" bind:this={currentElement} style:transform={old ? transformFor(0, coverEffect, direction) : `translate(${dragX}px, ${dragY}px) rotate(${dragX / 24}deg) scale(${scale}, ${scale - Math.min(.05, Math.abs(dragY) / 3200)})`} style:filter={old && coverEffect === 'goo' ? `url(#${uid}-goo)` : undefined}>
     <div class="bounce" bind:this={bounceElement}>
       {#key displayed.id}<Cover artwork={displayed.artwork} animate={false} full />{/key}
       {#if !old && !leaving && liveCover}{#await liveCover then { default: LiveCover }}<LiveCover />{/await}{/if}
     </div>
   </div>
   {#if activeSwipe && leaving}
-    {@const angle = activeSwipe.offset / 24 * Math.min(1, Math.abs(swipeX / (activeSwipe.span + activeSwipe.offset)))}
-    {@const travelled = Math.abs((swipeX - activeSwipe.span) / activeSwipe.span)}
-    <div class="outgoing" style:transform={`translateX(${swipeX - activeSwipe.span}px) rotate(${angle}deg)`} style:opacity={Math.max(0, Math.min(1, 2 - 2 * travelled))}><Cover artwork={activeSwipe.from.artwork} animate={false} full /></div>
+    <div class="outgoing" bind:this={outgoingElement}><Cover artwork={activeSwipe.from.artwork} animate={false} full /></div>
   {:else if old && coverEffect !== 'none'}
     <div class="outgoing" bind:this={outgoingElement} style:z-index={coverEffect === 'goo' ? 0 : 2}><Cover artwork={old.artwork} animate={false} full /></div>
   {/if}
@@ -155,6 +156,7 @@
   .current { z-index: 1; will-change: transform, opacity; overflow: hidden; }
   .outgoing { z-index: 2; will-change: transform, opacity; pointer-events: none; }
   .stack-back { transform: translateY(-12px) scale(.92); opacity: var(--opacity-muted); }
+  .stack-back.away { visibility: hidden; }
   .bounce { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
   .like-burst { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none; opacity: 0; }
   .like-burst svg { width: 38%; height: 38%; overflow: visible; fill: none; stroke: var(--color-text); stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 var(--space-1) var(--space-3) color-mix(in srgb, var(--color-bg) 75%, transparent)); }

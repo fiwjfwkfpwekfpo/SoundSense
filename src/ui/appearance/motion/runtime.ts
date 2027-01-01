@@ -235,9 +235,9 @@ export function cascade(node: HTMLElement) {
 }
 
 function effectCss(node: Element, group: MotionGroup, effect: string): (t: number) => string {
-  // Computed style is read only by effects that compose with an existing transform:
-  // reading it for every transition forced a style pass of each freshly mounted node.
-  const baseOf = () => { const transform = (node as HTMLElement).style?.transform || getComputedStyle(node).transform; return transform === 'none' ? '' : transform; };
+  // Effects compose with an inline transform. Computed style is not read: it would force
+  // a style pass of each freshly mounted node, and no animated element has a transform in CSS.
+  const baseOf = () => (node as HTMLElement).style?.transform ?? '';
   if (effect === 'fluid') effect = node.hasAttribute('data-route') ? node.getAttribute('data-route-kind') === 'tab' ? 'tab-circle' : 'depth' : 'fade';
   if (effect === 'tab-circle') {
     // Inline values: getComputedStyle here forces a full style pass of the freshly mounted screen.
