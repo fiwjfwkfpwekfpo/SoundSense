@@ -3,6 +3,7 @@
 ## Следующая версия
 
 - Оптимизировано открытие плеера. <!-- en: Optimized opening the player. -->
+- Оптимизировано открытие главной. <!-- en: Optimized opening the home screen. -->
 - Исправлен повтор анимации прошлого трека при открытии плеера. <!-- en: Fixed the last track change playing again when the player opens. -->
 
 ## 1.10.4 — 1 января 2027
