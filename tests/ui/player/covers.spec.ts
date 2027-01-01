@@ -46,3 +46,18 @@ test('covers retry on their own after both images fail', async ({ page }) => {
   await expect(cover).toHaveAttribute('src', LARGE, { timeout: 16000 });
   await expect(backdrop).toHaveAttribute('src', /artworks-test/, { timeout: 16000 });
 });
+
+test('opening the player does not replay a track change that is already over', async ({ page }) => {
+  await ready(page); await openPlayer(page);
+  const player = page.getByTestId('player'), title = player.getByRole('heading'), first = await title.getAttribute('aria-label');
+  await player.getByRole('button', { name: 'Следующий трек', exact: true }).click();
+  await expect(title).not.toHaveAttribute('aria-label', first!);
+  await expect(player.locator('.outgoing')).toHaveCount(0);
+  await player.getByRole('button', { name: 'Свернуть плеер' }).click(); await expect(player).toHaveCount(0);
+  const replayed = page.evaluate(() => new Promise<boolean>(resolve => {
+    const observer = new MutationObserver(() => { if (document.querySelector('[data-testid="player"] .outgoing')) { observer.disconnect(); resolve(true); } });
+    observer.observe(document.body, { childList: true, subtree: true }); setTimeout(() => { observer.disconnect(); resolve(false); }, 800);
+  }));
+  await openPlayer(page);
+  expect(await replayed).toBe(false);
+});

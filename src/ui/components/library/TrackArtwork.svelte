@@ -14,7 +14,9 @@
   const uid = $props.id();
   let liveCovers = $derived(!!ui.api.liveCovers && !!(ui.settings.values.liveCovers || ui.settings.values.liveCoversYandex));
   let liveCover = $derived(liveCovers ? import('./LiveCover.svelte') : undefined);
-  let transition = $derived(ui.player?.transition);
+  // A change that was over before the player opened is not shown again.
+  const shown = untrack(() => ui.player?.crossfade ? undefined : ui.player?.transition?.id);
+  let transition = $derived(ui.player?.transition?.id === shown ? undefined : ui.player?.transition);
   let elapsed = $state(1);
   let currentElement = $state<HTMLDivElement>(), outgoingElement = $state<HTMLDivElement>();
   let coverMotion = $derived(ui.appearance.elements.cover ?? ui.appearance.groups.cover);
