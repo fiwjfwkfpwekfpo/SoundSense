@@ -11,6 +11,8 @@
   import Icon from '../../icons/Icon.svelte';
   const ui = useModel();
   let resume = $derived(ui.track);
+  let played = $state(0);
+  $effect.pre(() => { if (!ui.nav.overlay) played = resume ? Math.round(ui.position / (ui.length(resume) || 1) * 400) / 400 : 0; });
 </script>
 <section class="screen home" aria-label={ui.t('nav.home')}>
   <header class="screen-header"><div>{#if !ui.sideNav}<p class="eyebrow"><img src="/SoundSense.png" alt="" />{ui.t('app.name')}</p>{/if}<h1 class="screen-title">{ui.t('nav.home')}</h1></div>{#if !ui.sideNav}<IconButton icon="library" label={ui.t('nav.library')} onclick={() => ui.nav.go({ name: 'library' })} />{/if}</header>
@@ -20,7 +22,7 @@
   {#if ui.api.charts && ui.settings.values.charts !== false && ['chartYa', 'chartSpotify', 'chartSc'].some(key => ui.settings.values[key] !== false)}<Charts />{/if}
   <section class="home-section">
     {#if resume}<SectionLink title={ui.t('home.continue')} onclick={() => ui.nav.go({ name: 'library', tab: 'history' })} />{/if}
-    {#if resume}<div class="resume-card"><button class="resume-main" aria-label={ui.t('player.open')} onclick={() => ui.api.player.resume()}><span class="resume-art"><Cover artwork={resume.artwork} /></span><span class="resume-text"><strong>{resume.title}</strong><span>{resume.artist.name}</span><span class="resume-progress"><i style:width={`${ui.position / ui.length(resume) * 100}%`}></i></span></span></button><PlayerButton command="toggle" size="s" surface /></div>{/if}
+    {#if resume}<div class="resume-card"><button class="resume-main" aria-label={ui.t('player.open')} onclick={() => ui.api.player.resume()}><span class="resume-art"><Cover artwork={resume.artwork} /></span><span class="resume-text"><strong>{resume.title}</strong><span>{resume.artist.name}</span><span class="resume-progress"><i style:transform={`scaleX(${played})`}></i></span></span></button><PlayerButton command="toggle" size="s" surface /></div>{/if}
   </section>
   <section class="home-section">
     <SectionLink title={ui.t('home.playlists')} onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })} />
@@ -40,6 +42,6 @@
   .resume-text strong { font-size: calc(var(--font-size-sm) * var(--font-scale)); font-weight: var(--font-weight-semibold); }
   .resume-text > span { font-size: calc(var(--font-size-s) * var(--font-scale)); color: var(--color-text-muted); }
   .resume-progress { width: 100%; height: var(--progress-height); background: var(--color-surface-3); border-radius: var(--radius-full); margin-top: var(--space-1); overflow: hidden; }
-  .resume-progress i { display: block; height: 100%; background: var(--color-text); border-radius: inherit; }
+  .resume-progress i { display: block; height: 100%; background: var(--color-text); transform-origin: left; will-change: transform; }
   @media (min-width: 900px) { .card-strip { --card-size: var(--card-width); } }
 </style>

@@ -19,6 +19,9 @@
   let loading = $state(false);
   $effect(() => { if (!resolving) { loading = false; return; } const timer = setTimeout(() => loading = true, 150); return () => clearTimeout(timer); });
   $effect(() => { for (const offset of [-1, 1]) { const id = ui.player?.queue[(ui.player?.currentIndex ?? 0) + offset]?.trackId, url = id && ui.api.library.getTrack(id)?.artwork.url; if (url) void loadArtwork(url).catch(() => {}); } });
+  // Nobody sees the card under a full-screen overlay.
+  let position = $state(0);
+  $effect.pre(() => { if (!ui.nav.overlay) position = ui.position; });
   let card = $state<HTMLDivElement>();
   const swipe = cardSwipe(() => card, () => ui.appearance.elements.player ?? ui.appearance.groups.player);
   onDestroy(swipe.destroy);
@@ -73,7 +76,7 @@
     {#if desktopVolume}<VolumeControl />{/if}
     <PlayerButton command="next" size="s" class="next" />
     <div class="progress">
-      {#key ui.track.id}<ProgressBar compact position={ui.position} duration={ui.length(ui.track)} onseek={fraction => ui.track && ui.seek(fraction * ui.length(ui.track))} />{/key}
+      {#key ui.track.id}<ProgressBar compact {position} duration={ui.length(ui.track)} onseek={fraction => ui.track && ui.seek(fraction * ui.length(ui.track))} />{/key}
     </div>
   </div></div>
 {/if}

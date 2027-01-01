@@ -13,7 +13,7 @@
   {/each}
 </nav>
 <style>
-  nav { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-around; width: 100%; height: var(--nav-height); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); background: var(--color-nav); border-radius: var(--radius-full); box-shadow: var(--shadow-nav); backdrop-filter: blur(var(--blur-nav)); }
+  nav { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-around; width: 100%; height: var(--nav-height); padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); background: var(--color-nav); border-radius: var(--radius-full); box-shadow: var(--shadow-nav); }
   .indicator-track { display: none; position: absolute; inset: 0 var(--space-3); align-items: center; pointer-events: none; }
   .liquid .indicator-track { display: flex; }
   .liquid-head, .liquid-tail { position: absolute; width: 25%; display: grid; place-items: center; transform: translateX(calc(var(--tab-index) * 100%)); transition: transform var(--motion-general-duration) var(--motion-general-easing); }

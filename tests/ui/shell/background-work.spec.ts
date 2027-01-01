@@ -148,7 +148,9 @@ test('position ticks are not drawn while the window is hidden and the clock catc
     for (let i = 1; i <= 10; i++) { test.publish.forEach((listener: any) => listener({ ...state, position: 20 + i * .08 })); await test.frames(1); }
     observer.disconnect(); return count;
   }, hidden);
-  expect(await writes(false)).toBeGreaterThanOrEqual(10);
+  // Ten ticks are less than a second: only the moves that can be seen are drawn.
+  const seen = await writes(false);
+  expect(seen).toBeGreaterThan(2); expect(seen).toBeLessThan(10);
   expect(await writes(true)).toBeLessThanOrEqual(1);
   await page.evaluate(() => { (window as any).api.player.seek(120); window.dispatchEvent(new Event('app:window-shown')); });
   await expect(slider).toHaveAttribute('aria-valuenow', '120');
