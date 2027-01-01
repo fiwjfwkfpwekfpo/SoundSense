@@ -1,6 +1,21 @@
 {
   "android": [
     {
+      "version": "1.10.5",
+      "date": "2027-01-01",
+      "beta": false,
+      "ru": [
+        "Оптимизировано открытие плеера.",
+        "Оптимизировано открытие главной.",
+        "Исправлен повтор анимации прошлого трека при открытии плеера."
+      ],
+      "en": [
+        "Optimized opening the player.",
+        "Optimized opening the home screen.",
+        "Fixed the last track change playing again when the player opens."
+      ]
+    },
+    {
       "version": "1.10.4",
       "date": "2027-01-01",
       "beta": false,
@@ -1057,6 +1072,21 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.10.5",
+      "date": "2027-01-01",
+      "beta": false,
+      "ru": [
+        "Оптимизировано открытие плеера.",
+        "Оптимизировано открытие главной.",
+        "Исправлен повтор анимации прошлого трека при открытии плеера."
+      ],
+      "en": [
+        "Optimized opening the player.",
+        "Optimized opening the home screen.",
+        "Fixed the last track change playing again when the player opens."
+      ]
+    },
     {
       "version": "1.10.4",
       "date": "2027-01-01",

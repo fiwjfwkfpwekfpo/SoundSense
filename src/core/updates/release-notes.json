@@ -1,23 +1,27 @@
 {
-  "version": "1.10.4",
+  "version": "1.10.5",
   "android": {
     "ru": [
-      "Оптимизировано перелистывание треков в плеере.",
-      "Оптимизирована работа интерфейса во время воспроизведения."
+      "Оптимизировано открытие плеера.",
+      "Оптимизировано открытие главной.",
+      "Исправлен повтор анимации прошлого трека при открытии плеера."
     ],
     "en": [
-      "Optimized swiping between tracks in the player.",
-      "Optimized the interface during playback."
+      "Optimized opening the player.",
+      "Optimized opening the home screen.",
+      "Fixed the last track change playing again when the player opens."
     ]
   },
   "desktop": {
     "ru": [
-      "Оптимизирована смена треков в плеере.",
-      "Оптимизирована работа интерфейса во время воспроизведения."
+      "Оптимизировано открытие плеера.",
+      "Оптимизировано открытие главной.",
+      "Исправлен повтор анимации прошлого трека при открытии плеера."
     ],
     "en": [
-      "Optimized changing tracks in the player.",
-      "Optimized the interface during playback."
+      "Optimized opening the player.",
+      "Optimized opening the home screen.",
+      "Fixed the last track change playing again when the player opens."
     ]
   }
 }

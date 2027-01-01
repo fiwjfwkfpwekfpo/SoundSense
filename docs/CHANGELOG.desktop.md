@@ -1,6 +1,6 @@
 # Изменения SoundSense для ПК
 
-## Следующая версия
+## 1.10.5 — 1 января 2027
 
 - Оптимизировано открытие плеера. <!-- en: Optimized opening the player. -->
 - Оптимизировано открытие главной. <!-- en: Optimized opening the home screen. -->
