@@ -1,6 +1,6 @@
 # Изменения SoundSense для Android
 
-## Следующая версия
+## 1.10.4 — 1 января 2027
 
 - Оптимизировано перелистывание треков в плеере. <!-- en: Optimized swiping between tracks in the player. -->
 - Оптимизирована работа интерфейса во время воспроизведения. <!-- en: Optimized the interface during playback. -->

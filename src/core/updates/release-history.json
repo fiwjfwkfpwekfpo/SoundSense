@@ -1,6 +1,19 @@
 {
   "android": [
     {
+      "version": "1.10.4",
+      "date": "2027-01-01",
+      "beta": false,
+      "ru": [
+        "Оптимизировано перелистывание треков в плеере.",
+        "Оптимизирована работа интерфейса во время воспроизведения."
+      ],
+      "en": [
+        "Optimized swiping between tracks in the player.",
+        "Optimized the interface during playback."
+      ]
+    },
+    {
       "version": "1.10.3",
       "date": "2026-12-31",
       "beta": false,
@@ -1044,6 +1057,19 @@
     }
   ],
   "desktop": [
+    {
+      "version": "1.10.4",
+      "date": "2027-01-01",
+      "beta": false,
+      "ru": [
+        "Оптимизирована смена треков в плеере.",
+        "Оптимизирована работа интерфейса во время воспроизведения."
+      ],
+      "en": [
+        "Optimized changing tracks in the player.",
+        "Optimized the interface during playback."
+      ]
+    },
     {
       "version": "1.10.3",
       "date": "2026-12-31",

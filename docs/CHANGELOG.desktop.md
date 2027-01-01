@@ -1,6 +1,6 @@
 # Изменения SoundSense для ПК
 
-## Следующая версия
+## 1.10.4 — 1 января 2027
 
 - Оптимизирована смена треков в плеере. <!-- en: Optimized changing tracks in the player. -->
 - Оптимизирована работа интерфейса во время воспроизведения. <!-- en: Optimized the interface during playback. -->

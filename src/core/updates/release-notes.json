@@ -1,19 +1,23 @@
 {
-  "version": "1.10.3",
+  "version": "1.10.4",
   "android": {
     "ru": [
-      "Исправлена синхронизация: снятые на другом устройстве лайки больше не возвращаются."
+      "Оптимизировано перелистывание треков в плеере.",
+      "Оптимизирована работа интерфейса во время воспроизведения."
     ],
     "en": [
-      "Fixed sync: likes removed on another device no longer come back."
+      "Optimized swiping between tracks in the player.",
+      "Optimized the interface during playback."
     ]
   },
   "desktop": {
     "ru": [
-      "Исправлена синхронизация: снятые на другом устройстве лайки больше не возвращаются."
+      "Оптимизирована смена треков в плеере.",
+      "Оптимизирована работа интерфейса во время воспроизведения."
     ],
     "en": [
-      "Fixed sync: likes removed on another device no longer come back."
+      "Optimized changing tracks in the player.",
+      "Optimized the interface during playback."
     ]
   }
 }
