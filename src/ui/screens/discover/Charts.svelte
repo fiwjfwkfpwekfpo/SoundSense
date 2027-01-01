@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  /** Charts shown in this session: coming back to the screen does not start with placeholders again. */
+  const seen = new Map<import('../../../core/library/charts').ChartSource, import('../../../core/library/charts').Chart>();
+</script>
 <script lang="ts">
   import type { Chart, ChartSource } from '../../../core/library/charts';
   import { useModel } from '../../state/context.svelte';
@@ -14,8 +18,9 @@
   $effect(() => {
     const active = source, force = refresh > 0; void refresh;
     if (!ui.api.charts) return;
-    const controller = new AbortController(); loading = true; failed = false; chart = undefined; expanded = false;
-    void ui.api.charts.get(active, controller.signal, force).then(value => { if (!controller.signal.aborted) { chart = value; loading = false; } }).catch(() => { if (!controller.signal.aborted) { loading = false; failed = true; } });
+    const controller = new AbortController(); const known = force ? undefined : seen.get(active);
+    chart = known; loading = !known; failed = false; expanded = false;
+    void ui.api.charts.get(active, controller.signal, force).then(value => { if (!controller.signal.aborted) { seen.set(active, value); chart = value; loading = false; } }).catch(() => { if (!controller.signal.aborted) { loading = false; failed = !known; } });
     return () => controller.abort();
   });
 </script>

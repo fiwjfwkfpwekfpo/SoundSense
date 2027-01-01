@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount, untrack } from 'svelte';
   import { useModel } from '../../state/context.svelte';
   import PlayerButton from '../../components/player/PlayerButton.svelte';
   import SectionLink from '../../components/common/SectionLink.svelte';
@@ -10,6 +11,9 @@
   import ForYou from './ForYou.svelte';
   import Icon from '../../icons/Icon.svelte';
   const ui = useModel();
+  // The lower sections come a frame later, so the screen starts to move without them; a saved scroll position needs them at once.
+  let whole = $state(untrack(() => ui.nav.scroll > 0));
+  onMount(() => { let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { whole = true; }); }); return () => cancelAnimationFrame(frame); });
   let resume = $derived(ui.track);
   let played = $state(0);
   $effect.pre(() => { if (!ui.nav.overlay) played = resume ? Math.round(ui.position / (ui.length(resume) || 1) * 400) / 400 : 0; });
@@ -19,6 +23,7 @@
   <button class="search-field search-link" onclick={() => ui.nav.go({ name: 'search' }, true)}><Icon name="search" /><span>{ui.t('home.search')}</span></button>
   {#if !(ui.library?.playlists.some(playlist => playlist.trackIds.length)) && !ui.library?.history.length}<EmptyState title={ui.t('home.startTitle')} description={ui.t('home.startSubtitle')} action={ui.t('import.title')} onaction={() => ui.nav.go({ name: 'import', source: 'local' })} />{/if}
   {#if ui.settings.values.recommendations !== false && (ui.api.recommendations || ui.library?.recommendations.length)}<ForYou />{/if}
+  {#if whole}
   {#if ui.api.charts && ui.settings.values.charts !== false && ['chartYa', 'chartSpotify', 'chartSc'].some(key => ui.settings.values[key] !== false)}<Charts />{/if}
   <section class="home-section">
     {#if resume}<SectionLink title={ui.t('home.continue')} onclick={() => ui.nav.go({ name: 'library', tab: 'history' })} />{/if}
@@ -28,6 +33,7 @@
     <SectionLink title={ui.t('home.playlists')} onclick={() => ui.nav.go({ name: 'library', tab: 'playlists' })} />
     <div class="card-strip">{#each ui.library?.playlists ?? [] as playlist (playlist.id)}<PlaylistCard {playlist} />{/each}</div>
   </section>
+  {/if}
 </section>
 <style>
   .eyebrow { margin-bottom: var(--space-1); display: flex; align-items: center; gap: var(--space-2); }
