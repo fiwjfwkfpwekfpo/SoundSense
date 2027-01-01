@@ -1,8 +1,8 @@
 import { generateKeyPairSync, createPublicKey } from 'node:crypto';
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
-const directory = join(homedir(), '.local/share/SoundSense/signing');
+import { fileURLToPath } from 'node:url';
+const directory = fileURLToPath(new URL('../../.release/signing', import.meta.url));
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const filename = join(directory, 'update-ed25519.pem');
 if (!existsSync(filename)) {

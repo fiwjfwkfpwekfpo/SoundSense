@@ -1,6 +1,5 @@
 import { sign, createHash, createPublicKey } from 'node:crypto';
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { verifyApk } from './verify-apk.mjs';
 import { UPDATE_CONTEXT } from './release.mjs';
@@ -43,7 +42,7 @@ const payload = createManifest({
 if (unsigned) {
   writeFileSync(output, JSON.stringify(payload, null, 2) + '\n');
 } else {
-  const key = readFileSync(join(homedir(), '.local/share/SoundSense/signing/update-ed25519.pem'));
+  const key = readFileSync(new URL('../../.release/signing/update-ed25519.pem', import.meta.url));
   const pinned = JSON.parse(readFileSync(new URL('../../src/core/updates/update-key.json', import.meta.url)));
   const actual = createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
   if (actual !== pinned.publicKey) throw new Error('Signing key does not match the pinned application key');

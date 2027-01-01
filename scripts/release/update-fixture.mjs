@@ -5,12 +5,11 @@
  */
 import { createHash, sign } from 'node:crypto';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url)), folder = join(root, 'tests/fixtures/updates');
 const { version, versionCode } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const key = readFileSync(join(homedir(), '.local/share/SoundSense/signing/update-ed25519.pem'));
+const key = readFileSync(join(root, '.release/signing/update-ed25519.pem'));
 const filename = `SoundSense-${version}.apk`;
 const payload = { schema: 1, channel: 'stable', version, versionCode: versionCode * 10 + 5, publishedAt: '2026-01-01T00:00:00.000Z', notes: { ru: ['Тест'], en: ['Test'] },
   artifacts: { android: { filename, size: 1024, sha256: createHash('sha256').update(Buffer.alloc(1024)).digest('hex'), urls: [`https://raw.githubusercontent.com/fiwjfwkfpwekfpo/SoundSense/releases/${filename}`] } } };
