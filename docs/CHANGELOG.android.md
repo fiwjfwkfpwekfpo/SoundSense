@@ -1,5 +1,10 @@
 # Изменения SoundSense для Android
 
+## Следующая версия
+
+- Оптимизировано перелистывание треков в плеере. <!-- en: Optimized swiping between tracks in the player. -->
+- Оптимизирована работа интерфейса во время воспроизведения. <!-- en: Optimized the interface during playback. -->
+
 ## 1.10.3 — 31 декабря 2026
 
 - Исправлена синхронизация: снятые на другом устройстве лайки больше не возвращаются. <!-- en: Fixed sync: likes removed on another device no longer come back. -->
