@@ -119,9 +119,11 @@
     else ghostClip?.style.setProperty('display', 'none');
     const text = formatTime(preview); if (text !== timeText) timeText = text;
   }
-  let frame = 0;
+  let frame = 0, mounted = false;
   let progressMode = $derived((ui.appearance.elements.waveform ?? ui.appearance.groups.waveform).progress);
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; strip = null; build(preview ?? current()); if (preview !== null) place(); }); };
+  const redraw = () => { frame = 0; strip = null; build(preview ?? current()); if (preview !== null) place(); };
+  // The first drawing waits for the next frame, so the player starts to open without it.
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { if (mounted) redraw(); else { mounted = true; frame = requestAnimationFrame(redraw); } }); };
   $effect(() => { void values; void ui.joints; void revision; void total; void duration; void height; void progressMode; schedule(); });
   // A new track never inherits a scrub preview or its shadow.
   $effect(() => { void waveKey; untrack(() => { if (!gesture) { preview = null; ghostClip?.style.setProperty('display', 'none'); } }); });

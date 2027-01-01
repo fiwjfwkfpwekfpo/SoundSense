@@ -9,7 +9,9 @@
   let outgoing = $state<{ artwork: Artwork; style: string; background: string }>();
   let oldLayer = $state<HTMLDivElement>();
   let transition = $derived(ui.player?.transition);
-  let lastTransitionId = -1, lastPaletteId = -1, activeTransitionId = -1, generation = 0;
+  // A change that was over before the player opened is not shown again.
+  const over = untrack(() => !ui.player?.crossfade);
+  let lastTransitionId = untrack(() => over && ui.player?.transition?.id || -1), lastPaletteId = untrack(() => over && ui.colorTransition?.id || -1), activeTransitionId = -1, generation = 0;
   let animation: Animation | undefined, disposed = false;
   onDestroy(() => { disposed = true; generation++; animation?.cancel(); });
   $effect(() => {
@@ -37,7 +39,7 @@
   });
 </script>
 <div class="background" aria-hidden="true">
-  <div class="layer">{#if ui.track}<Backdrop artwork={ui.track.artwork} background={ui.appearance.colors.palette.mainBg} />{/if}</div>
+  <div class="layer">{#if ui.track}<Backdrop artwork={ui.track.artwork} background={ui.appearance.colors.palette.mainBg} keep />{/if}</div>
   {#if outgoing}<div class="layer outgoing color-snapshot" bind:this={oldLayer} style={outgoing.style}><Backdrop artwork={outgoing.artwork} background={outgoing.background} /></div>{/if}
 </div>
 <style>

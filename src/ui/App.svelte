@@ -207,7 +207,7 @@
 </div></div>
 <style>
   .stage { height: 100%; width: 100%; display: flex; justify-content: center; align-items: center; background: var(--color-stage); }
-  .device { position: relative; width: 100%; height: 100dvh; background: var(--color-bg); overflow: clip; isolation: isolate; box-shadow: var(--shadow-shell); }
+  .device { position: relative; width: 100%; height: 100dvh; background: var(--color-bg); overflow: clip; isolation: isolate; }
   .main-scroll[aria-hidden="true"] { content-visibility: hidden; }
   .main-scroll { position: absolute; z-index: var(--z-content); inset: var(--inset-top) var(--inset-right) 0 var(--inset-left); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .main-scroll::-webkit-scrollbar { display: none; }
@@ -234,5 +234,5 @@
   .toast:has(button) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-1); text-align: start; }
   .toast button { flex: none; min-height: var(--touch-size); padding: 0 var(--space-2); font-weight: var(--font-weight-semibold); pointer-events: auto; }
   .toast { position: absolute; z-index: var(--z-toast); left: calc(var(--side-nav-width) + var(--space-6) + var(--inset-left)); right: calc(var(--space-6) + var(--inset-right)); bottom: var(--dock-height); padding: var(--space-3) var(--space-4); background: var(--color-accent); color: var(--color-on-accent); font-size: calc(var(--font-size-sm) * var(--font-scale)); line-height: var(--line-height-body); border-radius: var(--radius-m); text-align: center; box-shadow: var(--shadow-nav); pointer-events: none;  }
-  @media (min-width: 600px) { :global(html[data-runtime='web'][data-preview='true']) .device { max-width: var(--shell-width); max-height: var(--shell-height); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-border); } }
+  @media (min-width: 600px) { :global(html[data-runtime='web'][data-preview='true']) .device { max-width: var(--shell-width); max-height: var(--shell-height); border-radius: var(--radius-xl); border: var(--border-width) solid var(--color-border); box-shadow: var(--shadow-shell); } }
 </style>

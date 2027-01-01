@@ -29,7 +29,7 @@
   let offlineEntry = $derived(ui.offlineState?.entries.find(entry => entry.id === ui.track?.id && entry.state === 'complete'));
   let activeProvider = $derived(offlineEntry ? offlineEntry.provider : ui.track && ui.streams[ui.track.id]);
   let currentId = $derived(ui.track?.id);
-  let waveform = $state<WaveformData | null>(null);
+  let waveform = $state.raw<WaveformData | null>(null);
   let waveformId = $state('');
   const waveforms = new Map<string, WaveformData>();
   let nextId = $derived(ui.player?.queue[(ui.player?.currentIndex ?? -1) + 1]?.trackId);
