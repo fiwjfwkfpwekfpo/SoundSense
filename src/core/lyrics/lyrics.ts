@@ -248,6 +248,7 @@ export function queries(track: Pick<Track, 'title' | 'artist'> & { sources?: Tra
   return result.filter((item, index) => !(key(cleanTitle(item.title)) === key(cleanArtist(item.artist)) && key(cleanTitle(item.title)) !== key(item.title)) && result.findIndex(other => norm(cleanTitle(other.title)) === norm(cleanTitle(item.title)) && (item.byTitle ? !!other.byTitle : !other.byTitle && norm(cleanArtist(other.artist)) === norm(cleanArtist(item.artist)))) === index);
 }
 
+export const LRCLIB_HEADERS = { 'User-Agent': 'SoundSense (https://github.com/fiwjfwkfpwekfpo/SoundSense)' };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 
 export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi, 'getTrack'>, http: HttpClient, yandex?: {
@@ -332,7 +333,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     return id ? yandex.lyrics(id, signal) : null;
   }));
   dispose.push(wrap('lrclib', 'provider.lrclib', async (track, signal) => {
-    const title = cleanTitle(track.title), artist = cleanArtist(track.artist.name), headers = { 'User-Agent': 'SoundSense (https://github.com/fiwjfwkfpwekfpo/SoundSense)' };
+    const title = cleanTitle(track.title), artist = cleanArtist(track.artist.name), headers = LRCLIB_HEADERS;
     type Item = { hasWordSync?: boolean; lyricsfile?: string | null; trackName?: string; artistName?: string; duration?: number; instrumental?: boolean; syncedLyrics?: string | null; plainLyrics?: string | null };
     const timed = (item: Item) => { if (!item.hasWordSync || !item.lyricsfile) return undefined; const lines = parseLyricsfile(item.lyricsfile); return lines.some(line => line.words) ? lines : undefined; };
     /** A sped up upload often carries the times of the original; the original itself is of more use then. */

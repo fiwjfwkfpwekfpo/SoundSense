@@ -46,7 +46,7 @@ describe('lyrics choice', () => {
     extensions.lyrics.register({ id: 'lines', titleKey: 'lines', find: () => later(5, timed('lines')) });
     extensions.lyrics.register({ id: 'words', titleKey: 'words', find: () => later(60, timed('words', true)) });
     const updates: string[] = [];
-    extensions.lyrics.onUpdate((_id, value) => updates.push(value.creditKey));
+    extensions.lyrics.onUpdate((_id, value) => updates.push(value!.creditKey));
     expect((await extensions.lyrics.find('t'))?.creditKey).toBe('lines');
     await later(100, null);
     expect(updates).toEqual(['words']);

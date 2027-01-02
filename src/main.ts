@@ -12,6 +12,9 @@ import { createArtistProfiles } from './core/library/artists';
 import { createRecommendations } from './core/library/recommendations';
 import { createStats } from './core/library/stats';
 import { createTrims, playedView } from './core/library/trims';
+import { createOwnLyrics } from './core/lyrics/own';
+import { publishLyrics } from './core/lyrics/publish';
+import { solveChallenge } from './platform/network/proof';
 import { touchesCut } from './core/audio/cuts';
 import { createCredits } from './core/library/credits';
 import { createDiscover } from './core/library/discover';
@@ -91,7 +94,9 @@ async function start() {
     const environment = environmentModule.createEnvironment(new URLSearchParams(location.search).get('scenario') ?? 'normal', navigator.onLine);
     const library = libraryModule.createLibrary(storage, environment), player = playerModule.createPlayer(library, storage, environment, settings), imports = importsModule.createImports(library, environment, storage);
     unregisterProviders = providersModule.registerBuiltInProviders(extensions, library, lyricsModule.mockLyrics, imports, environment);
-    api = { audioSettings: createAudioSettings(storage), trims: createTrims(library, storage), library, player, imports, environment, settings, files, haptics, extensions, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    const ownLyrics = createOwnLyrics(storage, id => void extensions.lyrics.refresh(id));
+    extensions.lyrics.own = ownLyrics.get;
+    api = { ownLyrics, audioSettings: createAudioSettings(storage), trims: createTrims(library, storage), library, player, imports, environment, settings, files, haptics, extensions, search: { search: extensions.sources.search.bind(extensions.sources), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
   } else {
     const environment = createEnvironment(navigator.onLine), library = createLibrary(storage), http = network, sc = createSoundCloud(http, storage, diagnostics);
     const ports = accountPorts(), account = createYandexAccount(http, ports.secrets, ports.open), ya = createYandex(http, account.getToken), youtube = createYouTube(http);
@@ -163,6 +168,8 @@ async function start() {
     }
     const audioSettings = createAudioSettings(storage);
     const trims = createTrims(library, storage);
+    const ownLyrics = createOwnLyrics(storage, id => void extensions.lyrics.refresh(id));
+    extensions.lyrics.own = ownLyrics.get;
     const dj = desktop?.dj && createDj({ port: desktop.dj, trimmed: (id, from, to) => touchesCut(trims.get(id), from, to), library, settings, diagnostics, lyrics: id => extensions.lyrics.find(id, undefined, { preload: true }) });
     const intros = createIntros({ lyrics: extensions.lyrics, enabled: () => settings.getSnapshot().skipIntro === true, fit: text => api.lyricsTools?.fit(text) ?? NO_FIT, cuts: trims.get });
     const player = createPlayer(library, settings, audio, storage, diagnostics, audioSettings, dj, trims, intros.at);
@@ -171,7 +178,7 @@ async function start() {
     extensions.events.on('source:resolve', result => { if (result.outcome !== 'selected') return; resolvedSource.delete(result.trackId); resolvedSource.set(result.trackId, result.provider); if (resolvedSource.size > 300) resolvedSource.delete(resolvedSource.keys().next().value!); });
     const stats = createStats({ ...playedView(library, player, trims), storage, diagnostics, device: desktop ? 'desktop' : PLATFORM === 'android' ? 'phone' : 'web', sourceOf: id => resolvedSource.get(id) });
     // Before anything is on the screen. The library is written whole on every like, so what nobody needs costs a lot.
-    const pruned = library.prune!([...player.getSnapshot().queue.map(item => item.trackId), ...Object.keys(trims.getSnapshot()), ...stats.taste().keys()]);
+    const pruned = library.prune!([...player.getSnapshot().queue.map(item => item.trackId), ...Object.keys(trims.getSnapshot()), ...ownLyrics.ids(), ...stats.taste().keys()]);
     if (pruned) diagnostics?.record('library', 'pruned', { count: pruned, left: library.getSnapshot().tracks.length });
     const recommendations = createRecommendations({ http, library, storage, taste: stats.taste, named: credits.get, related: sc.related, radio: youtube.radio, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) });
     createDiscover({ player, library, settings, recommendations, heard: stats.taste, diagnostics });
@@ -193,7 +200,7 @@ async function start() {
       if (desktop) return desktop.files.exportTrack(opts);
       if (Capacitor.isNativePlatform()) return SystemUi.exportTrack(opts);
       throw Error('Unsupported platform');
-    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, stats, trims, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: createLinkSearch(extensions.sources, imports, extensions.imports, library), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
+    }, clearLyricsCache() { unregisterLyrics.clear(); api.lyricsTools?.clear(); }, ownLyrics, publishLyrics: (track, lines, signal) => publishLyrics(http, solveChallenge, track, lines, signal), stats, trims, ...(dj ? { dj } : {}), account: account.api, ...(ports.encrypted ? { accountEncrypted: ports.encrypted } : {}), audioSettings, library, player, imports, environment, settings, files, haptics, extensions, charts: createCharts(http, sc, library, storage), artists: createArtistProfiles({ http, library, searchMusic: (query, signal) => youtube.music.search!(query, signal).then(result => result.tracks) }), recommendations, capabilities: { downloads: false, soundProcessing: Capacitor.isNativePlatform() || !!desktop }, search: { search: createLinkSearch(extensions.sources, imports, extensions.imports, library), getRecent: library.getRecent, remember: library.remember, clearRecent: library.clearRecent }, lyrics: { getLyrics: extensions.lyrics.find.bind(extensions.lyrics), onUpdate: extensions.lyrics.onUpdate.bind(extensions.lyrics) } };
     let appleCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     let yandexCovers: Promise<import('./core/providers/covers/live-covers').LiveCoversApi> | undefined;
     api.liveCovers = {
@@ -216,7 +223,7 @@ async function start() {
     const offlinePort = createOfflinePort(); if (offlinePort) { api.offline = createOffline(library, settings, offlinePort, async track => { const result = await extensions.sources.resolve(track, undefined, 'download'); if (!result.uri) throw new PlaybackFailure(result.reason ?? 'unavailable', 'No downloadable full stream'); return { uri: result.uri, headers: result.headers, provider: result.source?.kind }; }, diagnostics, { storage, online: { get: () => environment.getSnapshot().online, subscribe: listener => { let last = environment.getSnapshot().online; return environment.subscribe(state => { if (state.online !== last) { last = state.online; listener(last); } }); } } }); api.capabilities!.downloads = true; }
     const useVersion = (id: string, version: Track, at?: number) => {
       if (!library.getTrack(id)) throw Error('Unknown track');
-      links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id);
+      links.forget(id); extensions.sources.forget(id); unregisterLyrics.forget(id); api.lyricsTools?.forget(id); ownLyrics.shelve(id);
       library.replaceTrack!(id, version, at);
       return api.offline?.remove(id).catch(() => {});
     };

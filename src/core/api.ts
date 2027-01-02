@@ -88,7 +88,7 @@ export interface PlayerApi {
 export interface LyricsApi {
   getLyrics(trackId: string, signal?: AbortSignal, options?: { deeper?: boolean }): Promise<Lyrics | null>;
   /** A more precise text arrived after the first answer (word timings after line timings). */
-  onUpdate?(listener: (trackId: string, lyrics: Lyrics) => void): () => void;
+  onUpdate?(listener: (trackId: string, lyrics: Lyrics | null) => void): () => void;
 }
 export interface SettingsApi {
   getSnapshot(): SettingsValues;
@@ -129,6 +129,10 @@ export interface AppApi {
   shareLinks?: ReturnType<typeof import('./importing/share').createShareLinks>;
   exportTrack?(track: Track, send: boolean): Promise<unknown>;
   clearLyricsCache?(): void;
+  /** Texts timed by the listener. */
+  ownLyrics?: import('./lyrics/own').OwnLyricsApi;
+  /** Sends a timed text to LRCLIB, where every player finds it. */
+  publishLyrics?(track: import('./lyrics/publish').PublishedTrack, lines: readonly import('./types').LyricsLine[], signal?: AbortSignal): Promise<void>;
   lyricsTools?: ReturnType<typeof import('./lyrics/lyrics-tools').createLyricsTools>;
   playbackPower?: PlaybackPowerApi;
   performance?: { sampleTransition(durationMs: number): Promise<Record<string, number | string | boolean>> };

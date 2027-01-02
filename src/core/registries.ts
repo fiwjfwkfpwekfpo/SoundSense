@@ -178,7 +178,9 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
   private running = new Map<string, Promise<Lyrics | null>>();
   /** Texts that replaced an earlier answer, so the next find() does not go back to the less precise one. */
   private answers = new Map<string, Lyrics | null>();
-  private listeners = new Set<(trackId: string, lyrics: Lyrics) => void>();
+  private listeners = new Set<(trackId: string, lyrics: Lyrics | null) => void>();
+  /** The listener's own text goes before the providers. */
+  own?: (trackId: string) => Lyrics | undefined;
   private orderSource: () => string = () => '';
   /** Where the saved order comes from (the settings value). Changing it drops remembered answers. */
   setOrder(source: () => string) { this.orderSource = source; this.answers.clear(); }
@@ -191,7 +193,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
     const rank = (id: string) => { const index = order.indexOf(id); return index < 0 ? order.length + all.findIndex(item => item.id === id) : index; };
     return [...all].sort((a, b) => rank(a.id) - rank(b.id)).map(provider => ({ provider, enabled: !disabled.has(provider.id) }));
   }
-  onUpdate(listener: (trackId: string, lyrics: Lyrics) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+  onUpdate(listener: (trackId: string, lyrics: Lyrics | null) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
   /**
    * All enabled providers are asked at once. The most precise text wins (word timings >
    * line timings > plain text); between equally precise texts the user's order decides.
@@ -202,6 +204,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
    */
   async find(trackId: string, signal?: AbortSignal, options?: LyricsLookup): Promise<Lyrics | null> {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const own = this.own?.(trackId); if (own) return own;
     if (!this.diagnostics) return this.answer(trackId, signal, options);
     const log = startOperation(this.diagnostics, 'lyrics', { track: trackId, title: this.titleOf?.(trackId) ?? null, reason: options?.deeper ? 'retry' : options?.preload ? 'preload' : 'open' });
     try {
@@ -212,6 +215,11 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
       if (signal?.aborted) log.record('cancelled', { ms: log.ms() }); else log.record('none', { ms: log.ms(), failed: true });
       throw error;
     }
+  }
+  /** Shows the text again after the listener's own one was saved or removed. */
+  async refresh(trackId: string): Promise<void> {
+    const value = await this.find(trackId).catch(() => null);
+    for (const listener of this.listeners) listener(trackId, value);
   }
   private async answer(trackId: string, signal?: AbortSignal, options?: LyricsLookup, log?: Operation): Promise<Lyrics | null> {
     if (options?.deeper) this.answers.delete(trackId);
@@ -241,7 +249,7 @@ export class LyricsRegistry extends Registry<LyricsProvider> {
         const { index, rank } = best(), winner = index >= 0 ? results[index]! : null;
         if (answered !== undefined) {
           // Only a strictly more precise text replaces what is already shown.
-          if (winner && lyricsRank(winner) > lyricsRank(answered)) { answered = winner; this.remember(trackId, winner); log?.record('chosen', { source: winner.providerId ?? null, result: lyricsPrecision(winner), ms: log.ms(), replaced: true }); for (const listener of this.listeners) listener(trackId, winner); }
+          if (winner && lyricsRank(winner) > lyricsRank(answered)) { answered = winner; this.remember(trackId, winner); log?.record('chosen', { source: winner.providerId ?? null, result: lyricsPrecision(winner), ms: log.ms(), replaced: true }); if (!this.own?.(trackId)) for (const listener of this.listeners) listener(trackId, winner); }
           return;
         }
         if (!pending) { if (winner) answer(winner); else if (failed) { clearTimeout(graceTimer); reject(failed); } else answer(null); return; }
