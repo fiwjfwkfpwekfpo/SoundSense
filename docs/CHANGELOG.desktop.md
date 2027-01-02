@@ -1,5 +1,9 @@
 # Изменения SoundSense для ПК
 
+## Следующая версия
+
+- Исправлен повторный поиск текста для треков с названием из эмодзи и знаков. <!-- en: Fixed retrying the lyrics search for tracks titled with only emoji and symbols. -->
+
 ## 1.11.0 — 2 января 2027
 
 - Добавлен редактор текста песен с расстановкой таймингов. <!-- en: Added a lyrics editor with line timing. -->
