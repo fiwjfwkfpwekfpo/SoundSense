@@ -1,6 +1,6 @@
 # Изменения SoundSense для Android
 
-## Следующая версия
+## 1.12.0 — 2 января 2027
 
 - Добавлен редактор текста песен с расстановкой таймингов. <!-- en: Added a lyrics editor with line timing. -->
 - Добавлена публикация текстов в LRCLIB. <!-- en: Added publishing lyrics to LRCLIB. -->

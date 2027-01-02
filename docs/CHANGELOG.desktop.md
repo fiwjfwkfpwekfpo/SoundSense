@@ -1,6 +1,6 @@
 # Изменения SoundSense для ПК
 
-## Следующая версия
+## 1.12.0 — 2 января 2027
 
 - Исправлен повторный поиск текста для треков с названием из эмодзи и знаков. <!-- en: Fixed retrying the lyrics search for tracks titled with only emoji and symbols. -->
 

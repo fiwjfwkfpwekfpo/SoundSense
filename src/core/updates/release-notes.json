@@ -1,17 +1,23 @@
 {
-  "version": "1.11.0",
+  "version": "1.12.0",
   "android": {
-    "ru": [],
-    "en": []
-  },
-  "desktop": {
     "ru": [
       "Добавлен редактор текста песен с расстановкой таймингов.",
-      "Добавлена публикация текстов в LRCLIB."
+      "Добавлена публикация текстов в LRCLIB.",
+      "Исправлен повторный поиск текста для треков с названием из эмодзи и знаков."
     ],
     "en": [
       "Added a lyrics editor with line timing.",
-      "Added publishing lyrics to LRCLIB."
+      "Added publishing lyrics to LRCLIB.",
+      "Fixed retrying the lyrics search for tracks titled with only emoji and symbols."
+    ]
+  },
+  "desktop": {
+    "ru": [
+      "Исправлен повторный поиск текста для треков с названием из эмодзи и знаков."
+    ],
+    "en": [
+      "Fixed retrying the lyrics search for tracks titled with only emoji and symbols."
     ]
   }
 }
