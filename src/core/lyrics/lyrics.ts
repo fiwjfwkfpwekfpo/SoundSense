@@ -62,6 +62,13 @@ export function sameArtist(artist: string, candidateArtist: string): boolean {
   const ours = artistNames(artist).map(key).filter(Boolean), theirs = artistNames(candidateArtist).map(key).filter(Boolean), whole = key(candidateArtist);
   return ours.some(x => (x.length >= 3 && whole.includes(x)) || theirs.some(y => x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))) || (Math.min(x.length, y.length) >= 5 && similarity(x, y) >= 0.8)));
 }
+/** A title without a single letter or digit ("🙏 . . ."): its signs, else undefined. */
+const signs = (title: string) => key(title.replace(BRACKETS, ' ')) ? undefined : title.replace(BRACKETS, ' ').replace(/[\s\uFE0F]+/g, '') || undefined;
+/** Such titles are compared sign by sign, and the artist has to be the very same. */
+function sameSigns(title: string, artist: string, candidateTitle: string, candidateArtist: string): boolean {
+  const ours = signs(title), theirs = artistNames(candidateArtist).map(key);
+  return !!ours && ours === signs(candidateTitle) && artistNames(artist).map(key).some(name => !!name && theirs.includes(name));
+}
 /** Same song: titles match (spelling-insensitive) and any of the track's artists appears among the candidate's. */
 export function sameSong(title: string, artist: string, candidateTitle: string, candidateArtist: string): boolean {
   if (!sameArtist(artist, candidateArtist)) return false;
@@ -316,7 +323,7 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     // A slow service must not hold up the next one in the chain.
     const timeout = AbortSignal.timeout(9000), combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const attempt = async () => { for (const [index, query] of queries(track).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw, raw.match && isResped(track.title) ? await originalLength(raw.match) : undefined); } return null; };
+      const attempt = async () => { for (const [index, query] of (deep && signs(track.title) ? [{ title: track.title, artist: track.artist.name } as Query] : queries(track)).entries()) { const raw = await find({ ...track, title: query.title, artist: { ...track.artist, name: query.byTitle ? query.artist : `${query.artist}, ${track.artist.name}` }, byTitle: query.byTitle, loose: query.loose, whole: query.whole, first: index === 0, version: isVersion(track.title), deep }, combined); if (raw) return forVersion(track.title, track.duration, deep ? looser(track.duration, raw) : raw, raw.match && isResped(track.title) ? await originalLength(raw.match) : undefined); } return null; };
       const value = toLyrics(trackId, await Promise.race([attempt(), new Promise<never>((_, reject) => combined.addEventListener('abort', () => reject(new DOMException('Timed out', 'TimeoutError')), { once: true }))]), titleKey, track.duration);
       if (value) learn?.(track, id, value.match);
       cache.set(key, value); if (cache.size > 200) cache.delete(cache.keys().next().value!);
@@ -453,9 +460,10 @@ export function registerLyrics(extensions: Extensions, library: Pick<LibraryApi,
     return synced || plain ? { musixmatchId: info.track_id ? String(info.track_id) : undefined, synced: synced || undefined, plain: plain || undefined, match: { title: info.track_name, artist: info.artist_name, duration: info.track_length } } as RawLyrics : null;
   }));
   dispose.push(wrap('genius', 'provider.genius', async (track, signal) => {
-    const query = track.byTitle ? cleanTitle(track.title) : `${cleanArtist(track.artist.name)} ${cleanTitle(track.title)}`;
+    const wordless = !!track.deep && !!signs(track.title), same = wordless ? sameSigns : sameSong;
+    const query = track.byTitle ? cleanTitle(track.title) : `${cleanArtist(track.artist.name)} ${wordless ? track.title : cleanTitle(track.title)}`;
     const data = await json<{ response?: { sections?: { hits?: { result?: { url?: string; title?: string; artist_names?: string } }[] }[] } }>(`https://genius.com/api/search/song?${new URLSearchParams({ q: query })}`, signal, { 'User-Agent': UA });
-    const hit = (data.response?.sections?.[0]?.hits ?? []).map(item => item.result).find(result => result?.url && /^https:\/\/genius\.com\//.test(result.url) && !/^genius\b/i.test(result.artist_names ?? '') && sameSong(track.title, track.artist.name, result.title ?? '', result.artist_names ?? ''));
+    const hit = (data.response?.sections?.[0]?.hits ?? []).map(item => item.result).find(result => result?.url && /^https:\/\/genius\.com\//.test(result.url) && !/^genius\b/i.test(result.artist_names ?? '') && same(track.title, track.artist.name, result.title ?? '', result.artist_names ?? ''));
     if (!hit?.url) return null;
     const text = extractGenius(await http.text(hit.url, signal, { headers: { 'User-Agent': UA } }));
     return text ? { plain: text, match: { title: hit.title, artist: hit.artist_names } } as RawLyrics : null;
