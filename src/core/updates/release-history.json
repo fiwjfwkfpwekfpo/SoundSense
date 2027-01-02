@@ -1073,6 +1073,19 @@
   ],
   "desktop": [
     {
+      "version": "1.11.0",
+      "date": "2027-01-02",
+      "beta": false,
+      "ru": [
+        "Добавлен редактор текста песен с расстановкой таймингов.",
+        "Добавлена публикация текстов в LRCLIB."
+      ],
+      "en": [
+        "Added a lyrics editor with line timing.",
+        "Added publishing lyrics to LRCLIB."
+      ]
+    },
+    {
       "version": "1.10.5",
       "date": "2027-01-01",
       "beta": false,

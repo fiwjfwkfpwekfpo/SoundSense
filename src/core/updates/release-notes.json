@@ -1,27 +1,17 @@
 {
-  "version": "1.10.5",
+  "version": "1.11.0",
   "android": {
-    "ru": [
-      "Оптимизировано открытие плеера.",
-      "Оптимизировано открытие главной.",
-      "Исправлен повтор анимации прошлого трека при открытии плеера."
-    ],
-    "en": [
-      "Optimized opening the player.",
-      "Optimized opening the home screen.",
-      "Fixed the last track change playing again when the player opens."
-    ]
+    "ru": [],
+    "en": []
   },
   "desktop": {
     "ru": [
-      "Оптимизировано открытие плеера.",
-      "Оптимизировано открытие главной.",
-      "Исправлен повтор анимации прошлого трека при открытии плеера."
+      "Добавлен редактор текста песен с расстановкой таймингов.",
+      "Добавлена публикация текстов в LRCLIB."
     ],
     "en": [
-      "Optimized opening the player.",
-      "Optimized opening the home screen.",
-      "Fixed the last track change playing again when the player opens."
+      "Added a lyrics editor with line timing.",
+      "Added publishing lyrics to LRCLIB."
     ]
   }
 }
