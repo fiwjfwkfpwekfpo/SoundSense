@@ -1,5 +1,10 @@
 # Изменения SoundSense для ПК
 
+## Следующая версия
+
+- Добавлен редактор текста песен с расстановкой таймингов. <!-- en: Added a lyrics editor with line timing. -->
+- Добавлена публикация текстов в LRCLIB. <!-- en: Added publishing lyrics to LRCLIB. -->
+
 ## 1.10.5 — 1 января 2027
 
 - Оптимизировано открытие плеера. <!-- en: Optimized opening the player. -->
