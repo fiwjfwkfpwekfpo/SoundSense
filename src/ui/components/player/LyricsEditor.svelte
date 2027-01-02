@@ -17,7 +17,7 @@
   const ui = useModel();
   type Mode = 'timing' | 'text' | 'publish';
   interface Edit { lines: readonly DraftLine[]; cursor: number }
-  const STEP = .1, LEAD = 2, id = untrack(() => track.id), duration = untrack(() => track.duration), keys = isDesktop();
+  const STEP = .1, LEAD = 2, id = untrack(() => track.id), duration = untrack(() => track.duration), desktop = isDesktop();
   let mode = $state<Mode>('timing');
   let edit = $state.raw<Edit>({ lines: [], cursor: 0 });
   let past = $state.raw<readonly Edit[]>([]);
@@ -67,6 +67,10 @@
     commit({ lines: replace(edit.cursor, timeLine(line, position())), cursor: edit.cursor + 1 });
     ui.api.haptics.pulse();
   }
+  // A finger marks as it lands: a click only comes when it is lifted, which is late by a varying time.
+  let pressed = false;
+  function press(event: PointerEvent) { pressed = !desktop && event.isPrimary && playing; if (pressed) mark(); }
+  function click(event: MouseEvent) { if (pressed && event.detail) { pressed = false; return; } mark(); }
   function undo() {
     const last = past.at(-1); if (!last) return;
     past = past.slice(0, -1); edit = last; text = toLrc(last.lines); ui.api.ownLyrics?.keepDraft(id, last.lines);
@@ -131,7 +135,7 @@
   let modes = $derived([{ value: 'timing', label: ui.t('lyricsEdit.timing'), disabled: !lines.length }, { value: 'text', label: ui.t('lyricsEdit.text') }, ...(ui.api.publishLyrics ? [{ value: 'publish', label: ui.t('lyricsEdit.publish'), disabled: !lines.length || left > 0 }] : [])]);
 </script>
 <svelte:window onkeydown={key} />
-<div class="editor" data-testid="lyrics-editor">
+<div class="editor" class:touch={!desktop} data-testid="lyrics-editor">
   <SegmentedControl tabs small label={ui.t('lyricsEdit.title')} value={mode} options={modes} onchange={value => mode = value as Mode} />
   {#if loading}<p class="hint" role="status">{ui.t('lyrics.loading')}</p>
   {:else if mode === 'timing'}
@@ -141,26 +145,32 @@
         <div class="line" class:current={index === edit.cursor} class:now={index === now} class:wrong={tangled.has(index)}>
           <button class="time" disabled={!isTimed(line)} aria-label={ui.t('lyricsEdit.replay')} onclick={() => replay(index)}>{isTimed(line) ? stampOf(line.time) : '--:--.--'}</button>
           <button class="words" aria-current={index === edit.cursor ? 'true' : undefined} onclick={() => select(index)}>{line.text || '♪'}</button>
-          {#if index === edit.cursor && isTimed(line)}<IconButton icon="chevron-left" size="s" label={ui.t('lyrics.earlier')} onclick={() => nudge(-STEP)} /><IconButton icon="chevron-right" size="s" label={ui.t('lyrics.later')} onclick={() => nudge(STEP)} />{/if}
+          {#if desktop && index === edit.cursor && isTimed(line)}<IconButton icon="chevron-left" size="s" label={ui.t('lyrics.earlier')} onclick={() => nudge(-STEP)} /><IconButton icon="chevron-right" size="s" label={ui.t('lyrics.later')} onclick={() => nudge(STEP)} />{/if}
         </div>
       {/each}
     </div>
-    <p class="hint" data-testid="lyrics-editor-hint">{#if tangled.size}{ui.t('lyricsEdit.tangled')}{:else if !playing && left}{ui.t('lyricsEdit.start')}{:else if left}{ui.t('lyricsEdit.left', { count: left })}{:else}{ui.t('lyricsEdit.ready')}{/if}{#if keys}<br />{ui.t('lyricsEdit.keys')}{/if}</p>
+    <p class="hint" data-testid="lyrics-editor-hint">{#if tangled.size}{ui.t('lyricsEdit.tangled')}{:else if !playing && left}{ui.t('lyricsEdit.start')}{:else if left}{ui.t('lyricsEdit.left', { count: left })}{:else}{ui.t('lyricsEdit.ready')}{/if}{#if desktop}<br />{ui.t('lyricsEdit.keys')}{/if}</p>
     <footer>
       <IconButton surface icon={playing ? 'pause' : 'play'} label={ui.t(playing ? 'player.pause' : 'player.play')} onclick={() => ui.api.player.toggle()} />
       <IconButton icon="undo" label={ui.t('trim.undo')} hint disabled={!past.length} onclick={undo} />
-      <Button class="mark" variant={left ? 'primary' : 'secondary'} disabled={edit.cursor >= lines.length} onclick={mark}>{ui.t('lyricsEdit.mark')}</Button>
+      {#if !desktop}
+        {@const line = lines[edit.cursor]}
+        <span class="space"></span>
+        {#each [-STEP, STEP] as step}<Button variant="secondary" class="nudge" disabled={!line || !isTimed(line)} label={ui.t(step < 0 ? 'lyrics.earlier' : 'lyrics.later')} onclick={() => nudge(step)}>{step < 0 ? '−' : '+'}{ui.t('lyricsEdit.step')}</Button>{/each}
+        <span class="row"></span>
+      {/if}
+      <Button class="mark" variant={left ? 'primary' : 'secondary'} disabled={edit.cursor >= lines.length} onpointerdown={press} onclick={click}>{ui.t('lyricsEdit.mark')}</Button>
       <Button variant={left ? 'secondary' : 'primary'} onclick={save}>{ui.t('common.save')}</Button>
     </footer>
   {:else if mode === 'text'}
     <textarea spellcheck="false" aria-label={ui.t('lyricsEdit.text')} placeholder={ui.t('lyricsEdit.placeholder')} value={text} oninput={event => write(event.currentTarget.value)}></textarea>
     <p class="hint">{ui.t('lyricsEdit.textHint')}</p>
     <footer>
-      <input class="sr-only" type="file" accept=".lrc,.txt,text/plain" bind:this={input} onchange={read} aria-label={ui.t('lyricsEdit.file')} />
+      <input class="sr-only" type="file" accept={desktop ? '.lrc,.txt,text/plain' : undefined} bind:this={input} onchange={read} aria-label={ui.t('lyricsEdit.file')} />
       <Button variant="secondary" onclick={() => input?.click()}>{ui.t('lyricsEdit.file')}</Button>
       {#if own}<Button variant="ghost" onclick={restore}>{ui.t('lyricsEdit.restore')}</Button>{/if}
       <span class="space"></span>
-      <Button disabled={!lines.length} onclick={() => mode = 'timing'}>{ui.t('lyricsEdit.toTiming')}</Button>
+      <Button class="next" disabled={!lines.length} onclick={() => mode = 'timing'}>{ui.t('lyricsEdit.toTiming')}</Button>
     </footer>
   {:else}
     <div class="fields">
@@ -194,4 +204,13 @@
   footer :global(.button) { white-space: nowrap; padding-inline: var(--space-4); }
   footer :global(.mark) { flex: 1 0 auto; }
   .space { flex: 1; }
+  /* A phone: as tall as the sheet allows, with the mark button under the thumb. */
+  .touch { height: calc(86dvh - var(--touch-size) * 2 - var(--space-6) * 2 - var(--inset-bottom)); }
+  .touch .row { flex-basis: 100%; }
+  .touch footer :global(.nudge) { padding-inline: var(--space-3); font-variant-numeric: tabular-nums; }
+  .touch footer :global(.mark) { min-height: calc(var(--touch-size) * 1.7); border-radius: var(--radius-xl); font-size: calc(var(--font-size-l) * var(--font-scale)); touch-action: none; user-select: none; }
+  .touch footer :global(.mark ~ .button) { min-height: calc(var(--touch-size) * 1.7); border-radius: var(--radius-xl); }
+  .touch footer :global(.next) { flex: 1 0 auto; }
+  /* The keyboard leaves little room. */
+  .touch:has(textarea:focus) .hint { display: none; }
 </style>

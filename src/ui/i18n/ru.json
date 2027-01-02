@@ -1015,6 +1015,7 @@
   "lyricsEdit.text": "Текст",
   "lyricsEdit.publish": "Публикация",
   "lyricsEdit.mark": "Отметить",
+  "lyricsEdit.step": "0,1 с",
   "lyricsEdit.replay": "Послушать строку",
   "lyricsEdit.start": "Нажми на пуск и отмечай строку, когда её начинают петь",
   "lyricsEdit.left": "Осталось строк: {count}",

@@ -1015,6 +1015,7 @@
   "lyricsEdit.text": "Text",
   "lyricsEdit.publish": "Publishing",
   "lyricsEdit.mark": "Mark",
+  "lyricsEdit.step": "0.1 s",
   "lyricsEdit.replay": "Play the line",
   "lyricsEdit.start": "Press play and mark each line when it starts",
   "lyricsEdit.left": "Lines left: {count}",

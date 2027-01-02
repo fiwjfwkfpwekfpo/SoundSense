@@ -39,3 +39,17 @@ test('a draft survives closing and the found text can be brought back on a narro
   await editor.getByRole('tab', { name: 'Текст' }).click(); await editor.getByRole('button', { name: 'Вернуть найденный' }).click();
   await expect(editor.getByRole('textbox')).toHaveValue(/Город оставил свет/);
 });
+
+test('on a phone a line is marked when the finger lands, once per tap', async ({ page }) => {
+  await ready(page); await openPlayer(page);
+  const editor = page.getByTestId('lyrics-editor'), open = editor.getByText('--:--.--'), mark = editor.getByRole('button', { name: 'Отметить', exact: true });
+  await page.getByRole('button', { name: 'Меню плеера' }).click(); await page.getByRole('button', { name: 'Редактор текста' }).click();
+  await editor.getByRole('tab', { name: 'Текст' }).click(); await editor.getByRole('textbox').fill('One\nTwo\nThree'); await editor.getByRole('button', { name: 'Расставить тайминги' }).click();
+  const pause = editor.getByRole('button', { name: 'Пауза', exact: true }); if (!await pause.isVisible()) await mark.click();
+  await expect(pause).toBeVisible(); await expect(open).toHaveCount(3);
+  await mark.hover(); await page.mouse.down(); await expect(open).toHaveCount(2);
+  await page.mouse.up(); await expect(open).toHaveCount(2);
+  await mark.tap(); await expect(open).toHaveCount(1);
+  await editor.getByText('One', { exact: true }).click(); const time = editor.locator('.current .time'), before = await time.textContent();
+  await editor.getByRole('button', { name: 'Позже' }).click(); await expect(time).not.toHaveText(before!);
+});
